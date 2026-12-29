@@ -1,0 +1,6 @@
+badan = box(1.2,0.7,0.55,z0=0) | bevel(all,0.025) | cut(box(1.08,0.58,0.6,z0=0.06)) | mat("kayu",color=(0.28,0.1,0.03),roughness=0.8)
+sabuk = box(0.1,0.74,0.57,at=[(-0.42,0,0.28),(0.42,0,0.28)]) | cut(box(1.3,0.64,0.7,z0=0.05)) | mat("besi",color=(0.09,0.1,0.13),metallic=1,roughness=0.45)
+_atas = box(3,3,3,z0=0.55)
+tutup = cyl(0.35,1.2,segs=24,axis=x,at=(0,0,0.55)) | cut(cyl(0.29,1.08,segs=24,axis=x,at=(0,0,0.55))) | intersect(_atas) | mat("kayu",color=(0.28,0.1,0.03),roughness=0.8)
+pita = cyl(0.375,0.1,segs=24,axis=x,at=[(-0.42,0,0.55),(0.42,0,0.55)]) | cut(cyl(0.325,2,segs=24,axis=x,at=(0,0,0.55))) | intersect(_atas) | mat("besi",color=(0.09,0.1,0.13),metallic=1,roughness=0.45)
+kunci = box(0.18,0.05,0.2,at=(0,-0.375,0.55)) | bevel(all,0.015) | mat("emas",color=(0.74,0.41,0.03),metallic=1,roughness=0.3)

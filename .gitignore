@@ -1,0 +1,5 @@
+target/
+hasil/
+*.glb
+*.wav
+.DS_Store
