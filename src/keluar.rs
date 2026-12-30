@@ -68,6 +68,7 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
     };
     let f32b = |v: &[f32]| v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
     let (mut mesh, mut node) = (vec![], vec![json!({"name":"akar","children":[]})]);
+    let mut engsel_node: Vec<Option<usize>> = vec![None; d.engsel.len()];
     for g in std::iter::once(None).chain((0..d.engsel.len()).map(Some)) {
         let pusat = g.map_or(DVec3::ZERO, |i| d.engsel[i].di);
         let mut prim = vec![];
@@ -182,11 +183,31 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
         let nm = g.map_or("badan", |i| &d.engsel[i].nama[..]);
         mesh.push(json!({"name":nm,"primitives":prim}));
         let id = node.len();
-        node.push(json!({"name":nm,"mesh":mesh.len()-1,"translation":pusat.to_array()}));
-        node[0]["children"].as_array_mut().unwrap().push(json!(id));
+        let (induk_idx, lokal_t) = match g.and_then(|i| d.engsel[i].induk) {
+            Some(pi) => (
+                engsel_node[pi].unwrap_or(0),
+                pusat - d.engsel[pi].di,
+            ),
+            None => (0, pusat),
+        };
+        node.push(json!({"name":nm,"mesh":mesh.len()-1,"translation":lokal_t.to_array()}));
+        if let Some(ei) = g {
+            engsel_node[ei] = Some(id);
+        }
+        if node[induk_idx].get("children").is_none() {
+            node[induk_idx]["children"] = json!([]);
+        }
+        node[induk_idx]["children"].as_array_mut().unwrap().push(json!(id));
     }
     let anim: Vec<Value> = d.anim.iter().map(|a| { let e = &d.engsel[a.engsel]; let t: Vec<f32> = a.kunci.iter().map(|k| k.0 as f32).collect(); let r: Vec<f32> = a.kunci.iter().flat_map(|k| DQuat::from_axis_angle(e.sumbu, k.1.to_radians()).as_quat().to_array()).collect(); let i = taruh(f32b(&t), None, json!({"componentType":5126,"count":t.len(),"type":"SCALAR","min":[t[0]],"max":[t[t.len()-1]]})); let o = taruh(f32b(&r), None, json!({"componentType":5126,"count":t.len(),"type":"VEC4"})); let nd = node.iter().position(|n| n["name"] == json!(e.nama)).unwrap(); json!({"name":a.nama,"samplers":[{"input":i,"output":o,"interpolation":"LINEAR"}],"channels":[{"sampler":0,"target":{"node":nd,"path":"rotation"}}]}) }).collect();
-    let mut g = json!({"asset":{"version":"2.0","generator":"resep (uji coba)"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":node,"meshes":mesh,"materials":d.bahan.iter().map(|b| json!({"name":b.nama,"pbrMetallicRoughness":{"baseColorFactor":[b.warna[0],b.warna[1],b.warna[2],1.0],"roughnessFactor":b.kasar,"metallicFactor":b.logam}})).collect::<Vec<_>>(),"accessors":ac,"bufferViews":bv,"buffers":[{"byteLength":bin.len().next_multiple_of(4)}]});
+    let materials: Vec<Value> = d.bahan.iter().map(|b| {
+        let mut m = json!({"name":b.nama,"pbrMetallicRoughness":{"baseColorFactor":[b.warna[0],b.warna[1],b.warna[2],1.0],"roughnessFactor":b.kasar,"metallicFactor":b.logam}});
+        if let Some(e) = b.nyala {
+            m["emissiveFactor"] = json!([e[0], e[1], e[2]]);
+        }
+        m
+    }).collect();
+    let mut g = json!({"asset":{"version":"2.0","generator":"resep (uji coba)"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":node,"meshes":mesh,"materials":materials,"accessors":ac,"bufferViews":bv,"buffers":[{"byteLength":bin.len().next_multiple_of(4)}]});
     if !anim.is_empty() {
         g["animations"] = json!(anim)
     }

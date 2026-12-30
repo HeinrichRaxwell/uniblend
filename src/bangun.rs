@@ -333,6 +333,30 @@ mod uji_fase1 {
         let png = gambar(resep, "grid", 256).expect("grid preview harus berhasil");
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
     }
+
+    #[test]
+    fn emissive_dan_hirarki_engsel() {
+        let resep = "\
+mat kayu #6e4526 roughness=0.8
+mat kristal #00b8ff emissive=#00ffff roughness=0.2
+box bahu kayu size=0.4,0.6,0.4 at=0,1.0,0
+box lengan kayu size=0.3,0.6,0.3 at=0,0.4,0
+box permata kristal size=0.25,0.25,0.25 at=0,0.0,0
+hinge atas at=0,1.3,0 axis=x parts=bahu
+hinge bawah at=0,0.7,0 axis=x parent=atas parts=lengan,permata
+anim ayun hinge=bawah 0:0 0.5:45 1:0
+";
+        let s = Sementara::baru(&std::env::temp_dir()).unwrap();
+        let l = bangun("lengan_sihir", resep, &s.0).expect("model hierarki + emissive harus lolos");
+        assert!(l.ringkas.starts_with("OK lengan_sihir"));
+        let glb_bytes = std::fs::read(s.0.join("lengan_sihir.glb")).unwrap();
+        let json_len = u32::from_le_bytes(glb_bytes[12..16].try_into().unwrap()) as usize;
+        let gltf: serde_json::Value =
+            serde_json::from_slice(&glb_bytes[20..20 + json_len]).unwrap();
+        assert!(gltf["materials"][1].get("emissiveFactor").is_some(), "emissiveFactor harus ada");
+        let atas = gltf["nodes"].as_array().unwrap().iter().find(|n| n["name"] == "atas").unwrap();
+        assert!(atas["children"].as_array().unwrap().len() == 1, "engsel atas harus punya 1 anak (bawah)");
+    }
 }
 
 /// contoh yang ikut di dalam program

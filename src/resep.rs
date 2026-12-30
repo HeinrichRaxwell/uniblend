@@ -8,6 +8,7 @@ pub struct Bahan {
     pub warna: [f64; 3],
     pub kasar: f64,
     pub logam: f64,
+    pub nyala: Option<[f64; 3]>,
 }
 pub struct Bagian {
     pub nama: String,
@@ -21,6 +22,7 @@ pub struct Engsel {
     pub nama: String,
     pub di: DVec3,
     pub sumbu: DVec3,
+    pub induk: Option<usize>,
 }
 pub struct Anim {
     pub nama: String,
@@ -124,17 +126,23 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
             let perlu = |n: &str| k.get(n).copied().ok_or(format!("'{n}=' belum ada"));
             let mut dasar = match pos[0] {
                 "mat" => {
-                    let c = pos.get(2).ok_or("warna belum ada")?.trim_start_matches('#');
-                    let h = |i: usize| {
-                        u8::from_str_radix(c.get(i..i + 2).unwrap_or("x"), 16)
-                            .map(|v| (v as f64 / 255.).powf(2.2))
-                            .map_err(|_| format!("warna '{c}' salah"))
+                    let baca_warna = |raw: &str| -> Result<[f64; 3], String> {
+                        let c = raw.trim_start_matches('#');
+                        let h = |i: usize| {
+                            u8::from_str_radix(c.get(i..i + 2).unwrap_or("x"), 16)
+                                .map(|v| (v as f64 / 255.).powf(2.2))
+                                .map_err(|_| format!("warna '{c}' salah"))
+                        };
+                        Ok([h(0)?, h(2)?, h(4)?])
                     };
+                    let warna = baca_warna(pos.get(2).ok_or("warna belum ada")?)?;
+                    let nyala = k.get("nyala").map(|s| baca_warna(s)).transpose()?;
                     d.bahan.push(Bahan {
                         nama,
-                        warna: [h(0)?, h(2)?, h(4)?],
+                        warna,
                         kasar: a(&k, "kasar", 0.8)?,
                         logam: a(&k, "logam", 0.)?,
+                        nyala,
                     });
                     return Ok(());
                 }
@@ -248,6 +256,15 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                             "y" => DVec3::Y,
                             "z" => DVec3::Z,
                             s => return Err(format!("sumbu '{s}' harus x, y, atau z")),
+                        },
+                        induk: match k.get("induk") {
+                            Some(p) => Some(
+                                d.engsel
+                                    .iter()
+                                    .position(|x| x.nama == *p)
+                                    .ok_or(format!("induk '{p}' belum didefinisikan sebelum engsel ini"))?,
+                            ),
+                            None => None,
                         },
                     });
                     for n in perlu("bagian")?.split(',') {

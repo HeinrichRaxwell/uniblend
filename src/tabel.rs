@@ -68,6 +68,7 @@ static BENDA: &[Perintah] = &[
         kunci: &[
             k("kasar", "roughness", A(0., 1.)),
             k("logam", "metallic", A(0., 1.)),
+            k("nyala", "emissive", Warna),
         ],
     },
     Perintah {
@@ -169,6 +170,7 @@ static BENDA: &[Perintah] = &[
             w("di", "at", D(3, 3, -JAUH, JAUH)),
             w("sumbu", "axis", Pilih(&["x", "y", "z"])),
             w("bagian", "parts", N),
+            k("induk", "parent", N),
         ],
     },
     Perintah {
