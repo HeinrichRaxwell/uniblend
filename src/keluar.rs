@@ -77,6 +77,11 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
         }
     }
     let y_span = (y_max - y_min).max(1e-4);
+    let ada_kolider = d.bagian.iter().any(|b| b.kolider);
+    let mut g_name_badan = String::from("badan");
+    if ada_kolider {
+        g_name_badan.push_str("-col");
+    }
     for g in std::iter::once(None).chain((0..d.engsel.len()).map(Some)) {
         let pusat = g.map_or(DVec3::ZERO, |i| d.engsel[i].di);
         let mut prim = vec![];
@@ -201,7 +206,7 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
         if prim.is_empty() {
             continue;
         }
-        let nm = g.map_or("badan", |i| &d.engsel[i].nama[..]);
+        let nm = g.map_or(g_name_badan.as_str(), |i| &d.engsel[i].nama[..]);
         mesh.push(json!({"name":nm,"primitives":prim}));
         let id = node.len();
         let (induk_idx, lokal_t) = match g.and_then(|i| d.engsel[i].induk) {
@@ -385,6 +390,7 @@ pub fn gambar(bahan: &[[f64; 3]], fr: &[Vec<(Mesh, usize, f64)>], s: &Sprite, ke
         })
         .collect();
     let (w, mut px) = (n * s.frame, vec![0u8; n * n * s.frame * 4]);
+    let mut nrm_px = vec![0u8; n * n * s.frame * 4];
     for f in 0..s.frame {
         let mut z = vec![f64::MIN; n * n];
         let mut id = vec![(usize::MAX, 0usize); n * n];
@@ -469,7 +475,13 @@ pub fn gambar(bahan: &[[f64; 3]], fr: &[Vec<(Mesh, usize, f64)>], s: &Sprite, ke
                     t = t.saturating_sub(1).max(1)
                 }
                 px[o..o + 3].copy_from_slice(&tangga[id[i].1][t]);
-                px[o + 3] = 255
+                px[o + 3] = 255;
+                // Dead Cells 2D Normal Map (tangent-space RGB dari normal 3D kamera)
+                let nv = nn[i];
+                nrm_px[o] = ((nv.x * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0) as u8;
+                nrm_px[o + 1] = ((nv.y * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0) as u8;
+                nrm_px[o + 2] = ((nv.z.max(0.0) * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0) as u8;
+                nrm_px[o + 3] = 255;
             }
         }
     }
@@ -481,6 +493,16 @@ pub fn gambar(bahan: &[[f64; 3]], fr: &[Vec<(Mesh, usize, f64)>], s: &Sprite, ke
     e.set_color(png::ColorType::Rgba);
     e.set_depth(png::BitDepth::Eight);
     e.write_header().unwrap().write_image_data(&px).unwrap();
+    // Simpan 2D Normal Map hanya untuk sprite sheet animasi (bukan preview sementara)
+    if let Some(stem) = ke.strip_suffix(".png") {
+        if !s.anim.is_empty() && s.anim != "diam" {
+            let nrm_ke = format!("{stem}_normal.png");
+            let mut en = png::Encoder::new(std::fs::File::create(&nrm_ke).unwrap(), w as u32, n as u32);
+            en.set_color(png::ColorType::Rgba);
+            en.set_depth(png::BitDepth::Eight);
+            en.write_header().unwrap().write_image_data(&nrm_px).unwrap();
+        }
+    }
     format!(
         "sprite {}: {} frame {n}x{n}, {} warna, {setengah} piksel setengah transparan",
         s.anim,

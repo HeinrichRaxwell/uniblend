@@ -59,6 +59,7 @@ const PADA: Kunci = k("pada", "on", N);
 const SIMETRI: Kunci = k("simetri", "symmetry", Pilih(&["x", "z", "xz"]));
 const PECAH: Kunci = k("pecah", "fracture", B(2., 24.));
 const BENIH: Kunci = k("benih", "seed", B(1., 1e9));
+const KOLIDER: Kunci = k("kolider", "collider", Pilih(&["mesh", "box", "off"]));
 const X: Kunci = k("x", "x", D(1, 64, -JAUH, JAUH));
 const Y: Kunci = k("y", "y", D(1, 64, -JAUH, JAUH));
 const N_: Kunci = k("n", "n", B(1., 1024.));
@@ -131,6 +132,7 @@ static BENDA: &[Perintah] = &[
             SIMETRI,
             PECAH,
             BENIH,
+            KOLIDER,
             X,
             Y,
             N_,
@@ -223,6 +225,7 @@ static BENDA: &[Perintah] = &[
             SIMETRI,
             PECAH,
             BENIH,
+            KOLIDER,
             X,
             Y,
             N_,

@@ -206,6 +206,7 @@ fn benda(
 fn tulis_sprite_meta(nama: &str, sp: &Sprite, jalur: &str) -> Result<(), String> {
     let meta = serde_json::json!({
         "image": format!("{nama}_{}.png", sp.anim),
+        "normal_map": format!("{nama}_{}_normal.png", sp.anim),
         "animation": sp.anim,
         "frames": sp.frame,
         "frame_width": sp.ukuran,
@@ -531,6 +532,29 @@ box cover beton size=2.4,1.2,0.5 bevel=0.04 at=0,0.6,0 fracture=6 seed=7
         let resep = "mat dinding $wall tex=concrete wear=$wear\nmat lampu $neon emissive=$neon\nbox b dinding size=2,2,1\n";
         let l = bangun("uji_dna", resep, &s.0).expect("resep memakai token $game.dna harus lolos");
         assert!(l.ringkas.starts_with("OK uji_dna"));
+    }
+
+    #[test]
+    fn dead_cells_2d_normal_map_dan_collider() {
+        let resep = include_str!("../contoh/peti.resep");
+        let s = Sementara::baru(&std::env::temp_dir()).unwrap();
+        let l = bangun("peti", resep, &s.0).expect("peti harus berhasil");
+        assert!(
+            l.file.iter().any(|f| f == "peti_buka_normal.png"),
+            "Dead Cells 2D normal map harus otomatis diekspor: {:?}",
+            l.file
+        );
+
+        let map_resep = "mat beton #555a64\nbox lantai beton size=10,0.5,10 collider=mesh\n";
+        let s2 = Sementara::baru(&std::env::temp_dir()).unwrap();
+        bangun("arena_col", map_resep, &s2.0).expect("arena collider harus berhasil");
+        let glb = std::fs::read(s2.0.join("arena_col.glb")).unwrap();
+        let jlen = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+        let gltf: serde_json::Value = serde_json::from_slice(&glb[20..20 + jlen]).unwrap();
+        assert!(
+            gltf["nodes"].as_array().unwrap().iter().any(|n| n["name"] == "badan-col"),
+            "node Godot -col harus dibuat otomatis"
+        );
     }
 }
 

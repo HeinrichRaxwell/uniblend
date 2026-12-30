@@ -19,6 +19,7 @@ pub struct Bagian {
     pub engsel: Option<usize>,
     pub salinan: usize,
     pub sudut: f64,
+    pub kolider: bool,
 }
 pub struct Engsel {
     pub nama: String,
@@ -255,6 +256,7 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                         engsel: None,
                         salinan: 1,
                         sudut: 1.,
+                        kolider: false,
                     });
                     let (m, asal) = lebur(&r, 0.05, 0., 7, anggaran * 4 / 10);
                     eprintln!("  batang: {asal} segitiga dari rumus -> {}", m.tris().len());
@@ -529,6 +531,7 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
             }
             let bahan = bh(&d)?;
             let sudut = a(&k, "sudut", 35.)?;
+            let kolider = matches!(k.get("kolider").copied(), Some("mesh" | "box"));
             let salinan = dasar.len();
             let mut mesh = Mesh::default();
             for m in &dasar {
@@ -560,6 +563,7 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                         engsel: Some(ei),
                         salinan: 1,
                         sudut,
+                        kolider,
                     });
                 }
             } else {
@@ -570,6 +574,7 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                     engsel: None,
                     salinan,
                     sudut,
+                    kolider,
                 });
             }
             Ok(())
