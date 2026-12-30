@@ -459,3 +459,141 @@ pub fn gambar(bahan: &[[f64; 3]], fr: &[Vec<(Mesh, usize, f64)>], s: &Sprite, ke
         warna.len()
     )
 }
+
+/// pratinjau halus 3D (2x SSAA anti-aliasing + PBR specular + rim light + emissive, tanpa outline piksel)
+pub fn pratinjau(d: &Adegan, s: &Sprite, ke: &str) -> String {
+    let n = s.ukuran;
+    let rn = n * 2; // 2x supersampling anti-aliasing
+    let (y, x) = (s.kamera.0.to_radians(), s.kamera.1.to_radians());
+    let kam = DMat4::from_rotation_x(x) * DMat4::from_rotation_y(-y);
+    let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
+    for b in &d.bagian {
+        for p in &b.mesh.v {
+            let q = kam.transform_point3(*p);
+            lo = lo.min(q);
+            hi = hi.max(q);
+        }
+    }
+    let sk = (rn as f64 - 16.) / (hi - lo).x.max((hi - lo).y).max(1e-6);
+    let c = (lo + hi) / 2.;
+
+    let mut z = vec![f64::MIN; rn * rn];
+    let mut id = vec![usize::MAX; rn * rn];
+    let mut nn = vec![DVec3::ZERO; rn * rn];
+
+    for b in &d.bagian {
+        let m = b.mesh.ubah(kam);
+        for (q, ns) in pojok(&b.mesh, b.sudut.max(55.0)) {
+            let p = q.map(|i| {
+                let v = m.v[i];
+                dvec3(
+                    (v.x - c.x) * sk + rn as f64 / 2.,
+                    rn as f64 / 2. - (v.y - c.y) * sk,
+                    v.z,
+                )
+            });
+            let ar =
+                (p[1].x - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (p[1].y - p[0].y);
+            if ar >= -1e-9 {
+                continue;
+            }
+            let r = |g: fn(&DVec3) -> f64| {
+                let v = [g(&p[0]), g(&p[1]), g(&p[2])];
+                (
+                    v.iter().cloned().fold(f64::MAX, f64::min).floor().max(0.) as usize,
+                    (v.iter().cloned().fold(f64::MIN, f64::max).ceil() as usize).min(rn),
+                )
+            };
+            let (x0, x1) = r(|v| v.x);
+            let (y0, y1) = r(|v| v.y);
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    let (u, v) = (xx as f64 + 0.5, yy as f64 + 0.5);
+                    let e = |i: usize, j: usize| {
+                        ((p[j].x - p[i].x) * (v - p[i].y) - (u - p[i].x) * (p[j].y - p[i].y)) / ar
+                    };
+                    let (a, bb, cc) = (e(1, 2), e(2, 0), e(0, 1));
+                    if a < 0. || bb < 0. || cc < 0. {
+                        continue;
+                    }
+                    let zz = p[0].z * a + p[1].z * bb + p[2].z * cc;
+                    let i = yy * rn + xx;
+                    if zz > z[i] {
+                        z[i] = zz;
+                        id[i] = b.bahan;
+                        nn[i] = kam
+                            .transform_vector3(ns[0] * a + ns[1] * bb + ns[2] * cc)
+                            .normalize_or_zero();
+                    }
+                }
+            }
+        }
+    }
+
+    let key = dvec3(-0.45, 0.72, 0.55).normalize();
+    let fill = dvec3(0.60, 0.25, 0.45).normalize();
+    let view = dvec3(0.0, 0.0, 1.0);
+    let half_v = (key + view).normalize();
+
+    let mut hi_px = vec![0f64; rn * rn * 4];
+    for i in 0..rn * rn {
+        let bi = id[i];
+        if bi == usize::MAX {
+            continue;
+        }
+        let mat = &d.bahan[bi];
+        let nrm = nn[i];
+        let ndl = nrm.dot(key).max(0.0);
+        let ndf = nrm.dot(fill).max(0.0);
+        let hemi = 0.22 + 0.16 * (nrm.y * 0.5 + 0.5);
+        let diff = hemi + ndl * 0.78 + ndf * 0.22;
+
+        let shininess = 4.0 + (1.0 - mat.kasar).powi(2) * 96.0;
+        let spec_str = (0.08 + mat.logam * 0.75) * (1.0 - mat.kasar * 0.75);
+        let spec = nrm.dot(half_v).max(0.0).powf(shininess) * spec_str;
+
+        let rim = (1.0 - nrm.z.max(0.0)).powi(3) * 0.22;
+        let em = mat.nyala.unwrap_or([0.0; 3]);
+
+        let o = i * 4;
+        for ch in 0..3 {
+            let base = mat.warna[ch];
+            let spec_col = base * mat.logam + (1.0 - mat.logam);
+            let lin = base * diff + spec_col * spec + rim * (0.6 + 0.4 * base) + em[ch];
+            hi_px[o + ch] = lin.clamp(0.0, 1.0).powf(1.0 / 2.2);
+        }
+        hi_px[o + 3] = 1.0;
+    }
+
+    // 2x2 SSAA downsample
+    let mut px = vec![0u8; n * n * 4];
+    for yy in 0..n {
+        for xx in 0..n {
+            let mut acc = [0.0f64; 4];
+            for dy in 0..2 {
+                for dx in 0..2 {
+                    let si = ((yy * 2 + dy) * rn + (xx * 2 + dx)) * 4;
+                    let a = hi_px[si + 3];
+                    acc[0] += hi_px[si] * a;
+                    acc[1] += hi_px[si + 1] * a;
+                    acc[2] += hi_px[si + 2] * a;
+                    acc[3] += a;
+                }
+            }
+            let o = (yy * n + xx) * 4;
+            let a = acc[3] / 4.0;
+            if a > 1e-4 {
+                px[o] = ((acc[0] / acc[3]).clamp(0.0, 1.0) * 255.0) as u8;
+                px[o + 1] = ((acc[1] / acc[3]).clamp(0.0, 1.0) * 255.0) as u8;
+                px[o + 2] = ((acc[2] / acc[3]).clamp(0.0, 1.0) * 255.0) as u8;
+                px[o + 3] = (a.clamp(0.0, 1.0) * 255.0) as u8;
+            }
+        }
+    }
+
+    let mut e = png::Encoder::new(std::fs::File::create(ke).unwrap(), n as u32, n as u32);
+    e.set_color(png::ColorType::Rgba);
+    e.set_depth(png::BitDepth::Eight);
+    e.write_header().unwrap().write_image_data(&px).unwrap();
+    format!("pratinjau halus {n}x{n}")
+}

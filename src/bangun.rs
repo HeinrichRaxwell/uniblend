@@ -250,7 +250,7 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize) -> Result<Vec<u8>, String> 
                 if d.bagian.is_empty() {
                     return Err("resep belum punya bentuk".into());
                 }
-                crate::keluar::sprite(
+                crate::keluar::pratinjau(
                     &d,
                     &Sprite {
                         anim: String::new(),
