@@ -1,6 +1,24 @@
-//! Musik dari pola: akor + pola -> not -> WAV yang nyambung saat diulang.
+//! Musik dari pola: akor + pola -> not -> WAV yang nyambung saat diulang (+ opsional adaptive stems).
 use std::f64::consts::TAU;
+
 pub fn buat(t: &str, ke: &str) -> Result<String, String> {
+    let mut ringkas = buat_mode(t, ke, "full")?;
+    let ada_lapis = t
+        .lines()
+        .find(|b| b.starts_with("lagu"))
+        .is_some_and(|b| b.contains("lapis=ya") || b.contains("lapis=yes"));
+    if ada_lapis {
+        if let Some(stem) = ke.strip_suffix(".wav") {
+            buat_mode(t, &format!("{stem}_calm.wav"), "calm")?;
+            buat_mode(t, &format!("{stem}_combat.wav"), "combat")?;
+            buat_mode(t, &format!("{stem}_boss.wav"), "boss")?;
+            ringkas.push_str(" (+3 adaptive stems: calm, combat, boss)");
+        }
+    }
+    Ok(ringkas)
+}
+
+fn buat_mode(t: &str, ke: &str, mode: &str) -> Result<String, String> {
     let sr = 44100usize;
     let (mut bpm, mut akar, mut skala, mut manusiawi) = (120., 0i32, vec![0, 2, 4, 5, 7, 9, 11], 0.0f64);
     let mut akor: Vec<i32> = vec![];
@@ -31,6 +49,7 @@ pub fn buat(t: &str, ke: &str) -> Result<String, String> {
                             }
                         }
                         "manusiawi" => manusiawi = v.parse().map_err(|_| "manusiawi salah")?,
+                        "lapis" => {}
                         _ => return Err(format!("'{k}' tidak dikenal")),
                     }
                 }
@@ -112,14 +131,22 @@ pub fn buat(t: &str, ke: &str) -> Result<String, String> {
         let teks = pola.join("");
         match *j {
             "drum" => {
+                if mode == "calm" {
+                    continue;
+                }
                 for bar in 0..akor.len() {
                     for (i, c) in teks.chars().cycle().take(16).enumerate() {
                         let m = (bar * 16 + i) * per;
+                        let boost = if mode == "boss" { 1.25 } else { 1.0 };
                         match c {
-                            'k' => bunyi(m, 0., 0.2, 3, 0.9),
-                            's' => bunyi(m, 0., 0.15, 4, 0.35),
-                            'h' => bunyi(m, 0., 0.05, 5, 0.14),
-                            '.' => {}
+                            'k' => bunyi(m, 0., 0.2, 3, 0.9 * boost),
+                            's' => bunyi(m, 0., 0.15, 4, 0.35 * boost),
+                            'h' => bunyi(m, 0., 0.05, 5, 0.14 * boost),
+                            '.' => {
+                                if mode == "boss" && i % 2 == 1 {
+                                    bunyi(m, 0., 0.04, 5, 0.10);
+                                }
+                            }
                             _ => return Err(format!("drum '{c}' tidak dikenal")),
                         }
                     }

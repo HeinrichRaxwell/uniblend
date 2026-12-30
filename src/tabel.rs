@@ -349,6 +349,7 @@ static LAGU: &[Perintah] = &[
             ),
             k("skala", "scale", Pilih(&["mayor", "minor", "major"])),
             k("manusiawi", "humanize", A(0., 1.)),
+            k("lapis", "stems", Pilih(&["ya", "yes", "tidak", "no"])),
         ],
     },
     Perintah {

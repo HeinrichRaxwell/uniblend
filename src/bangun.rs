@@ -556,6 +556,25 @@ box cover beton size=2.4,1.2,0.5 bevel=0.04 at=0,0.6,0 fracture=6 seed=7
             "node Godot -col harus dibuat otomatis"
         );
     }
+
+    #[test]
+    fn adaptive_music_stems_terbuat() {
+        let resep = "\
+song bpm=128 key=D scale=minor humanize=0.2 stems=yes
+chords 1
+melody 1 - 3 5 6 5 3 2
+drum k.h.s.h.k.k.s.h.
+";
+        let s = Sementara::baru(&std::env::temp_dir()).unwrap();
+        let l = bangun("tema_adaptif", resep, &s.0).expect("adaptive stems harus berhasil");
+        assert!(l.ringkas.contains("adaptive stems"));
+        for suf in ["_calm.wav", "_combat.wav", "_boss.wav"] {
+            assert!(
+                s.0.join(format!("tema_adaptif{suf}")).exists(),
+                "stem {suf} harus terbuat"
+            );
+        }
+    }
 }
 
 /// contoh yang ikut di dalam program
