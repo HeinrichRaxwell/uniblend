@@ -366,12 +366,83 @@ static VFX: &[Perintah] = &[Perintah {
     ],
 }];
 
+static CEL2D: &[Perintah] = &[
+    Perintah {
+        id: "cel2d",
+        en: "cel2d",
+        kunci: &[
+            k("ukuran", "size", B(32., 512.)),
+            k("frame", "frames", B(1., 32.)),
+            k("fps", "fps", B(1., 60.)),
+            k("garis", "outline", Warna),
+            k("tebal", "thickness", A(0., 12.)),
+        ],
+    },
+    Perintah {
+        id: "oval",
+        en: "oval",
+        kunci: &[
+            w("di", "at", D(2, 2, -200., 200.)),
+            w("r", "r", D(2, 2, 0.5, 200.)),
+            k("putar", "rot", A(-360., 360.)),
+            k("bayang", "shade", Warna),
+            k("bob", "bob", D(2, 2, -100., 100.)),
+            k("sway", "sway", D(2, 2, -100., 100.)),
+            k("vis", "vis", D(2, 2, 0., 32.)),
+            k("tanpa_garis", "no_outline", B(0., 1.)),
+            k("pijar", "glow", B(0., 1.)),
+        ],
+    },
+    Perintah {
+        id: "kapsul",
+        en: "capsule",
+        kunci: &[
+            w("p", "p", D(4, 4, -200., 200.)),
+            w("r", "r", D(2, 2, 0.5, 200.)),
+            k("bayang", "shade", Warna),
+            k("bob", "bob", D(2, 2, -100., 100.)),
+            k("sway", "sway", D(2, 2, -100., 100.)),
+            k("vis", "vis", D(2, 2, 0., 32.)),
+            k("tanpa_garis", "no_outline", B(0., 1.)),
+            k("pijar", "glow", B(0., 1.)),
+        ],
+    },
+    Perintah {
+        id: "poli",
+        en: "poly",
+        kunci: &[
+            w("p", "p", N),
+            k("bayang", "shade", Warna),
+            k("ombak", "wave", D(2, 2, -50., 50.)),
+            k("bob", "bob", D(2, 2, -100., 100.)),
+            k("sway", "sway", D(2, 2, -100., 100.)),
+            k("vis", "vis", D(2, 2, 0., 32.)),
+            k("tanpa_garis", "no_outline", B(0., 1.)),
+            k("pijar", "glow", B(0., 1.)),
+        ],
+    },
+    Perintah {
+        id: "tebas",
+        en: "slash",
+        kunci: &[
+            w("di", "at", D(2, 2, -200., 200.)),
+            w("r", "r", D(2, 2, 1., 200.)),
+            w("busur", "arc", D(2, 2, -360., 360.)),
+            k("bayang", "core", Warna),
+            k("bob", "bob", D(2, 2, -100., 100.)),
+            k("sway", "sway", D(2, 2, -100., 100.)),
+            k("vis", "vis", D(2, 2, 0., 32.)),
+        ],
+    },
+];
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Macam {
     Benda,
     Orang,
     Lagu,
     Vfx,
+    Cel2d,
 }
 
 pub fn daftar_perintah(m: Macam) -> &'static [Perintah] {
@@ -380,6 +451,7 @@ pub fn daftar_perintah(m: Macam) -> &'static [Perintah] {
         Macam::Orang => ORANG,
         Macam::Lagu => LAGU,
         Macam::Vfx => VFX,
+        Macam::Cel2d => CEL2D,
     }
 }
 
@@ -415,6 +487,7 @@ pub fn macam(teks: &str) -> Macam {
         Some("orang" | "character") => Macam::Orang,
         Some("lagu" | "song") => Macam::Lagu,
         Some("vfx") => Macam::Vfx,
+        Some("cel2d") => Macam::Cel2d,
         _ => Macam::Benda,
     }
 }

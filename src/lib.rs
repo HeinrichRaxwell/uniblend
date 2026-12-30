@@ -6,6 +6,7 @@ mod lagu;
 pub mod mcp;
 mod orang;
 mod resep;
+pub mod sprite2d;
 pub mod tabel;
 pub mod ubah;
 pub mod vfx;

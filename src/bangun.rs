@@ -66,6 +66,7 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> {
     match tabel::macam(teks) {
         Macam::Lagu => l.ringkas = crate::lagu::buat(&seragam, &ke(".wav"))?,
         Macam::Vfx => l.ringkas = crate::vfx::buat(&seragam, nama, &ke(".png"), &ke(".json"))?,
+        Macam::Cel2d => l.ringkas = crate::sprite2d::buat(&seragam, nama, &ke(".png"), &ke(".json"))?,
         Macam::Orang => {
             let (_, s) = crate::orang::baca(&seragam)?;
             for q in &s.sprite {
@@ -240,6 +241,9 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize) -> Result<Vec<u8>, String> 
             Macam::Lagu => return Err("resep musik tidak punya gambar".into()),
             Macam::Vfx => {
                 crate::vfx::buat(&seragam, "vfx", &ke_s, &s.0.join("vfx.json").to_string_lossy())?;
+            }
+            Macam::Cel2d => {
+                crate::sprite2d::buat(&seragam, "cel2d", &ke_s, &s.0.join("cel2d.json").to_string_lossy())?;
             }
             Macam::Orang => {
                 let (_, sifat) = crate::orang::baca(&seragam)?;
@@ -429,6 +433,21 @@ sculpt tudung_kuning tudung p=0,1.4,0,0.42 shell=0.06 cut=0,1.34,0.32,0.28 blend
 ";
         let l = cek("tudung_sdf", resep).expect("sculpt shell + smooth_subtract harus lolos 0 cacat");
         assert!(l.ringkas.starts_with("OK tudung_sdf"));
+    }
+
+    #[test]
+    fn cel2d_sprite_dan_slash() {
+        let resep = "\
+cel2d knight size=128 frames=4 fps=12 outline=#0d0f18 thickness=3.0
+poly jubah #3b4b6b p=35,52;65,52;74,84;58,78;50,86;42,78;26,84 shade=#232d42 wave=3.5,0
+oval topeng #f4f2eb at=50,36 r=17,14 shade=#d8d4c8 bob=1.5,0
+slash tebasan #a8ecff at=58,56 r=36,20 arc=-65,65 core=#ffffff vis=1,2
+";
+        let s = Sementara::baru(&std::env::temp_dir()).unwrap();
+        let l = bangun("knight_cel", resep, &s.0).expect("cel2d harus berhasil dibangun");
+        assert!(l.ringkas.starts_with("OK cel2d knight_cel"));
+        assert!(s.0.join("knight_cel.png").exists());
+        assert!(s.0.join("knight_cel.json").exists());
     }
 }
 
