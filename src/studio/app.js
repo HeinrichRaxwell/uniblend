@@ -96,3 +96,5 @@ $('export').onclick = async () => {
   await daftar();
   if (!penampil) status('Browser ini tidak mendukung WebGL2, jadi pratinjau 3D tidak tampil.', true);
 })();
+
+fetch('/api/folder').then(r => r.json()).then(f => { document.getElementById('folder').textContent = 'Folder: ' + f; });

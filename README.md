@@ -10,7 +10,13 @@ Make game assets from short text recipes: 3D models, cartoon characters, 2D icon
 
 ![Barrel, chest and tree made from recipes](gambar/1-hasil-3d.png)
 
-## Install
+## Download
+
+Prebuilt apps for Windows, macOS (Apple silicon) and Linux are attached to each run of the [app workflow](https://github.com/HeinrichRaxwell/uniblend/actions/workflows/aplikasi.yml) (GitHub sign-in needed). Unpack and double-click `uniblend`: the studio opens in your browser and assets are saved in a `UniBlend-Aset` folder.
+
+The builds are not code-signed. Windows: choose **More info > Run anyway**. macOS: right-click the file and choose **Open**.
+
+## Build from source
 
 Needs Rust 1.95 or newer and a C++ compiler.
 

@@ -129,6 +129,7 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
         ("GET", "/") => balas(200, "text/html; charset=utf-8", HALAMAN),
         ("GET", "/app.js") => balas(200, "text/javascript; charset=utf-8", APLIKASI),
         ("GET", "/penampil.js") => balas(200, "text/javascript; charset=utf-8", PENAMPIL),
+        ("GET", "/api/folder") => json_balas(json!(proyek.root.display().to_string())),
         ("GET", "/api/assets") => json_balas(json!(proyek.daftar())),
         ("GET", "/api/examples") => json_balas(json!(
             CONTOH

@@ -31,7 +31,13 @@ fn alur_studio_dan_penjagaannya() {
     let p = s.alamat().port();
     std::thread::spawn(move || s.jalan());
 
-    for j in ["/", "/app.js", "/penampil.js", "/api/examples"] {
+    for j in [
+        "/",
+        "/app.js",
+        "/penampil.js",
+        "/api/examples",
+        "/api/folder",
+    ] {
         assert_eq!(get(p, j).0, 200, "{j}");
     }
     assert_eq!(get(p, "/api/assets").1, b"[]");
