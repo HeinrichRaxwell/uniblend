@@ -1,0 +1,31 @@
+name: rilis
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  rilis:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, nama: linux-x64 }
+          - { os: windows-latest, nama: windows-x64 }
+          - { os: macos-latest, nama: macos-arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable
+      - run: cargo build --release --locked
+      - shell: bash
+        run: |
+          mkdir paket
+          cp LICENSE THIRD_PARTY.md README.md paket/
+          cp target/release/uniblend paket/ 2>/dev/null || cp target/release/uniblend.exe paket/
+          tar -czf uniblend-${{ matrix.nama }}.tar.gz -C paket .
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --generate-notes || true
+          gh release upload "$GITHUB_REF_NAME" uniblend-${{ matrix.nama }}.tar.gz --clobber

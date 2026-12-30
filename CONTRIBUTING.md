@@ -1,0 +1,18 @@
+# Ikut menyumbang
+
+```bash
+cargo test --release
+cargo fmt
+```
+
+Uji pertama mengunduh Sculta dari GitHub, hanya untuk pembanding dua mesin.
+
+## Aturan
+
+- Perintah atau kunci baru masuk ke tabel di `src/tabel.rs`, `PANDUAN.md`, sebuah contoh, dan uji, dalam perubahan yang sama.
+- Pemeriksa mesh tidak boleh dilonggarkan supaya uji lolos.
+- Resep yang sama harus memberi file yang sama: jangan pakai jam, acak sistem, atau urutan `HashMap` untuk isi file.
+- Jangan menyalin kode atau data dari Blender, MakeHuman, MPFB, SMPL-X, atau Sculta sebelum 0.6.0 (GPL, AGPL, atau nonkomersial).
+- Library baru perlu alasan, lisensi yang cocok, dan baris di `THIRD_PARTY.md`.
+
+Lisensi sumbangan: MIT.

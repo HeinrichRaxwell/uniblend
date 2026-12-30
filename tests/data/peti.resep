@@ -1,0 +1,14 @@
+mat kayu #8f5a2e kasar=.8
+mat besi #555b66 logam=1 kasar=.45
+mat emas #e0a72e logam=1 kasar=.3
+box badan kayu s=1.2,.55,.7 di=0,.275,0 bevel=.025
+lubang badan s=1.08,.5,.58 di=0,.31,0
+box sabuk besi s=.1,.57,.74 di=0,.28,0 x=-.42,.42 bevel=.012
+lubang sabuk s=1.3,.7,.64 di=0,.4,0
+busur tutup kayu r=.35 tebal=.06 l=1.2 di=0,.55,0 seg=12
+busur pipi kayu r=.3 l=.06 di=0,.55,0 x=-.57,.57 seg=12
+busur pita besi r=.375 tebal=.05 l=.1 di=0,.55,0 x=-.42,.42 seg=12
+box kunci emas s=.18,.2,.05 di=0,.55,.375 bevel=.015
+engsel poros di=0,.55,-.35 sumbu=x bagian=tutup,pipi,pita,kunci
+anim buka engsel=poros 0:0 .35:-112 .5:-98 .62:-105
+sprite buka frame=6 ukuran=64 kamera=30,25

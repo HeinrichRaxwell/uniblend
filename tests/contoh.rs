@@ -1,0 +1,235 @@
+//! Contoh harus jadi, resep salah harus ditolak dengan nomor baris, dan file lama tidak boleh rusak.
+use std::path::PathBuf;
+use uniblend::bangun::{self, CONTOH};
+
+struct Folder(PathBuf);
+impl Folder {
+    fn baru(n: &str) -> Self {
+        let p = std::env::temp_dir().join(format!("uniblend-uji-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&p).unwrap();
+        Folder(p)
+    }
+    fn isi(&self) -> Vec<String> {
+        let mut l: Vec<String> = std::fs::read_dir(&self.0)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        l.sort();
+        l
+    }
+}
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+const KAYU: &str = "mat kayu #8f5a2e\n";
+fn ditolak(resep: &str, harus: &[&str]) {
+    let e = bangun::cek("uji", resep).expect_err(resep);
+    for h in harus {
+        assert!(
+            e.contains(h),
+            "resep {resep:?}\npesan: {e}\nharus berisi: {h}"
+        )
+    }
+    assert!(
+        !e.contains("di dalam UniBlend"),
+        "harus ditolak dengan rapi, bukan panik: {resep:?}"
+    );
+}
+
+#[test]
+fn semua_contoh_jadi() {
+    for (n, _, r) in CONTOH {
+        let d = Folder::baru(n);
+        let l = bangun::bangun(n, r, &d.0).unwrap_or_else(|e| panic!("{n}: {e}"));
+        assert!(l.ringkas.starts_with("OK"), "{n}: {}", l.ringkas);
+        assert_eq!(d.isi(), l.file, "{n}")
+    }
+}
+
+#[test]
+fn inggris_dan_indonesia_sama_persis() {
+    for (n, _, inggris) in CONTOH {
+        let indonesia = std::fs::read_to_string(format!(
+            "{}/tests/data/{n}.resep",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        let (a, b) = (
+            Folder::baru(&format!("en-{n}")),
+            Folder::baru(&format!("id-{n}")),
+        );
+        bangun::bangun(n, inggris, &a.0).unwrap();
+        bangun::bangun(n, &indonesia, &b.0).unwrap();
+        for f in a.isi() {
+            let x = std::fs::read(a.0.join(&f)).unwrap();
+            // nama klip dan sprite mengikuti kata yang ditulis pengguna (walk/jalan)
+            let f2 = f.replace("_walk", "_jalan");
+            if f.ends_with(".glb") && matches!(*n, "budi" | "sari" | "joko") {
+                continue;
+            }
+            assert!(x == std::fs::read(b.0.join(&f2)).unwrap(), "{f} berbeda")
+        }
+    }
+}
+
+#[test]
+fn hasil_sama_tiap_dijalankan() {
+    let (a, b) = (Folder::baru("u-a"), Folder::baru("u-b"));
+    for d in [&a, &b] {
+        bangun::bangun("peti", CONTOH[1].2, &d.0).unwrap();
+    }
+    for f in a.isi() {
+        assert!(
+            std::fs::read(a.0.join(&f)).unwrap() == std::fs::read(b.0.join(&f)).unwrap(),
+            "{f}"
+        )
+    }
+}
+
+#[test]
+fn salah_ketik_ditolak_dengan_saran() {
+    ditolak(
+        &format!("{KAYU}box a kayu size=1,1,1 bevl=.1\n"),
+        &["baris 2", "bevl", "bevel"],
+    );
+    ditolak(
+        &format!("{KAYU}bx a kayu size=1,1,1\n"),
+        &["baris 2", "'box'"],
+    );
+    ditolak(
+        &format!("{KAYU}box a kayuu size=1,1,1\n"),
+        &["baris 2", "yang ada: kayu"],
+    );
+    ditolak("character x nosee=1\n", &["baris 1", "nose"]);
+    ditolak("orang x hidugn=1\n", &["baris 1", "hidung"]);
+}
+
+#[test]
+fn banyak_kesalahan_dikumpulkan() {
+    ditolak(
+        &format!("{KAYU}box a kayu size=1,1\nbox b kayu size=1,1,1 bevel=x\n"),
+        &["baris 2", "baris 3"],
+    );
+}
+
+#[test]
+fn nilai_berlebihan_dan_rusak_ditolak() {
+    for (r, h) in [
+        ("lathe a kayu p=0,0;1,1 seg=100000", "di luar batas"),
+        ("box a kayu size=1,1,1 n=1000000", "di luar batas"),
+        ("box a kayu size=1,1,1 n=1024 x=1,2,3", "salinan"),
+        (
+            "lathe a kayu p=0,0;1,1;1,2;0,3 seg=256 n=1024",
+            "terlalu berat",
+        ),
+        ("box a kayu size=1,1,1 at=nan,0,0", "di luar batas"),
+        ("box a kayu size=-1,1,1", "di luar batas"),
+        ("lathe a kayu p=.1,0;.1,1 thickness=.5", "lebih kecil"),
+        ("lathe a kayu p=1,0", "2 sampai 64"),
+        ("box a kayu", "size="),
+        ("box a kayu size=1,1,1 size=2,2,2", "dua kali"),
+        ("", "belum punya bentuk"),
+    ] {
+        ditolak(&format!("{KAYU}{r}\n"), &[h])
+    }
+    ditolak("song bpm=1\nchords 1\n", &["di luar batas"]);
+    ditolak(
+        &format!("song\nchords {}\n", "1 ".repeat(400)),
+        &["5 menit"],
+    );
+    ditolak("song\nchords 9\n", &["1-7"]);
+    ditolak("song\nchords 1\nmelody 99999999 . . . . . . .\n", &["-14"]);
+    ditolak("character x detail=9\n", &["di luar batas"]);
+    ditolak("character x\nsprite walk size=100000\n", &["di luar batas"]);
+    ditolak(&"# x\n".repeat(3000), &["2000 baris"]);
+}
+
+/// potongan acak dari resep yang benar: boleh ditolak, tidak boleh panik
+#[test]
+fn resep_rusak_tidak_membuat_panik() {
+    let kata = [
+        "",
+        "0",
+        "-1",
+        "1",
+        "a",
+        "=",
+        ",",
+        ";",
+        ":",
+        "#",
+        "x=",
+        "n=0",
+        "seg=3",
+        "p=0,0;0,1",
+        "0:0",
+    ];
+    let mut acak = 12345u64;
+    let mut a = |n: usize| {
+        acak ^= acak << 13;
+        acak ^= acak >> 7;
+        acak ^= acak << 17;
+        (acak % n as u64) as usize
+    };
+    for (_, _, r) in CONTOH
+        .iter()
+        .filter(|c| matches!(c.0, "tong" | "peti" | "tema"))
+    {
+        for _ in 0..150 {
+            let mut t: Vec<Vec<&str>> = r.lines().map(|b| b.split_whitespace().collect()).collect();
+            let i = a(t.len());
+            let j = a(t[i].len());
+            match a(3) {
+                0 => {
+                    t[i].remove(j);
+                }
+                1 => t[i][j] = kata[a(kata.len())],
+                _ => t[i].push(kata[a(kata.len())]),
+            }
+            let s = t.iter().map(|b| b.join(" ")).collect::<Vec<_>>().join("\n");
+            if let Err(e) = bangun::cek("acak", &s) {
+                assert!(!e.contains("di dalam UniBlend"), "panik pada:\n{s}")
+            }
+        }
+    }
+}
+
+#[test]
+fn kalau_gagal_file_lama_utuh() {
+    let d = Folder::baru("utuh");
+    bangun::bangun("peti", CONTOH[1].2, &d.0).unwrap();
+    let lama = std::fs::read(d.0.join("peti.glb")).unwrap();
+    let isi = d.isi();
+    bangun::bangun(
+        "peti",
+        &format!("{}box z kayuu size=1,1,1\n", CONTOH[1].2),
+        &d.0,
+    )
+    .unwrap_err();
+    assert_eq!(d.isi(), isi);
+    assert!(std::fs::read(d.0.join("peti.glb")).unwrap() == lama);
+}
+
+#[test]
+fn ubah_menjaga_komentar() {
+    let r =
+        "mat kayu #8f5a2e\n# catatan\nbox badan kayu size=1,1,1 # alas\ncut badan size=.5,.5,.5\n";
+    let b = uniblend::ubah::ubah(
+        r,
+        &[
+            "badan.bevel=.05".into(),
+            "kayu.color=#112233".into(),
+            "cut:badan.size=.4,.4,.4".into(),
+        ],
+        "",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        b,
+        "mat kayu #112233\n# catatan\nbox badan kayu size=1,1,1 bevel=.05 # alas\ncut badan size=.4,.4,.4\n"
+    );
+    assert!(uniblend::ubah::ubah(r, &["tidakada.x=1".into()], "", &[]).is_err());
+}

@@ -1,0 +1,154 @@
+use std::path::{Path, PathBuf};
+use uniblend::bangun::{self, CONTOH, PANDUAN};
+
+const BANTUAN: &str = "uniblend - aset game dari resep teks
+
+  uniblend buat <file.resep> [--ke FOLDER] [--rinci]   buat semua hasil
+  uniblend cek <file.resep>                            periksa saja, tanpa menulis
+  uniblend lihat <file.resep> --png FILE [--dari depan|samping|atas|putar]
+  uniblend ubah <file.resep> NAMA.KUNCI=NILAI...       ganti nilai
+  uniblend contoh [NAMA]                               daftar contoh, atau isinya
+  uniblend panduan                                     bahasa resep
+  uniblend mcp --root FOLDER                           server untuk AI agent
+";
+
+/// (kode keluar, pesan). 1 resep salah, 2 cara memanggil salah, 4 file
+type Gagal = (i32, String);
+
+fn opsi(a: &mut Vec<String>, n: &str) -> Result<Option<String>, Gagal> {
+    let Some(i) = a.iter().position(|x| x == n) else {
+        return Ok(None);
+    };
+    if i + 1 >= a.len() {
+        return Err((2, format!("{n} butuh nilai")));
+    }
+    let v = a.remove(i + 1);
+    a.remove(i);
+    Ok(Some(v))
+}
+fn baca(p: &str) -> Result<(String, String), Gagal> {
+    let m = std::fs::metadata(p).map_err(|e| (4, format!("{p}: {e}")))?;
+    if m.len() > uniblend::tabel::MAKS_BYTE as u64 {
+        return Err((
+            1,
+            format!(
+                "GAGAL resep lebih dari {} KB",
+                uniblend::tabel::MAKS_BYTE / 1024
+            ),
+        ));
+    }
+    let t = std::fs::read_to_string(p).map_err(|e| (4, format!("{p}: {e}")))?;
+    let nama = Path::new(p)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("aset")
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .take(64)
+        .collect();
+    Ok((nama, t))
+}
+fn gagal(e: String) -> Gagal {
+    (
+        1,
+        e.lines()
+            .map(|l| format!("GAGAL {l}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+}
+
+fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
+    if a.is_empty() {
+        return Err((2, BANTUAN.into()));
+    }
+    let perintah = a.remove(0);
+    let ke = opsi(&mut a, "--ke")?;
+    let png = opsi(&mut a, "--png")?;
+    let dari = opsi(&mut a, "--dari")?;
+    let root = opsi(&mut a, "--root")?;
+    let rinci = a.iter().any(|x| x == "--rinci");
+    a.retain(|x| x != "--rinci");
+    if let Some(x) = a
+        .iter()
+        .find(|x| x.starts_with("--") && !matches!(x.as_str(), "--help" | "--version"))
+    {
+        return Err((2, format!("opsi '{x}' tidak dikenal")));
+    }
+    let satu = |a: &[String]| a.first().cloned().ok_or((2, BANTUAN.to_string()));
+    match perintah.as_str() {
+        "buat" | "cek" => {
+            let (nama, t) = baca(&satu(&a)?)?;
+            let l = if perintah == "cek" {
+                bangun::cek(&nama, &t)
+            } else {
+                bangun::bangun(&nama, &t, &PathBuf::from(ke.unwrap_or_else(|| ".".into())))
+            }
+            .map_err(gagal)?;
+            if rinci {
+                for r in &l.rinci {
+                    println!("{r}")
+                }
+            }
+            for p in &l.peringatan {
+                println!("peringatan: {p}")
+            }
+            println!("{}", l.ringkas);
+            if perintah == "buat" {
+                println!("file: {}", l.file.join(", "))
+            }
+        }
+        "lihat" => {
+            let (_, t) = baca(&satu(&a)?)?;
+            let ke = png.ok_or((2, "lihat butuh --png FILE".to_string()))?;
+            let g = bangun::gambar(&t, dari.as_deref().unwrap_or("putar"), 384).map_err(gagal)?;
+            std::fs::write(&ke, g).map_err(|e| (4, format!("{ke}: {e}")))?;
+            println!("OK {ke}");
+        }
+        "ubah" => {
+            let p = satu(&a)?;
+            let (nama, t) = baca(&p)?;
+            if a.len() < 2 {
+                return Err((2, "ubah butuh NAMA.KUNCI=NILAI".into()));
+            }
+            let baru = uniblend::ubah::ubah(&t, &a[1..], "", &[]).map_err(gagal)?;
+            let l = bangun::cek(&nama, &baru).map_err(gagal)?;
+            std::fs::write(&p, baru).map_err(|e| (4, format!("{p}: {e}")))?;
+            println!("{}", l.ringkas);
+        }
+        "contoh" => match a.first() {
+            None => {
+                for c in CONTOH {
+                    println!("{}: {}", c.0, c.1)
+                }
+            }
+            Some(n) => print!(
+                "{}",
+                CONTOH
+                    .iter()
+                    .find(|c| c.0 == n)
+                    .ok_or((2, format!("tidak ada contoh '{n}'")))?
+                    .2
+            ),
+        },
+        "panduan" => print!("{PANDUAN}"),
+        "mcp" => {
+            let root = root.ok_or((2, "mcp butuh --root FOLDER".to_string()))?;
+            let s = uniblend::mcp::Server::baru(Path::new(&root)).map_err(|e| (4, e))?;
+            s.jalan(std::io::stdin().lock(), std::io::stdout().lock())
+                .map_err(|e| (4, e.to_string()))?;
+        }
+        "help" | "--help" | "-h" => print!("{BANTUAN}"),
+        "--version" | "-V" => println!("uniblend {}", env!("CARGO_PKG_VERSION")),
+        x => return Err((2, format!("perintah '{x}' tidak dikenal\n\n{BANTUAN}"))),
+    }
+    Ok(())
+}
+
+fn main() {
+    if let Err((kode, pesan)) = jalan(std::env::args().skip(1).collect()) {
+        eprintln!("{pesan}");
+        std::process::exit(kode)
+    }
+}

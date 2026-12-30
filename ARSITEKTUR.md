@@ -12,6 +12,8 @@ UniBlend adalah software open source untuk membuat aset game (3D, sprite 2D, ani
 | Bahasa kode | Rust, edisi 2024 |
 | Tujuan utama aset | Unity 6 |
 
+> **Catatan versi 0.1:** kode sekarang satu crate di akar repo (`src/`), bukan `prototipe/` atau `crates/`. CLI, server MCP, pemeriksaan kunci, dan batas sumber daya (kecuali waktu hitung) sudah ada. Server MCP ditulis sendiri tanpa `rmcp`. Sculta hanya dipakai di uji. Bagian lain di bawah menggambarkan rancangan per 29 Desember 2026.
+
 **Tanda yang dipakai di dokumen ini**
 
 - 🟢 **Terbukti:** kodenya ada di `prototipe/` dan sudah dijalankan.

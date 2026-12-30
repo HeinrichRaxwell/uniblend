@@ -1,5 +1,5 @@
-mat kayu #9a6236 kasar=.75
-mat besi #4a4f57 logam=1 kasar=.4
-lathe papan kayu p=.36,0;.43,.3;.46,.6;.43,.9;.36,1.2 halus=2 tebal=.05 arc=21.6 seg=2 n=16
-band gelang besi ikut=papan y=.09,.33,.87,1.11 l=.09 seg=32
+mat kayu #9a6236 roughness=.75
+mat besi #4a4f57 metallic=1 roughness=.4
+lathe papan kayu p=.36,0;.43,.3;.46,.6;.43,.9;.36,1.2 smooth=2 thickness=.05 arc=21.6 seg=2 n=16
+band gelang besi follow=papan y=.09,.33,.87,1.11 width=.09 seg=32
 lathe tutup kayu p=0,0;.33,0;.33,.05;0,.05 y=.05,1.08 seg=16

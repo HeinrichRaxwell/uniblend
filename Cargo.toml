@@ -1,10 +1,12 @@
 [package]
-name = "uniblend-prototipe"
-version = "0.0.1"
+name = "uniblend"
+version = "0.1.0"
 edition = "2024"
-description = "Prototipe UniBlend: resep teks -> GLB / sprite / WAV. Bukan produk."
+rust-version = "1.95"
+description = "Aset game (3D, sprite, animasi, musik) dari resep teks pendek. CLI dan server MCP."
 license = "MIT"
-publish = false
+repository = "https://github.com/HeinrichRaxwell/uniblend"
+keywords = ["gamedev", "assets", "gltf", "mcp", "procedural"]
 
 [dependencies]
 fidget = { version = "0.6.0", default-features = false, features = ["mesh", "jit"] }
@@ -13,24 +15,11 @@ manifold-rust = "0.19.10"
 meshopt = "0.7.0"
 serde_json = "1.0.157"
 png = "0.18"
-tiktoken-rs = "0.12.1"
-# Sculta v0.6.0, MIT. Rilis sebelum ini GPL, jangan diturunkan.
+
+[dev-dependencies]
+# Hanya untuk uji dua mesin. Sculta v0.6.0, MIT. Rilis sebelum ini GPL, jangan diturunkan.
 sculta-core = { git = "https://github.com/wrong-nebula/sculta", rev = "b7079ac750f59270f8466f65af9dbf2e28db71de" }
 sculta-lang = { git = "https://github.com/wrong-nebula/sculta", rev = "b7079ac750f59270f8466f65af9dbf2e28db71de" }
-
-[[bin]]
-name = "resep"
-path = "src/main.rs"
-[[bin]]
-name = "token"
-path = "src/token.rs"
-[[bin]]
-name = "ujibool"
-path = "src/ujibool.rs"
-
-[[bin]]
-name = "ujimesin"
-path = "src/ujimesin.rs"
 
 [profile.release]
 opt-level = 3

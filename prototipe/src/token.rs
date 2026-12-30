@@ -1,1 +1,0 @@
-fn main() { let b = tiktoken_rs::o200k_base().unwrap(); for f in std::env::args().skip(1) { let t = std::fs::read_to_string(&f).unwrap(); println!("{}\t{}\t{}", b.encode_ordinary(&t).len(), t.len(), f) } }

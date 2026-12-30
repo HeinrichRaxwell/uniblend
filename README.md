@@ -4,55 +4,76 @@ Membuat aset game dari resep teks pendek: benda 3D, karakter kartun, sprite 2D, 
 
 > UniBlend tidak berafiliasi dengan Blender Foundation, Unity Technologies, atau pengembang Sculta.
 
-**Status: rancangan dan prototipe.** Belum ada tampilan manual, server MCP, atau paket Unity. Hasilnya belum dicoba di Unity.
+**Status: versi awal (0.1).** Ada CLI dan server MCP. Belum ada tampilan manual atau paket Unity, dan hasilnya belum dicoba di Unity.
 
 ![Tong, peti, dan pohon dari resep](gambar/1-hasil-3d.png)
 
-## Coba
+## Pasang
 
 Butuh Rust 1.95 atau lebih baru.
 
 ```bash
-cd prototipe
-cargo run --release --bin resep -- ../contoh/peti.resep /tmp
+cargo install --git https://github.com/HeinrichRaxwell/uniblend
 ```
 
-Hasilnya `peti.glb`, dua versi ringan, dan sprite `peti_buka.png` di `/tmp`. Contoh lain ada di `contoh/`: `tong`, `pohon`, `budi`, `sari`, `joko`, dan `tema` (musik).
+## Coba
+
+```bash
+uniblend contoh peti > peti.resep
+uniblend buat peti.resep --ke hasil
+uniblend lihat peti.resep --png peti.png
+```
+
+Hasilnya `peti.glb`, dua versi ringan, dan sprite `peti_buka.png`. Contoh lain: `uniblend contoh`.
 
 Resep tong lengkap:
 
 ```text
-mat kayu #9a6236 kasar=.75
-mat besi #4a4f57 logam=1 kasar=.4
-lathe papan kayu p=.36,0;.43,.3;.46,.6;.43,.9;.36,1.2 halus=2 tebal=.05 arc=21.6 seg=2 n=16
-band gelang besi ikut=papan y=.09,.33,.87,1.11 l=.09 seg=32
+mat kayu #9a6236 roughness=.75
+mat besi #4a4f57 metallic=1 roughness=.4
+lathe papan kayu p=.36,0;.43,.3;.46,.6;.43,.9;.36,1.2 smooth=2 thickness=.05 arc=21.6 seg=2 n=16
+band gelang besi follow=papan y=.09,.33,.87,1.11 width=.09 seg=32
 lathe tutup kayu p=0,0;.33,0;.33,.05;0,.05 y=.05,1.08 seg=16
+```
+
+Kata kunci Indonesia (`mat`, `busur`, `engsel`, `orang`, ...) juga diterima. Bahasa lengkapnya: `uniblend panduan`.
+
+## Pakai dengan AI agent
+
+Claude Code:
+
+```bash
+claude mcp add uniblend -- uniblend mcp --root .
+```
+
+Lalu minta, misalnya, "buat peti kayu yang bisa dibuka". Alatnya: `buat`, `ubah`, `lihat`, `contoh`, `ekspor`. Server hanya menulis di dalam `--root`.
+
+Salah ketik ditolak dengan saran:
+
+```text
+GAGAL baris 2: kunci 'bevl' tidak dikenal di 'box'. Maksudnya 'bevel'?
 ```
 
 ## Isi repo
 
 | Folder | Isi |
 | --- | --- |
-| [ARSITEKTUR.md](ARSITEKTUR.md) | rancangan lengkap, mana yang terbukti dan mana yang rencana |
-| `prototipe/` | kode Rust yang sudah jalan |
-| `contoh/` | resep |
+| [ARSITEKTUR.md](ARSITEKTUR.md) | rancangan lengkap |
+| [PANDUAN.md](PANDUAN.md) | bahasa resep, juga dikirim ke AI agent |
+| `src/` | program |
+| `contoh/` | resep, ikut tertanam di program |
+| `tests/` | uji, termasuk pembanding dua mesin (Sculta) |
 | `uji-sculta/` | benda yang sama ditulis langsung untuk Sculta, dan pengukur mesh |
-| `gambar/` | gambar hasil |
 
-## Uji
-
-```bash
-cd prototipe
-cargo test --release
-```
+Cara ikut menyumbang: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Yang belum beres
 
 - Belum dicoba di Unity.
 - Belum diuji dengan AI murah.
 - Kelopak mata karakter masih bengkak saat menutup, dan gaya realistis tidak bisa.
-- Kunci resep yang salah ketik belum ditolak.
-- Belum ada batas ukuran, jadi jangan jalankan resep dari orang asing.
+- Belum ada batas waktu hitung.
+- Pesan error dan dokumentasi masih berbahasa Indonesia.
 
 ## Lisensi
 
