@@ -69,17 +69,26 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
     let f32b = |v: &[f32]| v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
     let (mut mesh, mut node) = (vec![], vec![json!({"name":"akar","children":[]})]);
     let mut engsel_node: Vec<Option<usize>> = vec![None; d.engsel.len()];
+    let (mut y_min, mut y_max) = (f64::MAX, f64::MIN);
+    for b in &d.bagian {
+        for v in &b.mesh.v {
+            y_min = y_min.min(v.y);
+            y_max = y_max.max(v.y);
+        }
+    }
+    let y_span = (y_max - y_min).max(1e-4);
     for g in std::iter::once(None).chain((0..d.engsel.len()).map(Some)) {
         let pusat = g.map_or(DVec3::ZERO, |i| d.engsel[i].di);
         let mut prim = vec![];
         for bi in 0..d.bahan.len() {
-            let (mut p, mut n, mut uv, mut ix, mut peta): (
+            let (mut p, mut n, mut uv, mut col, mut ix, mut peta): (
+                Vec<f32>,
                 Vec<f32>,
                 Vec<f32>,
                 Vec<f32>,
                 Vec<u32>,
                 HashMap<_, u32>,
-            ) = (vec![], vec![], vec![], vec![], HashMap::new());
+            ) = (vec![], vec![], vec![], vec![], vec![], HashMap::new());
             for (nb, b) in d
                 .bagian
                 .iter()
@@ -102,10 +111,17 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
                         ix.push(*peta.entry(kunci).or_insert_with(|| {
                             let v = b.mesh.v[q[j]];
                             let w = v - pusat;
+                            let nv = ns[j].as_vec3().normalize();
                             p.extend(w.as_vec3().to_array());
-                            n.extend(ns[j].as_vec3().normalize().to_array());
+                            n.extend(nv.to_array());
                             let t = [[v.z, v.y], [v.x, v.z], [v.x, v.y]][ax];
                             uv.extend([t[0] as f32, 1. - t[1] as f32]);
+                            // Auto-bake subtle vertical gradient + hemisphere AO into COLOR_0
+                            let h_fac = ((v.y - y_min) / y_span).clamp(0.0, 1.0) as f32;
+                            let ao_grad = 0.84 + 0.18 * h_fac;
+                            let hemi = 0.90 + 0.12 * (nv.y * 0.5 + 0.5);
+                            let c_val = (ao_grad * hemi).clamp(0.72, 1.04);
+                            col.extend([c_val, c_val, c_val]);
                             p.len() as u32 / 3 - 1
                         }))
                     }
@@ -170,12 +186,17 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
                 Some(34962),
                 json!({"componentType":5126,"count":c,"type":"VEC2"}),
             );
+            let ac_col = taruh(
+                f32b(&col),
+                Some(34962),
+                json!({"componentType":5126,"count":c,"type":"VEC3"}),
+            );
             let ai = taruh(
                 ix.iter().flat_map(|i| i.to_le_bytes()).collect(),
                 Some(34963),
                 json!({"componentType":5125,"count":ix.len(),"type":"SCALAR"}),
             );
-            prim.push(json!({"attributes":{"POSITION":ap,"NORMAL":an,"TEXCOORD_0":au},"indices":ai,"material":bi}));
+            prim.push(json!({"attributes":{"POSITION":ap,"NORMAL":an,"TEXCOORD_0":au,"COLOR_0":ac_col},"indices":ai,"material":bi}));
         }
         if prim.is_empty() {
             continue;
@@ -199,7 +220,34 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
         }
         node[induk_idx]["children"].as_array_mut().unwrap().push(json!(id));
     }
-    let anim: Vec<Value> = d.anim.iter().map(|a| { let e = &d.engsel[a.engsel]; let t: Vec<f32> = a.kunci.iter().map(|k| k.0 as f32).collect(); let r: Vec<f32> = a.kunci.iter().flat_map(|k| DQuat::from_axis_angle(e.sumbu, k.1.to_radians()).as_quat().to_array()).collect(); let i = taruh(f32b(&t), None, json!({"componentType":5126,"count":t.len(),"type":"SCALAR","min":[t[0]],"max":[t[t.len()-1]]})); let o = taruh(f32b(&r), None, json!({"componentType":5126,"count":t.len(),"type":"VEC4"})); let nd = node.iter().position(|n| n["name"] == json!(e.nama)).unwrap(); json!({"name":a.nama,"samplers":[{"input":i,"output":o,"interpolation":"LINEAR"}],"channels":[{"sampler":0,"target":{"node":nd,"path":"rotation"}}]}) }).collect();
+    let anim: Vec<Value> = d.anim.iter().map(|a| {
+        let e = &d.engsel[a.engsel];
+        let mut t: Vec<f32> = vec![];
+        let mut r: Vec<f32> = vec![];
+        let steps = if a.kurva == "linear" { 1 } else { 8 };
+        for (si, seg) in a.kunci.windows(2).enumerate() {
+            let (t0, v0) = seg[0];
+            let (t1, v1) = seg[1];
+            let start_k = if si == 0 { 0 } else { 1 };
+            for k in start_k..=steps {
+                let u = k as f64 / steps as f64;
+                let eu = match a.kurva.as_str() {
+                    "in" => u * u * u,
+                    "out" => 1.0 - (1.0 - u).powi(3),
+                    "inout" => if u < 0.5 { 4.0 * u * u * u } else { 1.0 - (-2.0 * u + 2.0).powi(3) / 2.0 },
+                    "snap" => if u < 0.15 { u * 0.2 } else { 1.0 - (1.0 - ((u - 0.15) / 0.85)).powi(4) },
+                    _ => u,
+                };
+                t.push((t0 + (t1 - t0) * u) as f32);
+                let ang = v0 + (v1 - v0) * eu;
+                r.extend(DQuat::from_axis_angle(e.sumbu, ang.to_radians()).as_quat().to_array());
+            }
+        }
+        let i = taruh(f32b(&t), None, json!({"componentType":5126,"count":t.len(),"type":"SCALAR","min":[t[0]],"max":[t[t.len()-1]]}));
+        let o = taruh(f32b(&r), None, json!({"componentType":5126,"count":t.len(),"type":"VEC4"}));
+        let nd = node.iter().position(|n| n["name"] == json!(e.nama)).unwrap();
+        json!({"name":a.nama,"samplers":[{"input":i,"output":o,"interpolation":"LINEAR"}],"channels":[{"sampler":0,"target":{"node":nd,"path":"rotation"}}]})
+    }).collect();
     let materials: Vec<Value> = d.bahan.iter().map(|b| {
         let mut m = json!({"name":b.nama,"pbrMetallicRoughness":{"baseColorFactor":[b.warna[0],b.warna[1],b.warna[2],1.0],"roughnessFactor":b.kasar,"metallicFactor":b.logam}});
         if let Some(e) = b.nyala {

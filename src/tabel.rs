@@ -176,7 +176,14 @@ static BENDA: &[Perintah] = &[
     Perintah {
         id: "anim",
         en: "anim",
-        kunci: &[w("engsel", "hinge", N)],
+        kunci: &[
+            w("engsel", "hinge", N),
+            k(
+                "kurva",
+                "ease",
+                Pilih(&["linear", "in", "out", "inout", "snap"]),
+            ),
+        ],
     },
     Perintah {
         id: "sprite",

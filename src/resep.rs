@@ -28,6 +28,7 @@ pub struct Anim {
     pub nama: String,
     pub engsel: usize,
     pub kunci: Vec<(f64, f64)>,
+    pub kurva: String,
 }
 #[derive(Clone)]
 pub struct Sprite {
@@ -299,6 +300,7 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                         nama,
                         engsel: i,
                         kunci,
+                        kurva: k.get("kurva").copied().unwrap_or("linear").to_string(),
                     });
                     return Ok(());
                 }

@@ -357,6 +357,30 @@ anim ayun hinge=bawah 0:0 0.5:45 1:0
         let atas = gltf["nodes"].as_array().unwrap().iter().find(|n| n["name"] == "atas").unwrap();
         assert!(atas["children"].as_array().unwrap().len() == 1, "engsel atas harus punya 1 anak (bawah)");
     }
+
+    #[test]
+    fn vertex_ao_dan_easing_anim() {
+        let resep = "\
+mat kayu #8f5a2e
+box tiang kayu size=0.4,1.2,0.4 at=0,0.6,0
+hinge poros at=0,0,0 axis=z parts=tiang
+anim ayun hinge=poros ease=out 0:0 1:90
+";
+        let s = Sementara::baru(&std::env::temp_dir()).unwrap();
+        let l = bangun("tiang_ease", resep, &s.0).expect("easing + vertex AO harus lolos");
+        assert!(l.ringkas.starts_with("OK tiang_ease"));
+        let glb_bytes = std::fs::read(s.0.join("tiang_ease.glb")).unwrap();
+        let json_len = u32::from_le_bytes(glb_bytes[12..16].try_into().unwrap()) as usize;
+        let gltf: serde_json::Value =
+            serde_json::from_slice(&glb_bytes[20..20 + json_len]).unwrap();
+        assert!(
+            gltf["meshes"][0]["primitives"][0]["attributes"].get("COLOR_0").is_some(),
+            "COLOR_0 (Vertex AO + Gradient) harus diekspor"
+        );
+        let input_acc = gltf["animations"][0]["samplers"][0]["input"].as_u64().unwrap() as usize;
+        let kf_count = gltf["accessors"][input_acc]["count"].as_u64().unwrap();
+        assert_eq!(kf_count, 9, "ease=out harus sub-sample 1 segmen menjadi 9 keyframe halus");
+    }
 }
 
 /// contoh yang ikut di dalam program
