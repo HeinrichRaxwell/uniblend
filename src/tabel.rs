@@ -279,6 +279,7 @@ static LAGU: &[Perintah] = &[
                 ]),
             ),
             k("skala", "scale", Pilih(&["mayor", "minor", "major"])),
+            k("manusiawi", "humanize", A(0., 1.)),
         ],
     },
     Perintah {
@@ -313,11 +314,25 @@ static LAGU: &[Perintah] = &[
     },
 ];
 
+static VFX: &[Perintah] = &[Perintah {
+    id: "vfx",
+    en: "vfx",
+    kunci: &[
+        k("gaya", "style", Pilih(&["burst", "fire", "slash", "aura"])),
+        k("warna", "color", Warna),
+        k("inti", "core", Warna),
+        k("frame", "frames", B(1., 32.)),
+        k("ukuran", "size", B(16., 256.)),
+        k("seed", "seed", B(1., 1e9)),
+    ],
+}];
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Macam {
     Benda,
     Orang,
     Lagu,
+    Vfx,
 }
 
 pub fn daftar_perintah(m: Macam) -> &'static [Perintah] {
@@ -325,6 +340,7 @@ pub fn daftar_perintah(m: Macam) -> &'static [Perintah] {
         Macam::Benda => BENDA,
         Macam::Orang => ORANG,
         Macam::Lagu => LAGU,
+        Macam::Vfx => VFX,
     }
 }
 
@@ -359,6 +375,7 @@ pub fn macam(teks: &str) -> Macam {
     {
         Some("orang" | "character") => Macam::Orang,
         Some("lagu" | "song") => Macam::Lagu,
+        Some("vfx") => Macam::Vfx,
         _ => Macam::Benda,
     }
 }

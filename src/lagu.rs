@@ -2,7 +2,7 @@
 use std::f64::consts::TAU;
 pub fn buat(t: &str, ke: &str) -> Result<String, String> {
     let sr = 44100usize;
-    let (mut bpm, mut akar, mut skala) = (120., 0i32, vec![0, 2, 4, 5, 7, 9, 11]);
+    let (mut bpm, mut akar, mut skala, mut manusiawi) = (120., 0i32, vec![0, 2, 4, 5, 7, 9, 11], 0.0f64);
     let mut akor: Vec<i32> = vec![];
     let mut jalur: Vec<(&str, Vec<&str>)> = vec![];
     for b in t.lines() {
@@ -30,6 +30,7 @@ pub fn buat(t: &str, ke: &str) -> Result<String, String> {
                                 _ => return Err(format!("skala '{v}' tidak ada")),
                             }
                         }
+                        "manusiawi" => manusiawi = v.parse().map_err(|_| "manusiawi salah")?,
                         _ => return Err(format!("'{k}' tidak dikenal")),
                     }
                 }
@@ -59,6 +60,20 @@ pub fn buat(t: &str, ke: &str) -> Result<String, String> {
     };
     let mut bunyi = |mulai: usize, f: f64, pj: f64, jenis: u8, v: f64| {
         not += 1;
+        let (mulai, v) = if manusiawi > 0.0 {
+            let mut h = (not as u32).wrapping_mul(747796405).wrapping_add(2891336453);
+            h ^= h >> 16;
+            let r1 = (h as f64 / u32::MAX as f64) * 2.0 - 1.0;
+            h = h.wrapping_mul(277803737);
+            h ^= h >> 16;
+            let r2 = (h as f64 / u32::MAX as f64) * 2.0 - 1.0;
+            let dt = (r1 * 0.010 * manusiawi * sr as f64).round() as isize;
+            let m2 = ((mulai as isize + dt).rem_euclid(total as isize)) as usize;
+            let v2 = v * (1.0 + r2 * 0.18 * manusiawi);
+            (m2, v2)
+        } else {
+            (mulai, v)
+        };
         let n = ((pj + 0.12) * sr as f64) as usize;
         let mut acak = 22222u32;
         for i in 0..n {

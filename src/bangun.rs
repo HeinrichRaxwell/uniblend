@@ -65,6 +65,7 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> {
     };
     match tabel::macam(teks) {
         Macam::Lagu => l.ringkas = crate::lagu::buat(&seragam, &ke(".wav"))?,
+        Macam::Vfx => l.ringkas = crate::vfx::buat(&seragam, nama, &ke(".png"), &ke(".json"))?,
         Macam::Orang => {
             let (_, s) = crate::orang::baca(&seragam)?;
             for q in &s.sprite {
@@ -237,6 +238,9 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize) -> Result<Vec<u8>, String> 
     aman(|| {
         match tabel::macam(teks) {
             Macam::Lagu => return Err("resep musik tidak punya gambar".into()),
+            Macam::Vfx => {
+                crate::vfx::buat(&seragam, "vfx", &ke_s, &s.0.join("vfx.json").to_string_lossy())?;
+            }
             Macam::Orang => {
                 let (_, sifat) = crate::orang::baca(&seragam)?;
                 crate::orang::sprite(&sifat, &q, &ke_s);
@@ -380,6 +384,30 @@ anim ayun hinge=poros ease=out 0:0 1:90
         let input_acc = gltf["animations"][0]["samplers"][0]["input"].as_u64().unwrap() as usize;
         let kf_count = gltf["accessors"][input_acc]["count"].as_u64().unwrap();
         assert_eq!(kf_count, 9, "ease=out harus sub-sample 1 segmen menjadi 9 keyframe halus");
+    }
+
+    #[test]
+    fn vfx_flipbook_dan_json() {
+        let resep = "vfx api style=burst color=#ff5500 core=#fff0a0 frames=8 size=64 seed=7\n";
+        let s = Sementara::baru(&std::env::temp_dir()).unwrap();
+        let l = bangun("api_ledak", resep, &s.0).expect("vfx harus berhasil dibangun");
+        assert!(l.ringkas.starts_with("OK vfx api_ledak"));
+        assert!(s.0.join("api_ledak.png").exists());
+        assert!(s.0.join("api_ledak.json").exists());
+    }
+
+    #[test]
+    fn lagu_humanize_berhasil() {
+        let resep = "\
+song bpm=120 key=D scale=minor humanize=0.25
+chords 1
+melody 1 - 3 5 6 5 3 2
+drum k.h.s.h.k.k.s.h.
+";
+        let s = Sementara::baru(&std::env::temp_dir()).unwrap();
+        let l = bangun("bgm_pro", resep, &s.0).expect("lagu dengan humanize harus berhasil");
+        assert!(l.ringkas.starts_with("OK lagu:"));
+        assert!(s.0.join("bgm_pro.wav").exists());
     }
 }
 
