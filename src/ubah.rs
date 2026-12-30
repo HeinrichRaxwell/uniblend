@@ -18,7 +18,7 @@ fn cocok(m: Macam, w: &[&str], nama: &str) -> bool {
             tabel::daftar_perintah(m)
                 .iter()
                 .any(|x| (x.id == nama || x.en == nama) && (w[0] == x.id || w[0] == x.en))
-                || (matches!(w[0], "orang" | "character") && w.get(1) == Some(&nama))
+                || (w.get(1) == Some(&nama) && !nama.contains('='))
         }
     }
 }

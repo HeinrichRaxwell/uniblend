@@ -112,7 +112,7 @@ fn jenis_hasil(nama: &str) -> Option<&'static str> {
 fn laporan(nama: &str, resep: String, l: Result<Laporan, String>) -> Value {
     match l {
         Ok(l) => {
-            json!({"name": nama, "recipe": resep, "ok": true, "summary": l.ringkas, "warnings": l.peringatan, "files": l.file})
+            json!({"name": nama, "recipe": resep, "ok": true, "summary": l.ringkas, "warnings": l.peringatan, "files": l.file, "frames": l.frames})
         }
         Err(e) => json!({"name": nama, "recipe": resep, "ok": false, "error": e, "files": []}),
     }

@@ -10,6 +10,10 @@ Membuat aset game dari resep teks pendek: benda 3D, karakter kartun, sprite 2D, 
 
 ![Tong, peti, dan pohon dari resep](gambar/1-hasil-3d.png)
 
+## Jenis aset baru
+
+Ikon, tombol, dan tile 2D (`art`), efek suara (`sfx`), gerak lari, lompat, dan pukul untuk karakter, serta animasi banyak engsel untuk hewan dan robot. Contohnya: `hati`, `tombol`, `rumput`, `koin_putar`, `koin`, `lompat`, `ledakan`, `robot`.
+
 ## Pasang
 
 Butuh Rust 1.95 atau lebih baru.

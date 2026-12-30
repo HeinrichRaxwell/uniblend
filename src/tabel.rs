@@ -6,6 +6,7 @@ pub const MAKS_BARIS: usize = 2000;
 pub const MAKS_SALINAN: usize = 1024;
 pub const MAKS_SEGITIGA: usize = 200_000;
 pub const MAKS_BERAT: usize = 16;
+const MAKS_BUNYI: usize = 32;
 
 #[derive(Clone, Copy)]
 pub enum Jenis {
@@ -20,6 +21,10 @@ pub enum Jenis {
     /// nama atau daftar nama
     N,
     Warna,
+    /// warna, atau none untuk menghapus
+    Cat,
+    /// titik x,y dalam piksel
+    Titik,
     /// garis luar x,y;x,y;...
     Garis,
     /// jalur x,y,z;x,y,z;...
@@ -188,7 +193,14 @@ static BENDA: &[Perintah] = &[
     Perintah {
         id: "anim",
         en: "anim",
-        kunci: &[w("engsel", "hinge", N)],
+        kunci: &[
+            w("engsel", "hinge", N),
+            k(
+                "jenis",
+                "type",
+                Pilih(&["putar", "geser", "rotate", "move"]),
+            ),
+        ],
     },
     Perintah {
         id: "sprite",
@@ -364,11 +376,98 @@ static LAGU: &[Perintah] = &[
     },
 ];
 
+const CAT: Kunci = w("warna", "color", Cat);
+const FRAME: Kunci = k("frame", "frames", D(1, 32, 1., 32.));
+const PIKSEL: Jenis = D(2, 2, -1024., 1024.);
+static GAMBAR: &[Perintah] = &[
+    Perintah {
+        id: "gambar",
+        en: "art",
+        kunci: &[
+            k("s", "size", D(1, 2, 4., 512.)),
+            k("frame", "frames", B(1., 32.)),
+            k("tepi", "outline", Warna),
+            k("halus", "smooth", B(0., 1.)),
+        ],
+    },
+    Perintah {
+        id: "kotak",
+        en: "rect",
+        kunci: &[
+            CAT,
+            k("di", "at", PIKSEL),
+            k("s", "size", D(1, 2, 0.5, 1024.)),
+            k("r", "radius", A(0., 512.)),
+            FRAME,
+        ],
+    },
+    Perintah {
+        id: "bulat",
+        en: "circle",
+        kunci: &[
+            CAT,
+            k("di", "at", PIKSEL),
+            k("r", "radius", D(1, 2, 0.5, 1024.)),
+            FRAME,
+        ],
+    },
+    Perintah {
+        id: "poli",
+        en: "poly",
+        kunci: &[CAT, w("p", "p", Titik), FRAME],
+    },
+    Perintah {
+        id: "garis",
+        en: "line",
+        kunci: &[
+            CAT,
+            w("p", "p", Titik),
+            k("l", "width", A(0.5, 256.)),
+            FRAME,
+        ],
+    },
+    Perintah {
+        id: "bintik",
+        en: "noise",
+        kunci: &[
+            CAT,
+            k("peluang", "density", A(0., 1.)),
+            k("seed", "seed", B(0., 1e9)),
+            FRAME,
+        ],
+    },
+];
+static EFEK: &[Perintah] = &[
+    Perintah {
+        id: "efek",
+        en: "sfx",
+        kunci: &[],
+    },
+    Perintah {
+        id: "bunyi",
+        en: "tone",
+        kunci: &[
+            k(
+                "gelombang",
+                "wave",
+                Pilih(&["square", "sine", "saw", "triangle", "noise"]),
+            ),
+            k("frek", "freq", D(1, 8, 20., 12000.)),
+            k("lama", "time", A(0.01, 3.)),
+            k("keras", "vol", A(0., 1.)),
+            k("mulai", "start", A(0., 3.)),
+            k("luruh", "decay", A(0., 30.)),
+        ],
+    },
+];
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Macam {
     Benda,
     Orang,
     Lagu,
+    Gambar,
+    Efek,
 }
 
 pub fn daftar_perintah(m: Macam) -> &'static [Perintah] {
@@ -376,6 +475,8 @@ pub fn daftar_perintah(m: Macam) -> &'static [Perintah] {
         Macam::Benda => BENDA,
         Macam::Orang => ORANG,
         Macam::Lagu => LAGU,
+        Macam::Gambar => GAMBAR,
+        Macam::Efek => EFEK,
     }
 }
 
@@ -409,6 +510,8 @@ pub fn macam(teks: &str) -> Macam {
     {
         Some("orang" | "character") => Macam::Orang,
         Some("lagu" | "song") => Macam::Lagu,
+        Some("gambar" | "art") => Macam::Gambar,
+        Some("efek" | "sfx") => Macam::Efek,
         _ => Macam::Benda,
     }
 }
@@ -535,6 +638,20 @@ fn periksa(j: Jenis, v: &str) -> Result<(), String> {
                         angka(a, -30., 30.)?;
                     }
                 }
+            }
+        }
+        Cat => {
+            if v != "none" {
+                periksa(Warna, v)?
+            }
+        }
+        Titik => {
+            let p: Vec<&str> = v.split(';').collect();
+            if p.len() < 2 || p.len() > 128 {
+                return Err("butuh 2 sampai 128 titik x,y".into());
+            }
+            for x in p {
+                periksa(D(2, 2, -1024., 1024.), x)?;
             }
         }
         Warna => {
@@ -697,6 +814,9 @@ pub fn seragamkan(teks: &str) -> Result<String, String> {
         return Err(salah.join("\n"));
     }
     let hasil = o.join("\n");
+    if m == Macam::Efek && hasil.lines().filter(|b| b.starts_with("bunyi")).count() > MAKS_BUNYI {
+        return Err(format!("paling banyak {MAKS_BUNYI} bunyi per efek"));
+    }
     if m == Macam::Lagu {
         periksa_lagu(&hasil)?
     }

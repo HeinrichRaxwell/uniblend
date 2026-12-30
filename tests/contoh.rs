@@ -310,3 +310,67 @@ fn daun_pohon_ikut_dipindah() {
     };
     assert_eq!(lebar(&x), lebar(&y), "{x} / {y}");
 }
+
+#[test]
+fn gambar_2d_frame_dan_batasnya() {
+    let l = bangun::cek("a", "art a size=16 frames=2\nrect color=#ff0000 at=0,0 size=16,16 frames=2\nrect color=#00ff00 at=2,2 size=4,4\n").unwrap();
+    assert!(
+        l.ringkas.contains("16x16") && l.frames == 2,
+        "{}",
+        l.ringkas
+    );
+    ditolak("art a size=9999\nrect color=#000000\n", &["di luar batas"]);
+    ditolak(
+        "art a size=512 frames=32 smooth=1\nnoise color=#000000\nnoise color=#000000\n",
+        &["terlalu berat"],
+    );
+    ditolak("art a\nrect at=0,0\n", &["color="]);
+    ditolak("art a\ncircel color=#000000\n", &["circle"]);
+}
+
+#[test]
+fn efek_suara_dan_batasnya() {
+    assert!(
+        bangun::cek("e", "sfx e\ntone freq=200,800 time=.25\n")
+            .unwrap()
+            .ringkas
+            .contains("0.25 detik")
+    );
+    ditolak("sfx e\n", &["belum punya bunyi"]);
+    ditolak("sfx e\ntone time=60\n", &["di luar batas"]);
+    ditolak(
+        &format!("sfx e\n{}", "tone\n".repeat(33)),
+        &["paling banyak 32"],
+    );
+}
+
+#[test]
+fn satu_klip_boleh_menggerakkan_banyak_engsel() {
+    let r = CONTOH.iter().find(|c| c.0 == "robot").unwrap().2;
+    let d = Folder::baru("robot");
+    bangun::bangun(
+        "robot",
+        &format!("{r}anim jalan hinge=bahu_kiri type=move 0:0 .5:.05 1:0\n"),
+        &d.0,
+    )
+    .unwrap();
+    let glb = std::fs::read(d.0.join("robot.glb")).unwrap();
+    let panjang = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+    let j: serde_json::Value = serde_json::from_slice(&glb[20..20 + panjang]).unwrap();
+    assert_eq!(j["animations"].as_array().unwrap().len(), 1);
+    assert_eq!(j["animations"][0]["channels"].as_array().unwrap().len(), 5);
+    ditolak(
+        &format!("{r}anim jalan hinge=bahu_kiri 0:0 1:1\n"),
+        &["sudah menggerakkan"],
+    );
+}
+
+#[test]
+fn gerak_karakter_baru() {
+    let l = bangun::cek(
+        "k",
+        "character k detail=0\nmotion run jump punch\nsprite jump frames=4 size=64\n",
+    )
+    .unwrap();
+    assert!(l.ringkas.contains("run,jump,punch"), "{}", l.ringkas);
+}

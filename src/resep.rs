@@ -26,6 +26,8 @@ pub struct Anim {
     pub nama: String,
     pub engsel: usize,
     pub kunci: Vec<(f64, f64)>,
+    /// true: nilai kunci adalah meter di sepanjang sumbu, bukan derajat
+    pub geser: bool,
 }
 #[derive(Clone)]
 pub struct Sprite {
@@ -339,10 +341,18 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                     if !kunci.windows(2).all(|w| w[0].0 < w[1].0) {
                         return Err("waktu harus naik".into());
                     }
+                    let geser = matches!(k.get("jenis"), Some(&"geser" | &"move"));
+                    if d.anim
+                        .iter()
+                        .any(|x| x.nama == nama && x.engsel == i && x.geser == geser)
+                    {
+                        return Err(format!("klip '{nama}' sudah menggerakkan engsel '{e}'"));
+                    }
                     d.anim.push(Anim {
                         nama,
                         engsel: i,
                         kunci,
+                        geser,
                     });
                     return Ok(());
                 }

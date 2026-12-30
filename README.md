@@ -2,7 +2,7 @@
 
 [Bahasa Indonesia](README.id.md)
 
-Make game assets from short text recipes: 3D models, cartoon characters, 2D sprites, animation and music. Write recipes yourself or let an AI agent write them.
+Make game assets from short text recipes: 3D models, cartoon characters, 2D icons and tiles, sprite animation, sound effects and music. Write recipes yourself or let an AI agent write them.
 
 > UniBlend is not affiliated with the Blender Foundation, Unity Technologies, or the Sculta developers.
 
@@ -25,6 +25,16 @@ uniblend studio
 ```
 
 Open http://127.0.0.1:7878 to edit recipes, rotate models, play animations, sprites and music, and export. It only listens on your own machine.
+
+## What you can make
+
+| Asset | First line of the recipe | Output | Examples |
+|---|---|---|---|
+| 3D object, animal, prop | `mat` | GLB, LODs, sprite PNG | `tong`, `peti`, `kucing`, `robot` |
+| Cartoon character (idle, walk, run, jump, punch, wave) | `character` | GLB, sprite PNG | `budi` |
+| 2D icon, button, tile, frame animation | `art` | PNG | `hati`, `tombol`, `rumput`, `koin_putar` |
+| Sound effect | `sfx` | WAV | `koin`, `lompat`, `ledakan` |
+| Music loop | `song` | WAV | `tema` |
 
 ## Command line
 
@@ -49,7 +59,7 @@ PNG and WAV files import directly. For `.glb` models, install the `com.unity.clo
 
 ## Limits
 
-Low-poly and cartoon style only, with flat colors (no image textures). No 2D icon or tile drawing, no sound effects, and no animal animation yet. No time limit on builds.
+Low-poly and cartoon style only, with flat colors (no image textures). 2D art is built from simple shapes, not hand painting. Animals and objects are animated by rotating or moving separate parts, without skinning. No time limit on builds.
 
 ## Contributing
 

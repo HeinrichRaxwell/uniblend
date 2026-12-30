@@ -1,0 +1,2 @@
+sfx lompat
+tone wave=square freq=220,640 time=.22 vol=.6 decay=3

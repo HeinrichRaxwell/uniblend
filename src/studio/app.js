@@ -18,17 +18,19 @@ async function daftar() {
     : [buat('button', 'belum ada', { disabled: true })]));
 }
 
-// sprite: tiap frame berbentuk kotak, berjajar ke kanan
-function lembar(url, nama) {
+// lembar frame mendatar; tanpa `jumlah`, tiap frame dianggap kotak (sprite dari model 3D)
+function lembar(url, nama, jumlah, besar) {
   const c = buat('canvas'), f = buat('figure'), img = new Image();
   f.append(c, buat('figcaption', nama));
   img.onload = () => {
-    const n = img.height, jumlah = Math.max(1, Math.round(img.width / n)), x = c.getContext('2d');
-    c.width = c.height = n;
+    const h = img.height, n = jumlah || Math.max(1, Math.round(img.width / h)), w = img.width / n, x = c.getContext('2d');
+    c.width = w; c.height = h;
+    const skala = besar / Math.max(w, h);
+    c.style.width = w * skala + 'px'; c.style.height = h * skala + 'px';
     let i = 0;
-    const tik = () => { x.clearRect(0, 0, n, n); x.drawImage(img, i * n, 0, n, n, 0, 0, n, n); i = (i + 1) % jumlah; };
+    const tik = () => { x.clearRect(0, 0, w, h); x.drawImage(img, i * w, 0, w, h, 0, 0, w, h); i = (i + 1) % n; };
     tik();
-    if (jumlah > 1) sprite.push(setInterval(tik, 110));
+    if (n > 1) sprite.push(setInterval(tik, 110));
   };
   img.src = url;
   return f;
@@ -40,10 +42,11 @@ async function tampilkan(a, tetapSudut) {
   sprite.forEach(clearInterval); sprite = [];
   const url = f => `/file/${f}?v=${Date.now()}`;
   $('files').replaceChildren(...a.files.map(f => buat('a', f + ' ', { href: url(f), download: f })));
-  $('extra').replaceChildren(...a.files.filter(f => f.endsWith('.png')).map(f => lembar(url(f), f)),
+  $('extra').replaceChildren(...a.files.filter(f => f.endsWith('.png')).map(f => lembar(url(f), f, a.frames, a.frames ? 256 : 128)),
     ...a.files.filter(f => f.endsWith('.wav')).map(f => buat('audio', '', { controls: true, loop: true, src: url(f) })));
   $('clip').replaceChildren(buat('option', 'diam di tempat', { value: -1 }));
   const glb = a.files.find(f => f === a.name + '.glb');
+  $('view').style.display = $('bar').style.display = glb ? '' : 'none';
   if (!penampil) return;
   if (!glb) return penampil.kosong();
   const klip = await penampil.muat(url(glb), tetapSudut);

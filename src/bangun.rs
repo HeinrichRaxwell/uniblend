@@ -12,6 +12,8 @@ pub struct Laporan {
     pub rinci: Vec<String>,
     pub peringatan: Vec<String>,
     pub file: Vec<String>,
+    /// jumlah frame gambar 2D; 0 untuk jenis lain
+    pub frames: usize,
 }
 
 /// nama aset jadi nama file, jadi dibatasi ketat
@@ -62,9 +64,22 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> {
         rinci: vec![],
         peringatan: vec![],
         file: vec![],
+        frames: 0,
     };
     match tabel::macam(teks) {
         Macam::Lagu => l.ringkas = crate::lagu::buat(&seragam, &ke(".wav"))?,
+        Macam::Efek => {
+            let (detik, wav) = crate::efek::buat(&seragam)?;
+            std::fs::write(ke(".wav"), &wav).map_err(|e| e.to_string())?;
+            l.ringkas = format!("OK efek {nama}: {detik:.2} detik, {} KB", wav.len() / 1024);
+        }
+        Macam::Gambar => {
+            let (w, h, n, px) = crate::seni::gambar(&seragam)?;
+            std::fs::write(ke(".png"), crate::seni::png(w * n, h, &px)?)
+                .map_err(|e| e.to_string())?;
+            l.frames = n;
+            l.ringkas = format!("OK gambar {nama}: {w}x{h} piksel, {n} frame");
+        }
         Macam::Orang => {
             let (_, s) = crate::orang::baca(&seragam)?;
             for q in &s.sprite {
@@ -206,6 +221,10 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize) -> Result<Vec<u8>, String> 
         }
     };
     let s = Sementara::baru(&std::env::temp_dir())?;
+    if tabel::macam(teks) == Macam::Gambar {
+        let (w, h, n, px) = crate::seni::gambar(&tabel::seragamkan(teks)?)?;
+        return crate::seni::png(w * n, h, &px);
+    }
     let ke = s.0.join("lihat.png");
     let ke_s = ke.to_string_lossy().into_owned();
     let seragam = tabel::seragamkan(teks)?;
@@ -218,7 +237,8 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize) -> Result<Vec<u8>, String> 
     };
     aman(|| {
         match tabel::macam(teks) {
-            Macam::Lagu => return Err("resep musik tidak punya gambar".into()),
+            Macam::Lagu | Macam::Efek => return Err("resep suara tidak punya gambar".into()),
+            Macam::Gambar => {}
             Macam::Orang => {
                 let (_, sifat) = crate::orang::baca(&seragam)?;
                 crate::orang::sprite(&sifat, &q, &ke_s);
@@ -289,6 +309,42 @@ pub const CONTOH: &[(&str, &str, &str)] = &[
         "kucing",
         "hewan dari bentuk lebur (blob) dan pipa",
         include_str!("../contoh/kucing.resep"),
+    ),
+    (
+        "koin",
+        "efek suara ambil koin",
+        include_str!("../contoh/koin.resep"),
+    ),
+    (
+        "lompat",
+        "efek suara lompat",
+        include_str!("../contoh/lompat.resep"),
+    ),
+    (
+        "ledakan",
+        "efek suara ledakan",
+        include_str!("../contoh/ledakan.resep"),
+    ),
+    ("hati", "ikon hati 2D", include_str!("../contoh/hati.resep")),
+    (
+        "tombol",
+        "tombol menu 2D",
+        include_str!("../contoh/tombol.resep"),
+    ),
+    (
+        "rumput",
+        "tile rumput 2D",
+        include_str!("../contoh/rumput.resep"),
+    ),
+    (
+        "koin_putar",
+        "animasi 2D koin berputar",
+        include_str!("../contoh/koin_putar.resep"),
+    ),
+    (
+        "robot",
+        "robot yang berjalan, contoh gerak banyak engsel",
+        include_str!("../contoh/robot.resep"),
     ),
 ];
 

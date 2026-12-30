@@ -1203,6 +1203,93 @@ fn pose(g: &str, t: f64) -> Option<(Vec<(usize, DQuat)>, f64)> {
             ],
             0.,
         ),
+        "lari" | "run" => {
+            let l = |s: f64, c: f64| (x(-52. * s), x(20. + 80. * c.max(0.)), x(12. * s));
+            let (a, b) = (l(s, c), l(-s, -c));
+            (
+                vec![
+                    (13, a.0),
+                    (14, a.1),
+                    (15, a.2),
+                    (16, b.0),
+                    (17, b.1),
+                    (18, b.2),
+                    (6, x(48. * s) * z(-36.)),
+                    (10, x(-48. * s) * z(36.)),
+                    (7, x(-78.)),
+                    (11, x(-78.)),
+                    (1, x(10.) * y(-8. * s)),
+                    (4, x(-6.) * y(6. * s)),
+                    (0, y(8. * s)),
+                ],
+                0.03 * (2. * t * std::f64::consts::TAU).cos(),
+            )
+        }
+        "lompat" | "jump" => {
+            // jongkok, melayang, mendarat
+            let udara = ((t - 0.25) / 0.5 * std::f64::consts::PI).sin().max(0.)
+                * ((0.25..0.75).contains(&t) as u8 as f64);
+            let jongkok = if (0.25..0.75).contains(&t) {
+                0.
+            } else {
+                (((t + 0.25) % 1.) / 0.5 * std::f64::consts::PI)
+                    .sin()
+                    .max(0.)
+            };
+            let kaki = (
+                x(-45. * jongkok - 20. * udara),
+                x(80. * jongkok + 35. * udara),
+                x(-30. * jongkok),
+            );
+            (
+                vec![
+                    (13, kaki.0),
+                    (14, kaki.1),
+                    (15, kaki.2),
+                    (16, kaki.0),
+                    (17, kaki.1),
+                    (18, kaki.2),
+                    (6, x(30. * jongkok) * z(-38. + 100. * udara)),
+                    (10, x(30. * jongkok) * z(38. - 100. * udara)),
+                    (7, x(-15.)),
+                    (11, x(-15.)),
+                    (1, x(14. * jongkok)),
+                    (4, x(-10. * jongkok)),
+                ],
+                0.22 * udara - 0.07 * jongkok,
+            )
+        }
+        "pukul" | "punch" => {
+            // tarik, hantam, kembali
+            let k = if t < 0.3 {
+                0.
+            } else {
+                ((t - 0.3) / 0.7 * std::f64::consts::PI)
+                    .sin()
+                    .max(0.)
+                    .powf(0.6)
+            };
+            let tarik = if t < 0.3 {
+                (t / 0.3 * std::f64::consts::PI).sin()
+            } else {
+                0.
+            };
+            (
+                vec![
+                    (6, x(-25.) * z(-38.)),
+                    (7, x(-95.)),
+                    (10, x(35. * tarik - 88. * k) * z(38. - 30. * k)),
+                    (11, x(-95. * (1. - k))),
+                    (1, y(-18. * tarik + 24. * k)),
+                    (4, y(10. * tarik - 14. * k)),
+                    (13, x(-14.)),
+                    (14, x(20.)),
+                    (16, x(8.)),
+                    (17, x(12.)),
+                ],
+                -0.012,
+            )
+        }
         _ => return None,
     })
 }
@@ -1452,6 +1539,12 @@ pub fn glb(s: &Sifat, ke: &str) -> (String, usize) {
                 (9, 2.4)
             } else if g == "jalan" || g == "walk" {
                 (17, 1.0)
+            } else if g == "lari" || g == "run" {
+                (17, 0.6)
+            } else if g == "lompat" || g == "jump" {
+                (25, 1.0)
+            } else if g == "pukul" || g == "punch" {
+                (21, 0.8)
             } else {
                 (17, 1.6)
             };
@@ -1613,7 +1706,7 @@ pub fn baca(t: &str) -> Result<(String, Sifat), String> {
             if l[0] == "gerak" {
                 if pose(x, 0.).is_none() {
                     return Err(e(format!(
-                        "gerak '{x}' tidak ada, yang ada: diam, jalan, lambai"
+                        "gerak '{x}' tidak ada, yang ada: idle, walk, run, jump, punch, wave"
                     )));
                 }
                 s.gerak.push(x.to_string());

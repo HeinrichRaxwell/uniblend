@@ -185,7 +185,40 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
         node.push(json!({"name":nm,"mesh":mesh.len()-1,"translation":pusat.to_array()}));
         node[0]["children"].as_array_mut().unwrap().push(json!(id));
     }
-    let anim: Vec<Value> = d.anim.iter().map(|a| { let e = &d.engsel[a.engsel]; let t: Vec<f32> = a.kunci.iter().map(|k| k.0 as f32).collect(); let r: Vec<f32> = a.kunci.iter().flat_map(|k| DQuat::from_axis_angle(e.sumbu, k.1.to_radians()).as_quat().to_array()).collect(); let i = taruh(f32b(&t), None, json!({"componentType":5126,"count":t.len(),"type":"SCALAR","min":[t[0]],"max":[t[t.len()-1]]})); let o = taruh(f32b(&r), None, json!({"componentType":5126,"count":t.len(),"type":"VEC4"})); let nd = node.iter().position(|n| n["name"] == json!(e.nama)).unwrap(); json!({"name":a.nama,"samplers":[{"input":i,"output":o,"interpolation":"LINEAR"}],"channels":[{"sampler":0,"target":{"node":nd,"path":"rotation"}}]}) }).collect();
+    // baris anim bernama sama digabung jadi satu klip
+    let mut nama_klip: Vec<&str> = vec![];
+    for a in &d.anim {
+        if !nama_klip.contains(&a.nama.as_str()) {
+            nama_klip.push(&a.nama)
+        }
+    }
+    let anim: Vec<Value> = nama_klip
+        .iter()
+        .map(|klip| {
+            let (mut samplers, mut channels) = (vec![], vec![]);
+            for a in d.anim.iter().filter(|a| a.nama == *klip) {
+                let e = &d.engsel[a.engsel];
+                let Some(nd) = node.iter().position(|n| n["name"] == json!(e.nama)) else { continue };
+                let t: Vec<f32> = a.kunci.iter().map(|k| k.0 as f32).collect();
+                let r: Vec<f32> = a
+                    .kunci
+                    .iter()
+                    .flat_map(|k| {
+                        if a.geser {
+                            (e.di + e.sumbu * k.1).as_vec3().to_array().to_vec()
+                        } else {
+                            DQuat::from_axis_angle(e.sumbu, k.1.to_radians()).as_quat().to_array().to_vec()
+                        }
+                    })
+                    .collect();
+                let i = taruh(f32b(&t), None, json!({"componentType":5126,"count":t.len(),"type":"SCALAR","min":[t[0]],"max":[t[t.len()-1]]}));
+                let o = taruh(f32b(&r), None, json!({"componentType":5126,"count":t.len(),"type":if a.geser {"VEC3"} else {"VEC4"}}));
+                channels.push(json!({"sampler":samplers.len(),"target":{"node":nd,"path":if a.geser {"translation"} else {"rotation"}}}));
+                samplers.push(json!({"input":i,"output":o,"interpolation":"LINEAR"}));
+            }
+            json!({"name":klip,"samplers":samplers,"channels":channels})
+        })
+        .collect();
     let mut g = json!({"asset":{"version":"2.0","generator":"resep (uji coba)"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":node,"meshes":mesh,"materials":d.bahan.iter().map(|b| json!({"name":b.nama,"pbrMetallicRoughness":{"baseColorFactor":[b.warna[0],b.warna[1],b.warna[2],1.0],"roughnessFactor":b.kasar,"metallicFactor":b.logam}})).collect::<Vec<_>>(),"accessors":ac,"bufferViews":bv,"buffers":[{"byteLength":bin.len().next_multiple_of(4)}]});
     if !anim.is_empty() {
         g["animations"] = json!(anim)
@@ -216,26 +249,32 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
 }
 /// sprite: model 3D digambar langsung di ukuran piksel akhir, warnanya dikunci ke tangga warna tiap bahan
 pub fn sprite(d: &Adegan, s: &Sprite, ke: &str) -> String {
-    let an = d.anim.iter().find(|a| a.nama == s.anim);
-    let akhir = an.map_or(0., |a| a.kunci.last().unwrap().0);
+    let klip: Vec<_> = d.anim.iter().filter(|a| a.nama == s.anim).collect();
+    let akhir = klip
+        .iter()
+        .map(|a| a.kunci.last().unwrap().0)
+        .fold(0., f64::max);
     let pose = |f: usize, e: Option<usize>| -> DMat4 {
-        match (an, e) {
-            (Some(a), Some(e)) if a.engsel == e => {
-                let t = akhir * f as f64 / (s.frame.max(2) - 1) as f64;
-                let i = a
-                    .kunci
-                    .windows(2)
-                    .position(|w| t <= w[1].0 + 1e-9)
-                    .unwrap_or(a.kunci.len() - 2);
-                let (p, q) = (a.kunci[i], a.kunci[i + 1]);
-                let v = p.1 + (q.1 - p.1) * ((t - p.0) / (q.0 - p.0)).clamp(0., 1.);
-                let c = d.engsel[e].di;
-                DMat4::from_translation(c)
-                    * DMat4::from_quat(DQuat::from_axis_angle(d.engsel[e].sumbu, v.to_radians()))
-                    * DMat4::from_translation(-c)
+        let t = akhir * f as f64 / (s.frame.max(2) - 1) as f64;
+        let (mut putar, mut geser) = (DMat4::IDENTITY, DMat4::IDENTITY);
+        for a in klip.iter().filter(|a| Some(a.engsel) == e) {
+            let i = a
+                .kunci
+                .windows(2)
+                .position(|w| t <= w[1].0 + 1e-9)
+                .unwrap_or(a.kunci.len() - 2);
+            let (p, q) = (a.kunci[i], a.kunci[i + 1]);
+            let v = p.1 + (q.1 - p.1) * ((t - p.0) / (q.0 - p.0)).clamp(0., 1.);
+            let engsel = &d.engsel[a.engsel];
+            if a.geser {
+                geser = DMat4::from_translation(engsel.sumbu * v)
+            } else {
+                putar = DMat4::from_translation(engsel.di)
+                    * DMat4::from_quat(DQuat::from_axis_angle(engsel.sumbu, v.to_radians()))
+                    * DMat4::from_translation(-engsel.di)
             }
-            _ => DMat4::IDENTITY,
         }
+        geser * putar
     };
     let fr: Vec<Vec<(Mesh, usize, f64)>> = (0..s.frame)
         .map(|f| {
