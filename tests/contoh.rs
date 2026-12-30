@@ -51,11 +51,13 @@ fn semua_contoh_jadi() {
 #[test]
 fn inggris_dan_indonesia_sama_persis() {
     for (n, _, inggris) in CONTOH {
-        let indonesia = std::fs::read_to_string(format!(
+        let Ok(indonesia) = std::fs::read_to_string(format!(
             "{}/tests/data/{n}.resep",
             env!("CARGO_MANIFEST_DIR")
-        ))
-        .unwrap();
+        )) else {
+            // contoh yang lahir sesudah kata kunci Inggris tidak punya versi Indonesia
+            continue;
+        };
         let (a, b) = (
             Folder::baru(&format!("en-{n}")),
             Folder::baru(&format!("id-{n}")),

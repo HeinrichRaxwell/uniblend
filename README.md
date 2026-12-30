@@ -48,6 +48,8 @@ claude mcp add uniblend -- uniblend mcp --root .
 
 Lalu minta, misalnya, "buat peti kayu yang bisa dibuka". Alatnya: `buat`, `ubah`, `lihat`, `contoh`, `ekspor`. Server hanya menulis di dalam `--root`.
 
+Bentuk yang tersedia: kotak, bentuk putar, busur, garis luar yang ditebalkan (`extrude`), pipa (`pipe`), bentuk lebur untuk hewan dan batu (`blob`), dan pohon. Semua bisa diputar (`rotate`). Gayanya low-poly dan kartun, bukan realistis.
+
 Salah ketik ditolak dengan saran:
 
 ```text
