@@ -38,6 +38,7 @@ fn baca(p: &str) -> Result<(String, String), Gagal> {
         ));
     }
     let t = std::fs::read_to_string(p).map_err(|e| (4, format!("{p}: {e}")))?;
+    let t = bangun::terapkan_dna(&t, Path::new(p).parent());
     let nama = Path::new(p)
         .file_stem()
         .and_then(|s| s.to_str())

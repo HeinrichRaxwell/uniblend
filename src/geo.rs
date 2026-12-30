@@ -314,6 +314,95 @@ pub fn potong(a: &Mesh, b: &Mesh) -> Mesh {
     }
 }
 
+/// pecah mesh menjadi N potongan solid tertutup (watertight) memakai sel Voronoi 3D via manifold-rust
+pub fn pecah_voronoi(m: &Mesh, jumlah: usize, seed: u64) -> Vec<Mesh> {
+    use manifold_rust::{manifold::Manifold, types::MeshGL64};
+    if jumlah <= 1 || m.v.is_empty() {
+        return vec![m.clone()];
+    }
+    let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
+    for v in &m.v {
+        lo = lo.min(*v);
+        hi = hi.max(*v);
+    }
+    let span = (hi - lo).max(DVec3::splat(0.05));
+    let diag = span.length() * 2.5;
+
+    let mut rng = Acak(seed.wrapping_mul(0x9E3779B97F4A7C15) | 1);
+    for _ in 0..5 {
+        rng.f();
+    }
+    let pts: Vec<DVec3> = (0..jumlah)
+        .map(|_| lo + dvec3(rng.f(), rng.f(), rng.f()) * span)
+        .collect();
+
+    let ke_manifold = |mesh: &Mesh| -> Manifold {
+        let mut g = MeshGL64 {
+            num_prop: 3,
+            ..Default::default()
+        };
+        g.vert_properties = mesh.v.iter().flat_map(|p| p.to_array()).collect();
+        g.tri_verts = mesh.tris().iter().flat_map(|t| t.map(|i| i as u64)).collect();
+        Manifold::from_mesh_gl64(&g)
+    };
+
+    let base_man = ke_manifold(m);
+    let mut hasil = Vec::with_capacity(jumlah);
+    let gap = 0.008; // celah sangat tipis agar potongan terlihat terpisah rapi
+
+    for i in 0..jumlah {
+        let mut cell = ke_manifold(m);
+        let _ = &base_man;
+        for j in 0..jumlah {
+            if i == j {
+                continue;
+            }
+            let diff = pts[j] - pts[i];
+            let len = diff.length();
+            if len < 1e-6 {
+                continue;
+            }
+            let n = diff / len; // normal mengarah keluar dari sel i ke sel j
+            let mid = (pts[i] + pts[j]) * 0.5 - n * gap;
+            // kotak setengah-ruang raksasa di sisi negatif n (sisi sel i)
+            let up = if n.y.abs() < 0.9 { DVec3::Y } else { DVec3::X };
+            let tx = n.cross(up).normalize();
+            let ty = n.cross(tx).normalize();
+            let basis = glam::DMat3::from_cols(tx, ty, n);
+            let rot = glam::DMat4::from_mat3(basis);
+            let half_box = kotak(dvec3(diag, diag, diag), 0.0)
+                .ubah(glam::DMat4::from_translation(dvec3(0.0, 0.0, -diag * 0.5)))
+                .ubah(rot)
+                .ubah(glam::DMat4::from_translation(mid));
+            cell = cell.intersection(&ke_manifold(&half_box));
+            if cell.is_empty() {
+                break;
+            }
+        }
+        if !cell.is_empty() {
+            let h = cell.get_mesh_gl64(-1);
+            let chunk = Mesh {
+                v: h.vert_properties
+                    .chunks(h.num_prop as usize)
+                    .map(|c| dvec3(c[0], c[1], c[2]))
+                    .collect(),
+                f: h.tri_verts
+                    .chunks(3)
+                    .map(|t| t.iter().map(|i| *i as u32).collect())
+                    .collect(),
+            };
+            if !chunk.f.is_empty() {
+                hasil.push(chunk);
+            }
+        }
+    }
+    if hasil.is_empty() {
+        vec![m.clone()]
+    } else {
+        hasil
+    }
+}
+
 pub struct Acak(pub u64);
 impl Acak {
     pub fn f(&mut self) -> f64 {

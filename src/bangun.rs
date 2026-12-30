@@ -48,8 +48,42 @@ fn aman<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     })
 }
 
+/// terapkan token dari file `game.dna` terdekat ($base, $accent, $wear, dll.) ke dalam resep
+pub fn terapkan_dna(teks: &str, folder: Option<&Path>) -> String {
+    let Some(dir) = folder else {
+        return teks.to_string();
+    };
+    let kandidat = [dir.join("game.dna"), dir.parent().map_or_else(|| dir.join("game.dna"), |p| p.join("game.dna"))];
+    let Some(dna_txt) = kandidat.iter().find_map(|p| std::fs::read_to_string(p).ok()) else {
+        return teks.to_string();
+    };
+    let mut pasangan: Vec<(String, String)> = vec![];
+    for baris in dna_txt.lines() {
+        let trim = baris.trim();
+        if trim.is_empty() || trim.starts_with('#') {
+            continue;
+        }
+        for tok in trim.split_whitespace() {
+            if let Some((k, v)) = tok.split_once('=') {
+                if !k.is_empty() && !v.is_empty() {
+                    pasangan.push((format!("${k}"), v.to_string()));
+                }
+            }
+        }
+    }
+    // urutkan kunci terpanjang dulu agar $primary_dark tidak tertimpa oleh $primary
+    pasangan.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+    let mut hasil = teks.to_string();
+    for (k, v) in pasangan {
+        hasil = hasil.replace(&k, &v);
+    }
+    hasil
+}
+
 /// periksa dan hitung semua hasil di `folder`, tanpa memindahkan apa pun
 fn hasilkan(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> {
+    let teks_dna = terapkan_dna(teks, Some(folder));
+    let teks = teks_dna.as_str();
     let seragam = tabel::seragamkan(teks)?;
     let ke = |x: &str| {
         folder
@@ -467,6 +501,36 @@ box menara baja size=2,3,2 on=dasar.top at=3.5,0,3.5 symmetry=xz
             serde_json::from_slice(&glb_bytes[20..20 + json_len]).unwrap();
         assert_eq!(gltf["images"].as_array().unwrap().len(), 4, "2 material x (albedo + normal) = 4 embedded PNG");
         assert!(gltf["materials"][0].get("normalTexture").is_some(), "normalTexture harus tertanam");
+    }
+
+    #[test]
+    fn voronoi_fracture_watertight() {
+        let resep = "\
+mat beton #586070 tex=concrete wear=0.4
+box cover beton size=2.4,1.2,0.5 bevel=0.04 at=0,0.6,0 fracture=6 seed=7
+";
+        let s = Sementara::baru(&std::env::temp_dir()).unwrap();
+        let l = bangun("cover_pecah", resep, &s.0).expect("voronoi fracture harus 100% watertight 0 cacat");
+        assert!(l.ringkas.starts_with("OK cover_pecah"));
+        let glb_bytes = std::fs::read(s.0.join("cover_pecah.glb")).unwrap();
+        let json_len = u32::from_le_bytes(glb_bytes[12..16].try_into().unwrap()) as usize;
+        let gltf: serde_json::Value =
+            serde_json::from_slice(&glb_bytes[20..20 + json_len]).unwrap();
+        let nodes = gltf["nodes"].as_array().unwrap();
+        assert!(nodes.len() >= 6, "harus ada >= 6 node pecahan independen, dapat {}", nodes.len());
+    }
+
+    #[test]
+    fn game_dna_style_lock() {
+        let s = Sementara::baru(&std::env::temp_dir()).unwrap();
+        std::fs::write(
+            s.0.join("game.dna"),
+            "dna cyber\npalette wall=#1a2233 neon=#00e5ff\nsurface wear=0.45\n",
+        )
+        .unwrap();
+        let resep = "mat dinding $wall tex=concrete wear=$wear\nmat lampu $neon emissive=$neon\nbox b dinding size=2,2,1\n";
+        let l = bangun("uji_dna", resep, &s.0).expect("resep memakai token $game.dna harus lolos");
+        assert!(l.ringkas.starts_with("OK uji_dna"));
     }
 }
 

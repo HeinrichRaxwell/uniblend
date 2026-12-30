@@ -528,19 +528,50 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                     .collect()
             }
             let bahan = bh(&d)?;
+            let sudut = a(&k, "sudut", 35.)?;
             let salinan = dasar.len();
             let mut mesh = Mesh::default();
             for m in &dasar {
                 mesh.tambah(m)
             }
-            d.bagian.push(Bagian {
-                nama,
-                bahan,
-                mesh,
-                engsel: None,
-                salinan,
-                sudut: a(&k, "sudut", 35.)?,
-            });
+            if let Some(pecah_s) = k.get("pecah") {
+                let jml = ang(pecah_s)? as usize;
+                let seed = a(&k, "benih", 42.)? as u64;
+                let potongan = pecah_voronoi(&mesh, jml, seed);
+                for (pi, chunk) in potongan.into_iter().enumerate() {
+                    let (mut clo, mut chi) = (DVec3::MAX, DVec3::MIN);
+                    for v in &chunk.v {
+                        clo = clo.min(*v);
+                        chi = chi.max(*v);
+                    }
+                    let pusat = (clo + chi) * 0.5;
+                    let ei = d.engsel.len();
+                    let cnama = format!("{nama}_p{pi}");
+                    d.engsel.push(Engsel {
+                        nama: cnama.clone(),
+                        di: pusat,
+                        sumbu: DVec3::Y,
+                        induk: None,
+                    });
+                    d.bagian.push(Bagian {
+                        nama: cnama,
+                        bahan,
+                        mesh: chunk,
+                        engsel: Some(ei),
+                        salinan: 1,
+                        sudut,
+                    });
+                }
+            } else {
+                d.bagian.push(Bagian {
+                    nama,
+                    bahan,
+                    mesh,
+                    engsel: None,
+                    salinan,
+                    sudut,
+                });
+            }
             Ok(())
         })()
         .map_err(salah)?
