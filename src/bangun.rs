@@ -409,6 +409,27 @@ drum k.h.s.h.k.k.s.h.
         assert!(l.ringkas.starts_with("OK lagu:"));
         assert!(s.0.join("bgm_pro.wav").exists());
     }
+
+    #[test]
+    fn loft_berongga_dan_gerigi_lolos() {
+        let resep = "\
+mat jubah #243b70
+loft badan jubah p=0.42,0.38,0.20,0;0.34,0.30,0.85,0;0.24,0.22,1.20,0 seg=12 thick=0.05 jagged=0.14 teeth=6
+cut badan size=0.35,0.40,0.40 at=0,1.0,0.22 rot=15,0,0
+";
+        let l = cek("jubah_loft", resep).expect("loft berongga + gerigi + cut rot harus lolos 0 cacat");
+        assert!(l.ringkas.starts_with("OK jubah_loft"));
+    }
+
+    #[test]
+    fn sculpt_shell_dan_cut_lolos() {
+        let resep = "\
+mat tudung #f5b82e
+sculpt tudung_kuning tudung p=0,1.4,0,0.42 shell=0.06 cut=0,1.34,0.32,0.28 blend=0.04 triangles=1600
+";
+        let l = cek("tudung_sdf", resep).expect("sculpt shell + smooth_subtract harus lolos 0 cacat");
+        assert!(l.ringkas.starts_with("OK tudung_sdf"));
+    }
 }
 
 /// contoh yang ikut di dalam program

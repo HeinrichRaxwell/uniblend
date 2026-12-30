@@ -54,6 +54,7 @@ pub struct Perintah {
 
 const JAUH: f64 = 100.;
 const DI: Kunci = k("di", "at", D(3, 3, -JAUH, JAUH));
+const PUTAR: Kunci = k("putar", "rot", D(3, 3, -360., 360.));
 const X: Kunci = k("x", "x", D(1, 64, -JAUH, JAUH));
 const Y: Kunci = k("y", "y", D(1, 64, -JAUH, JAUH));
 const N_: Kunci = k("n", "n", B(1., 1024.));
@@ -81,6 +82,7 @@ static BENDA: &[Perintah] = &[
             k("arc", "arc", A(0.1, 360.)),
             SEG,
             DI,
+            PUTAR,
             X,
             Y,
             N_,
@@ -97,6 +99,7 @@ static BENDA: &[Perintah] = &[
             k("tebal", "thickness", A(0.001, 10.)),
             SEG,
             DI,
+            PUTAR,
             N_,
             SUDUT,
         ],
@@ -108,6 +111,7 @@ static BENDA: &[Perintah] = &[
             w("s", "size", UKURAN_SISI),
             k("bevel", "bevel", A(0., 10.)),
             DI,
+            PUTAR,
             X,
             Y,
             N_,
@@ -125,6 +129,7 @@ static BENDA: &[Perintah] = &[
             k("ke", "to", A(-360., 360.)),
             SEG,
             DI,
+            PUTAR,
             X,
             Y,
             N_,
@@ -140,6 +145,7 @@ static BENDA: &[Perintah] = &[
             k("l", "length", A(0.001, JAUH)),
             SEG,
             DI,
+            PUTAR,
         ],
     },
     Perintah {
@@ -168,11 +174,31 @@ static BENDA: &[Perintah] = &[
         en: "sculpt",
         kunci: &[
             w("p", "p", N),
+            k("potong", "cut", N),
+            k("kulit", "shell", A(0., 1.0)),
             k("lebur", "blend", A(0.005, 1.0)),
             k("benjol", "bump", A(0., 0.5)),
             k("dalam", "depth", B(4., 7.)),
             k("segitiga", "triangles", B(100., 20000.)),
             DI,
+            PUTAR,
+            SUDUT,
+        ],
+    },
+    Perintah {
+        id: "loft",
+        en: "loft",
+        kunci: &[
+            w("p", "p", N),
+            SEG,
+            k("tebal", "thick", A(0., 5.0)),
+            k("gerigi", "jagged", A(0., 5.0)),
+            k("gigi", "teeth", B(1., 64.)),
+            DI,
+            PUTAR,
+            X,
+            Y,
+            N_,
             SUDUT,
         ],
     },

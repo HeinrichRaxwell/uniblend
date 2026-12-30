@@ -202,10 +202,18 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                         busur(a(&k, "r", 1.)?, 0., 0., 180., seg, a(&k, "l", 1.)?)
                     };
                     let g = k.get("di").map_or(Ok(DVec3::ZERO), |s| v3(s))?;
-                    d.bagian[i].mesh = potong(
-                        &d.bagian[i].mesh,
-                        &alat.ubah(glam::DMat4::from_translation(g)),
-                    );
+                    let mut xform = glam::DMat4::from_translation(g);
+                    if let Some(rs) = k.get("putar") {
+                        let r = v3(rs)?;
+                        xform = xform
+                            * glam::DMat4::from_euler(
+                                glam::EulerRot::XYZ,
+                                r.x.to_radians(),
+                                r.y.to_radians(),
+                                r.z.to_radians(),
+                            );
+                    }
+                    d.bagian[i].mesh = potong(&d.bagian[i].mesh, &alat.ubah(xform));
                     return Ok(());
                 }
                 "pohon" => {
@@ -248,36 +256,71 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                     vec![m]
                 }
                 "pahat" => {
-                    let mut kapsul = vec![];
-                    for seg_s in perlu("p")?.split(';') {
-                        let d = daftar(seg_s)?;
-                        if d.len() == 4 {
-                            // bola: x,y,z,r
-                            let p = dvec3(d[0], d[1], d[2]);
-                            kapsul.push((p, p, d[3], d[3]));
-                        } else if d.len() == 8 {
-                            // kapsul tirus: ax,ay,az,bx,by,bz,r1,r2
-                            kapsul.push((
-                                dvec3(d[0], d[1], d[2]),
-                                dvec3(d[3], d[4], d[5]),
-                                d[6],
-                                d[7],
-                            ));
-                        } else {
-                            return Err(format!("segmen '{seg_s}' harus 4 angka (bola) atau 8 angka (kapsul)"));
+                    let baca_kapsul = |raw: &str| -> Result<Vec<(DVec3, DVec3, f64, f64)>, String> {
+                        let mut out = vec![];
+                        for seg_s in raw.split(';') {
+                            let d = daftar(seg_s)?;
+                            if d.len() == 4 {
+                                let p = dvec3(d[0], d[1], d[2]);
+                                out.push((p, p, d[3], d[3]));
+                            } else if d.len() == 8 {
+                                out.push((
+                                    dvec3(d[0], d[1], d[2]),
+                                    dvec3(d[3], d[4], d[5]),
+                                    d[6],
+                                    d[7],
+                                ));
+                            } else {
+                                return Err(format!(
+                                    "segmen '{seg_s}' harus 4 angka (bola) atau 8 angka (kapsul)"
+                                ));
+                            }
                         }
-                    }
+                        Ok(out)
+                    };
+                    let kapsul = baca_kapsul(perlu("p")?)?;
                     if kapsul.is_empty() {
                         return Err("pahat butuh minimal 1 bola/kapsul".into());
                     }
-                    let (m, _) = lebur(
+                    let potong_k = match k.get("potong") {
+                        Some(s) => baca_kapsul(s)?,
+                        None => vec![],
+                    };
+                    let (m, _) = lebur_potong(
                         &kapsul,
+                        &potong_k,
                         a(&k, "lebur", 0.08)?,
+                        a(&k, "kulit", 0.)?,
                         a(&k, "benjol", 0.)?,
                         a(&k, "dalam", 6.)? as u8,
                         a(&k, "segitiga", 2500.)? as usize,
                     );
                     vec![m]
+                }
+                "loft" => {
+                    let mut cincin = vec![];
+                    for ring_s in perlu("p")?.split(';') {
+                        let d = daftar(ring_s)?;
+                        if d.len() == 3 {
+                            cincin.push((d[0], d[1], d[2], 0.0));
+                        } else if d.len() == 4 {
+                            cincin.push((d[0], d[1], d[2], d[3]));
+                        } else {
+                            return Err(format!(
+                                "cincin loft '{ring_s}' harus 3 angka (rx,rz,y) atau 4 angka (rx,rz,y,zc)"
+                            ));
+                        }
+                    }
+                    if cincin.len() < 2 {
+                        return Err("loft butuh minimal 2 cincin".into());
+                    }
+                    vec![loft(
+                        &cincin,
+                        a(&k, "seg", 8.)? as usize,
+                        a(&k, "tebal", 0.)?,
+                        a(&k, "gerigi", 0.)?,
+                        a(&k, "gigi", 6.)? as usize,
+                    )]
                 }
                 "engsel" => {
                     let i = d.engsel.len();
@@ -375,6 +418,17 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                     "terlalu berat: lebih dari {} sisi. Kecilkan seg= atau jumlah salinan",
                     crate::tabel::MAKS_SEGITIGA
                 ));
+            }
+            // putar lokal dulu sebelum geser posisi
+            if let Some(rs) = k.get("putar") {
+                let r = v3(rs)?;
+                let rm = glam::DMat4::from_euler(
+                    glam::EulerRot::XYZ,
+                    r.x.to_radians(),
+                    r.y.to_radians(),
+                    r.z.to_radians(),
+                );
+                dasar = dasar.iter().map(|m| m.ubah(rm)).collect();
             }
             // salinan: n= melingkar, x= geser, y= geser, di= tempat
             if let Some(s) = k.get("di") {

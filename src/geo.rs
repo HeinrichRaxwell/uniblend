@@ -332,10 +332,133 @@ impl Acak {
     }
 }
 
+/// penampang poligon bertingkat (loft): cocok untuk jubah, tudung berongga, rok, dan ujung kain bergerigi
+/// tiap cincin: (rx, rz, y, z_offset)
+pub fn loft(cincin: &[(f64, f64, f64, f64)], seg: usize, tebal: f64, gerigi: f64, gigi: usize) -> Mesh {
+    let seg = seg.max(3);
+    let mut m = Mesh::default();
+    let n_ring = cincin.len();
+    if n_ring < 2 {
+        return m;
+    }
+
+    let push_ring = |m: &mut Mesh, rx: f64, rz: f64, y: f64, zc: f64, jagged_amp: f64| -> usize {
+        let start = m.v.len();
+        let rx = rx.max(1e-4);
+        let rz = rz.max(1e-4);
+        for i in 0..seg {
+            let ang = std::f64::consts::TAU * i as f64 / seg as f64;
+            let dy = if jagged_amp > 0.0 && gigi > 0 {
+                // pola gigi gergaji/segitiga tajam di tepi bawah kain sobek
+                let phase = (i as f64 / seg as f64) * gigi as f64;
+                let frac = phase - phase.floor();
+                let tri = if frac < 0.5 { frac * 2.0 } else { (1.0 - frac) * 2.0 };
+                -jagged_amp * tri
+            } else {
+                0.0
+            };
+            m.v.push(dvec3(ang.sin() * rx, y + dy, zc + ang.cos() * rz));
+        }
+        start
+    };
+
+    let connect_rings = |m: &mut Mesh, r0: usize, r1: usize, flip: bool| {
+        for i in 0..seg {
+            let j = (i + 1) % seg;
+            let (a, b, c, d) = ((r0 + i) as u32, (r0 + j) as u32, (r1 + j) as u32, (r1 + i) as u32);
+            if flip {
+                m.f.push(vec![a, d, c, b]);
+            } else {
+                m.f.push(vec![a, b, c, d]);
+            }
+        }
+    };
+
+    let cap_ring = |m: &mut Mesh, r: usize, cy: f64, cz: f64, flip: bool| {
+        let c_idx = m.v.len() as u32;
+        m.v.push(dvec3(0.0, cy, cz));
+        for i in 0..seg {
+            let j = (i + 1) % seg;
+            let (a, b) = ((r + i) as u32, (r + j) as u32);
+            if flip {
+                m.f.push(vec![c_idx, b, a]);
+            } else {
+                m.f.push(vec![c_idx, a, b]);
+            }
+        }
+    };
+
+    let mut outer = Vec::with_capacity(n_ring);
+    for (idx, &(rx, rz, y, zc)) in cincin.iter().enumerate() {
+        let jag = if idx == 0 { gerigi } else { 0.0 };
+        outer.push(push_ring(&mut m, rx, rz, y, zc, jag));
+    }
+
+    for i in 0..n_ring - 1 {
+        connect_rings(&mut m, outer[i], outer[i + 1], false);
+    }
+
+    if tebal > 0.0 {
+        let top_closed = cincin[n_ring - 1].0 <= tebal * 1.1 || cincin[n_ring - 1].1 <= tebal * 1.1;
+        let inner_count = if top_closed { n_ring - 1 } else { n_ring };
+        let mut inner = Vec::with_capacity(inner_count);
+        for (idx, &(rx, rz, y, zc)) in cincin.iter().take(inner_count).enumerate() {
+            let jag = if idx == 0 { gerigi } else { 0.0 };
+            let irx = (rx - tebal).max(0.01);
+            let irz = (rz - tebal).max(0.01);
+            let iy = if top_closed && idx == inner_count - 1 {
+                y - tebal * 0.4
+            } else {
+                y
+            };
+            inner.push(push_ring(&mut m, irx, irz, iy, zc, jag));
+        }
+        // dinding dalam (arah normal dibalik ke dalam rongga)
+        for i in 0..inner.len() - 1 {
+            connect_rings(&mut m, inner[i], inner[i + 1], true);
+        }
+        // bibir bawah menyambung dinding luar & dalam
+        connect_rings(&mut m, inner[0], outer[0], false);
+        if top_closed {
+            // tutup atap luar & atap dalam (untuk tudung/jubah tertutup atasnya)
+            let (_, _, ty, tzc) = cincin[n_ring - 1];
+            cap_ring(&mut m, outer[n_ring - 1], ty, tzc, false);
+            let (_, _, ity, itzc) = cincin[inner_count - 1];
+            cap_ring(&mut m, inner[inner.len() - 1], ity - tebal * 0.4, itzc, true);
+        } else {
+            // bibir atas menyambung dinding luar & dalam (seperti silinder/rok berongga)
+            connect_rings(&mut m, outer[n_ring - 1], inner[inner.len() - 1], false);
+        }
+    } else {
+        let (_, _, by, bzc) = cincin[0];
+        cap_ring(&mut m, outer[0], by, bzc, true);
+        let (_, _, ty, tzc) = cincin[n_ring - 1];
+        cap_ring(&mut m, outer[n_ring - 1], ty, tzc, false);
+    }
+
+    if m.cek().volume < 0.0 {
+        m.f.iter_mut().for_each(|f| f.reverse());
+    }
+    m
+}
+
 /// rumus implisit (kerucut bulat yang saling melebur) -> mesh lewat Manifold Dual Contouring
 pub fn lebur(
     kerucut: &[(DVec3, DVec3, f64, f64)],
     k: f64,
+    benjol: f64,
+    dalam: u8,
+    target: usize,
+) -> (Mesh, usize) {
+    lebur_potong(kerucut, &[], k, 0.0, benjol, dalam, target)
+}
+
+/// SDF lanjutan: smooth_union + opsional shell (rongga) + opsional smooth_subtract (potong/pahat)
+pub fn lebur_potong(
+    kerucut: &[(DVec3, DVec3, f64, f64)],
+    potong_kapsul: &[(DVec3, DVec3, f64, f64)],
+    k: f64,
+    shell: f64,
     benjol: f64,
     dalam: u8,
     target: usize,
@@ -347,51 +470,65 @@ pub fn lebur(
     };
     let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
     for (a, b, r, s) in kerucut {
-        lo = lo.min(*a - *r).min(*b - *s);
-        hi = hi.max(*a + *r).max(*b + *s)
+        lo = lo.min(*a - *r - shell).min(*b - *s - shell);
+        hi = hi.max(*a + *r + shell).max(*b + *s + shell)
     }
     let c = (lo + hi) / 2.0;
-    let s = (hi - lo).max_element() / 2.0 * 1.12;
+    let s = (hi - lo).max_element() / 2.0 * 1.15;
     let (x, y, z) = Tree::axes();
     let f = |v: f64| Tree::constant(v as f32);
-    let mut t: Vec<Tree> = kerucut
-        .iter()
-        .map(|(a, b, r1, r2)| {
-            let ba = *b - *a;
-            let l2 = ba.length_squared().max(1e-9);
-            let p = [
-                x.clone() - a.x as f32,
-                y.clone() - a.y as f32,
-                z.clone() - a.z as f32,
-            ];
-            if l2 < 1e-6 {
-                return (p[0].square() + p[1].square() + p[2].square()).sqrt() - *r1 as f32;
-            }
-            let h = ((p[0].clone() * ba.x as f32
-                + p[1].clone() * ba.y as f32
-                + p[2].clone() * ba.z as f32)
-                / l2 as f32)
-                .max(0.0)
-                .min(1.0);
-            let q = |i: usize, w: f64| (p[i].clone() - h.clone() * w as f32).square();
-            (q(0, ba.x) + q(1, ba.y) + q(2, ba.z)).sqrt() - (f(*r1) + h * (*r2 - *r1) as f32)
-        })
-        .collect();
-    while t.len() > 1 {
-        t = t
-            .chunks(2)
-            .map(|c| {
-                if c.len() == 2 {
-                    let (a, b) = (c[0].clone(), c[1].clone());
-                    a.min(b.clone())
-                        - (f(k) - (c[0].clone() - b).abs()).max(0.0).square() / (4.0 * k as f32)
-                } else {
-                    c[0].clone()
+
+    let gabung = |daftar: &[(DVec3, DVec3, f64, f64)]| -> Tree {
+        let mut t: Vec<Tree> = daftar
+            .iter()
+            .map(|(a, b, r1, r2)| {
+                let ba = *b - *a;
+                let l2 = ba.length_squared().max(1e-9);
+                let p = [
+                    x.clone() - a.x as f32,
+                    y.clone() - a.y as f32,
+                    z.clone() - a.z as f32,
+                ];
+                if l2 < 1e-6 {
+                    return (p[0].square() + p[1].square() + p[2].square()).sqrt() - *r1 as f32;
                 }
+                let h = ((p[0].clone() * ba.x as f32
+                    + p[1].clone() * ba.y as f32
+                    + p[2].clone() * ba.z as f32)
+                    / l2 as f32)
+                    .max(0.0)
+                    .min(1.0);
+                let q = |i: usize, w: f64| (p[i].clone() - h.clone() * w as f32).square();
+                (q(0, ba.x) + q(1, ba.y) + q(2, ba.z)).sqrt() - (f(*r1) + h * (*r2 - *r1) as f32)
             })
-            .collect()
+            .collect();
+        while t.len() > 1 {
+            t = t
+                .chunks(2)
+                .map(|c| {
+                    if c.len() == 2 {
+                        let (a, b) = (c[0].clone(), c[1].clone());
+                        a.min(b.clone())
+                            - (f(k) - (c[0].clone() - b).abs()).max(0.0).square() / (4.0 * k as f32)
+                    } else {
+                        c[0].clone()
+                    }
+                })
+                .collect()
+        }
+        t.pop().unwrap()
+    };
+
+    let mut bentuk = gabung(kerucut);
+    if shell > 0.0 {
+        bentuk = bentuk.abs() - f(shell);
     }
-    let mut bentuk = t.pop().unwrap();
+    if !potong_kapsul.is_empty() {
+        let pemotong = gabung(potong_kapsul);
+        let neg_p = -pemotong.clone();
+        bentuk = bentuk.clone().max(neg_p)
+            + (f(k) - (bentuk + pemotong).abs()).max(0.0).square() / (4.0 * k as f32);
+    }
     if benjol > 0.0 {
         let w = 5.0f32;
         bentuk = bentuk
@@ -448,9 +585,8 @@ pub fn lebur(
         return (rakit(&idx), asal);
     }
     // penyederhana bisa merusak mesh; hasilnya diperiksa, dan kalau cacat dicoba lagi dengan target sedikit lain
-    let mut m = Mesh::default();
     for i in 0..12 {
-        m = rakit(&meshopt::simplify_decoder(
+        let m = rakit(&meshopt::simplify_decoder(
             &idx,
             &vs,
             (target - target * i / 50) * 3,
@@ -463,10 +599,11 @@ pub fn lebur(
             if i > 0 {
                 eprintln!("  penyederhanaan cacat {i}x, diulang")
             }
-            break;
+            return (m, asal);
         }
     }
-    (m, asal)
+    // fallback ke mesh asli tanpa simplifikasi jika semua percobaan simplifikasi cacat
+    (rakit(&idx), asal)
 }
 
 /// kolonisasi ruang: ranting tumbuh ke titik cahaya di dalam tajuk

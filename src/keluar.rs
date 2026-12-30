@@ -483,7 +483,7 @@ pub fn pratinjau(d: &Adegan, s: &Sprite, ke: &str) -> String {
 
     for b in &d.bagian {
         let m = b.mesh.ubah(kam);
-        for (q, ns) in pojok(&b.mesh, b.sudut.max(55.0)) {
+        for (q, ns) in pojok(&b.mesh, b.sudut) {
             let p = q.map(|i| {
                 let v = m.v[i];
                 dvec3(
