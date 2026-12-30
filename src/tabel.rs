@@ -5,6 +5,7 @@ pub const MAKS_BYTE: usize = 64 * 1024;
 pub const MAKS_BARIS: usize = 2000;
 pub const MAKS_SALINAN: usize = 1024;
 pub const MAKS_SEGITIGA: usize = 200_000;
+pub const MAKS_BERAT: usize = 16;
 
 #[derive(Clone, Copy)]
 pub enum Jenis {
@@ -19,6 +20,12 @@ pub enum Jenis {
     /// nama atau daftar nama
     N,
     Warna,
+    /// garis luar x,y;x,y;...
+    Garis,
+    /// jalur x,y,z;x,y,z;...
+    Jalur,
+    /// potongan lebur: x,y,z,r atau x,y,z,r,x,y,z,r
+    Gumpal,
     Pilih(&'static [&'static str]),
 }
 use Jenis::*;
@@ -59,6 +66,7 @@ const Y: Kunci = k("y", "y", D(1, 64, -JAUH, JAUH));
 const N_: Kunci = k("n", "n", B(1., 1024.));
 const SEG: Kunci = k("seg", "seg", B(1., 256.));
 const SUDUT: Kunci = k("sudut", "angle", A(0., 180.));
+const PUTAR: Kunci = k("putar", "rotate", D(3, 3, -360., 360.));
 const UKURAN_SISI: Jenis = D(3, 3, 0.001, JAUH);
 
 static BENDA: &[Perintah] = &[
@@ -74,6 +82,7 @@ static BENDA: &[Perintah] = &[
         id: "lathe",
         en: "lathe",
         kunci: &[
+            PUTAR,
             w("p", "p", P),
             k("halus", "smooth", B(1., 8.)),
             k("tebal", "thickness", A(0., 10.)),
@@ -90,6 +99,7 @@ static BENDA: &[Perintah] = &[
         id: "band",
         en: "band",
         kunci: &[
+            PUTAR,
             w("ikut", "follow", N),
             w("y", "y", D(1, 64, -JAUH, JAUH)),
             k("l", "width", A(0.001, 10.)),
@@ -104,6 +114,7 @@ static BENDA: &[Perintah] = &[
         id: "box",
         en: "box",
         kunci: &[
+            PUTAR,
             w("s", "size", UKURAN_SISI),
             k("bevel", "bevel", A(0., 10.)),
             DI,
@@ -117,6 +128,7 @@ static BENDA: &[Perintah] = &[
         id: "busur",
         en: "arch",
         kunci: &[
+            PUTAR,
             k("r", "radius", A(0.001, JAUH)),
             k("tebal", "thickness", A(0., JAUH)),
             k("l", "length", A(0.001, JAUH)),
@@ -134,6 +146,7 @@ static BENDA: &[Perintah] = &[
         id: "lubang",
         en: "cut",
         kunci: &[
+            PUTAR,
             k("s", "size", UKURAN_SISI),
             k("r", "radius", A(0.001, JAUH)),
             k("l", "length", A(0.001, JAUH)),
@@ -145,6 +158,7 @@ static BENDA: &[Perintah] = &[
         id: "pohon",
         en: "tree",
         kunci: &[
+            PUTAR,
             w("daun", "leaves", N),
             w("tajuk", "crown", D(3, 3, 0.05, 30.)),
             w("tengah", "center", D(3, 3, -30., 30.)),
@@ -184,6 +198,52 @@ static BENDA: &[Perintah] = &[
             k("ukuran", "size", B(8., 512.)),
             k("kamera", "camera", D(2, 2, -360., 360.)),
             k("warna", "colors", B(2., 16.)),
+        ],
+    },
+    Perintah {
+        id: "tarik",
+        en: "extrude",
+        kunci: &[
+            w("p", "p", Garis),
+            w("l", "depth", A(0.001, JAUH)),
+            PUTAR,
+            DI,
+            X,
+            Y,
+            N_,
+            SUDUT,
+        ],
+    },
+    Perintah {
+        id: "pipa",
+        en: "pipe",
+        kunci: &[
+            w("p", "path", Jalur),
+            k("r", "radius", D(1, 2, 0.002, 10.)),
+            k("halus", "smooth", B(1., 8.)),
+            k("seg", "seg", B(3., 64.)),
+            PUTAR,
+            DI,
+            X,
+            Y,
+            N_,
+            SUDUT,
+        ],
+    },
+    Perintah {
+        id: "lebur",
+        en: "blob",
+        kunci: &[
+            w("p", "pieces", Gumpal),
+            k("k", "blend", A(0.001, 2.)),
+            k("benjol", "bumps", A(0., 0.5)),
+            k("segitiga", "triangles", B(100., 20_000.)),
+            PUTAR,
+            DI,
+            X,
+            Y,
+            N_,
+            SUDUT,
         ],
     },
 ];
@@ -429,6 +489,54 @@ fn periksa(j: Jenis, v: &str) -> Result<(), String> {
                 return Err("nama kosong".into());
             }
         }
+        Garis => {
+            let p: Vec<(f64, f64)> = v
+                .split(';')
+                .map(|t| {
+                    let (x, y) = t
+                        .split_once(',')
+                        .ok_or_else(|| format!("titik '{t}' harus x,y"))?;
+                    Ok((angka(x, -JAUH, JAUH)?, angka(y, -JAUH, JAUH)?))
+                })
+                .collect::<Result<_, String>>()?;
+            if p.len() < 3 || p.len() > 128 {
+                return Err("garis luar butuh 3 sampai 128 titik".into());
+            }
+            if bersilangan(&p) {
+                return Err("garis luar bersilangan atau menyentuh dirinya sendiri".into());
+            }
+        }
+        Jalur => {
+            let t: Vec<&str> = v.split(';').collect();
+            if t.len() < 2 || t.len() > 32 {
+                return Err("jalur butuh 2 sampai 32 titik x,y,z".into());
+            }
+            for x in &t {
+                periksa(D(3, 3, -JAUH, JAUH), x)?;
+            }
+            if t.windows(2).any(|p| p[0] == p[1]) {
+                return Err("dua titik jalur berurutan tidak boleh sama".into());
+            }
+        }
+        Gumpal => {
+            let t: Vec<&str> = v.split(';').collect();
+            if t.len() > 64 {
+                return Err("paling banyak 64 potongan".into());
+            }
+            for x in t {
+                let d: Vec<&str> = x.split(',').collect();
+                if d.len() != 4 && d.len() != 8 {
+                    return Err(format!("potongan '{x}' harus x,y,z,r atau x,y,z,r,x,y,z,r"));
+                }
+                for (i, a) in d.iter().enumerate() {
+                    if i % 4 == 3 {
+                        angka(a, 0.01, 10.)?;
+                    } else {
+                        angka(a, -30., 30.)?;
+                    }
+                }
+            }
+        }
         Warna => {
             if !warna_sah(v) {
                 return Err(format!("warna '{v}' salah, contoh #8f5a2e"));
@@ -441,6 +549,35 @@ fn periksa(j: Jenis, v: &str) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// apakah dua sisi yang tidak bertetangga saling memotong atau bersentuhan
+fn bersilangan(p: &[(f64, f64)]) -> bool {
+    let n = p.len();
+    let arah = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| {
+        let v = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+        if v.abs() < 1e-12 { 0. } else { v.signum() }
+    };
+    let di_kotak = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| {
+        c.0 >= a.0.min(b.0) && c.0 <= a.0.max(b.0) && c.1 >= a.1.min(b.1) && c.1 <= a.1.max(b.1)
+    };
+    (0..n).any(|i| {
+        (i + 1..n).any(|j| {
+            if p[i] == p[j] {
+                return true;
+            }
+            if j == i + 1 || (i == 0 && j == n - 1) {
+                return false;
+            }
+            let (a, b, c, d) = (p[i], p[(i + 1) % n], p[j], p[(j + 1) % n]);
+            let (x, y, z, w) = (arah(a, b, c), arah(a, b, d), arah(c, d, a), arah(c, d, b));
+            (x * y < 0. && z * w < 0.)
+                || (x == 0. && di_kotak(a, b, c))
+                || (y == 0. && di_kotak(a, b, d))
+                || (z == 0. && di_kotak(c, d, a))
+                || (w == 0. && di_kotak(c, d, b))
+        })
+    })
 }
 
 /// Periksa satu baris, kembalikan bentuk seragamnya.
@@ -521,6 +658,20 @@ pub fn seragamkan(teks: &str) -> Result<String, String> {
         return Err(format!("resep lebih dari {MAKS_BARIS} baris"));
     }
     let m = macam(teks);
+    let berat = teks
+        .lines()
+        .filter(|b| {
+            matches!(
+                b.split_whitespace().next(),
+                Some("pohon" | "tree" | "lebur" | "blob")
+            )
+        })
+        .count();
+    if berat > MAKS_BERAT {
+        return Err(format!(
+            "paling banyak {MAKS_BERAT} pohon dan lebur per resep"
+        ));
+    }
     let (mut o, mut salah, mut isi) = (vec![], vec![], false);
     for (no, baris) in teks.lines().enumerate() {
         let w: Vec<&str> = tanpa_komentar(baris).split_whitespace().collect();

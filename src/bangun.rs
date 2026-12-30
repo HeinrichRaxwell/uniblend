@@ -280,6 +280,16 @@ pub const CONTOH: &[(&str, &str, &str)] = &[
         "musik latar yang bisa diulang",
         include_str!("../contoh/tema.resep"),
     ),
+    (
+        "pedang",
+        "pedang dari garis luar (extrude)",
+        include_str!("../contoh/pedang.resep"),
+    ),
+    (
+        "kucing",
+        "hewan dari bentuk lebur (blob) dan pipa",
+        include_str!("../contoh/kucing.resep"),
+    ),
 ];
 
 pub const PANDUAN: &str = include_str!("../PANDUAN.md");

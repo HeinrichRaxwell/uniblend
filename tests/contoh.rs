@@ -233,3 +233,78 @@ fn ubah_menjaga_komentar() {
     );
     assert!(uniblend::ubah::ubah(r, &["tidakada.x=1".into()], "", &[]).is_err());
 }
+
+fn ukuran(resep: &str) -> String {
+    bangun::cek("uji", resep)
+        .unwrap_or_else(|e| panic!("{resep}: {e}"))
+        .ringkas
+}
+
+#[test]
+fn putar_memiringkan_bentuk() {
+    assert!(ukuran(&format!("{KAYU}box a kayu size=2,1,1\n")).contains("2.00x1.00x1.00"));
+    assert!(
+        ukuran(&format!("{KAYU}box a kayu size=2,1,1 rotate=0,0,90\n")).contains("1.00x2.00x1.00")
+    );
+}
+
+#[test]
+fn garis_luar_cekung_tertutup_dan_bisa_dipotong() {
+    // bentuk L, searah dan berlawanan jarum jam
+    for p in [
+        "0,0;2,0;2,1;1,1;1,2;0,2",
+        "0,2;1,2;1,1;2,1;2,0;0,0",
+        "0,0;1,0;2,0;2,1;0,1",
+    ] {
+        ukuran(&format!(
+            "{KAYU}extrude a kayu p={p} depth=.2\ncut a size=.2,.2,1 at=.5,.5,0\n"
+        ));
+    }
+    ditolak(
+        &format!("{KAYU}extrude a kayu p=0,0;1,1;1,0;0,1 depth=.2\n"),
+        &["bersilangan"],
+    );
+    ditolak(
+        &format!("{KAYU}extrude a kayu p=0,0;1,0;2,0 depth=.2\n"),
+        &["baris 2"],
+    );
+}
+
+#[test]
+fn pipa_dan_lebur_jadi() {
+    ukuran(&format!(
+        "{KAYU}pipe a kayu path=0,0,0;0,1,0;1,1,0 radius=.1,.02 smooth=4\n"
+    ));
+    ukuran(&format!("{KAYU}pipe a kayu path=0,0,0;0,0,1 radius=.1\n"));
+    ukuran(&format!(
+        "{KAYU}blob a kayu pieces=0,.5,0,.3;0,.6,.2,.2,0,.9,.4,.1 blend=.08\n"
+    ));
+    ditolak(&format!("{KAYU}blob a kayu pieces=0,0,0\n"), &["x,y,z,r"]);
+    ditolak(
+        &format!("{KAYU}{}", "blob a kayu pieces=0,0,0,1\n".repeat(17)),
+        &["paling banyak 16"],
+    );
+}
+
+#[test]
+fn daun_pohon_ikut_dipindah() {
+    let pohon = "mat k #6b4a32\nmat d #4f8f3a\ntree p k leaves=d crown=.7,.6,.7 center=0,1.9,0 triangles=600";
+    let (a, b) = (Folder::baru("pohon-a"), Folder::baru("pohon-b"));
+    let x = bangun::bangun("p", &format!("{pohon}\n"), &a.0)
+        .unwrap()
+        .ringkas;
+    let y = bangun::bangun("p", &format!("{pohon} at=5,0,0\n"), &b.0)
+        .unwrap()
+        .ringkas;
+    // ukuran tidak berubah kalau batang dan daun pindah bersama; kalau daun tertinggal, lebarnya jadi lebih dari 5 m
+    let lebar = |s: &str| {
+        s.split("ukuran ")
+            .nth(1)
+            .unwrap()
+            .split('x')
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(lebar(&x), lebar(&y), "{x} / {y}");
+}

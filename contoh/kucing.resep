@@ -1,0 +1,12 @@
+mat bulu #e8933a roughness=.9
+mat putih #f6efe4 roughness=.9
+mat gelap #2a2320 roughness=.4
+mat pink #ee8fa0 roughness=.7
+blob badan bulu pieces=0,.3,-.18,.19,0,.33,.14,.17;0,.56,.27,.19;-.11,.3,.14,.075,-.11,.06,.2,.065;.11,.3,.14,.075,.11,.06,.2,.065;-.12,.26,-.22,.09,-.12,.06,-.2,.065;.12,.26,-.22,.09,.12,.06,-.2,.065 blend=.07 triangles=2500
+extrude telinga_kiri bulu p=-.17,.66;-.05,.71;-.15,.86 depth=.05 at=0,0,.27
+extrude telinga_kanan bulu p=.05,.71;.17,.66;.15,.86 depth=.05 at=0,0,.27
+blob moncong putih pieces=-.04,.51,.43,.055;.04,.51,.43,.055 blend=.02 triangles=600
+lathe mata gelap p=0,0;.028,.015;.034,.04;.028,.065;0,.08 at=-.075,.56,.445 seg=12 x=0,.15
+lathe hidung pink p=0,0;.025,.02;0,.03 at=0,.535,.475 seg=8
+pipe ekor bulu path=0,.32,-.34;0,.42,-.52;0,.62,-.56;0,.76,-.46 radius=.055,.035 smooth=6 seg=12
+sprite kucing size=384 camera=35,15 colors=8

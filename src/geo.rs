@@ -579,3 +579,253 @@ pub fn gumpal(u: &[DVec3], n: usize) -> Vec<DVec3> {
 pub fn putar_y(d: f64) -> DMat4 {
     DMat4::from_quat(DQuat::from_rotation_y(d.to_radians()))
 }
+
+/// bentuk dari garis luar (x,y) yang ditebalkan sepanjang z. Garisnya boleh cekung, tidak boleh bersilangan.
+pub fn tarik(p: &[DVec2], tebal: f64) -> Result<Mesh, String> {
+    let mut p = p.to_vec();
+    let luas: f64 = (0..p.len())
+        .map(|i| p[i].perp_dot(p[(i + 1) % p.len()]))
+        .sum();
+    if luas.abs() < 1e-9 {
+        return Err("garis luar tidak punya luas".into());
+    }
+    if luas < 0. {
+        p.reverse();
+    }
+    let n = p.len() as u32;
+    let mut m = Mesh::default();
+    for z in [tebal / 2., -tebal / 2.] {
+        m.v.extend(p.iter().map(|q| dvec3(q.x, q.y, z)));
+    }
+    // potong telinga: ambil sudut cembung yang tidak memuat titik lain, sampai habis
+    let mut sisa: Vec<u32> = (0..n).collect();
+    let mut tris = vec![];
+    while sisa.len() > 3 {
+        let l = sisa.len();
+        let telinga = (0..l).find(|&i| {
+            let t = [sisa[(i + l - 1) % l], sisa[i], sisa[(i + 1) % l]];
+            let [a, b, c] = t.map(|j| p[j as usize]);
+            (b - a).perp_dot(c - a) > 1e-12
+                && !sisa.iter().filter(|j| !t.contains(j)).any(|&j| {
+                    let q = p[j as usize];
+                    (b - a).perp_dot(q - a) >= -1e-12
+                        && (c - b).perp_dot(q - b) >= -1e-12
+                        && (a - c).perp_dot(q - c) >= -1e-12
+                })
+        });
+        let i = telinga.ok_or("garis luar tidak bisa diisi, periksa urutan titiknya")?;
+        tris.push([sisa[(i + l - 1) % l], sisa[i], sisa[(i + 1) % l]]);
+        sisa.remove(i);
+    }
+    tris.push([sisa[0], sisa[1], sisa[2]]);
+    for [a, b, c] in tris {
+        m.f.push(vec![a, b, c]);
+        m.f.push(vec![c + n, b + n, a + n]);
+    }
+    for i in 0..n {
+        let j = (i + 1) % n;
+        m.f.push(vec![j, i, i + n, j + n]);
+    }
+    Ok(m)
+}
+
+/// lingkaran yang disapu mengikuti garis, jari-jarinya boleh mengecil ke ujung
+pub fn pipa(titik: &[DVec3], r0: f64, r1: f64, seg: usize, halus: usize) -> Mesh {
+    let n = titik.len() as i64;
+    let g = |i: i64| titik[i.clamp(0, n - 1) as usize];
+    let mut p = vec![];
+    for i in 0..n - 1 {
+        for j in 0..halus.max(1) {
+            let t = j as f64 / halus.max(1) as f64;
+            let (a, b, c, d) = (g(i - 1), g(i), g(i + 1), g(i + 2));
+            p.push(if halus < 2 {
+                b
+            } else {
+                0.5 * (2. * b
+                    + (c - a) * t
+                    + (2. * a - 5. * b + 4. * c - d) * t * t
+                    + (3. * b - a - 3. * c + d) * t * t * t)
+            });
+        }
+    }
+    p.push(g(n - 1));
+    let seg = seg.max(3);
+    let mut m = Mesh::default();
+    let mut arah = (p[1] - p[0]).normalize_or(DVec3::Y);
+    let mut sisi = arah.any_orthonormal_vector();
+    for i in 0..p.len() {
+        let baru = (p[(i + 1).min(p.len() - 1)] - p[i.saturating_sub(1)]).normalize_or(arah);
+        sisi = DQuat::from_rotation_arc(arah, baru) * sisi;
+        arah = baru;
+        let atas = arah.cross(sisi);
+        let r = r0 + (r1 - r0) * i as f64 / (p.len() - 1) as f64;
+        for j in 0..seg {
+            let a = j as f64 / seg as f64 * 2. * PI;
+            m.v.push(p[i] + (sisi * a.cos() + atas * a.sin()) * r);
+        }
+    }
+    let s = seg as u32;
+    for i in 0..p.len() as u32 - 1 {
+        for j in 0..s {
+            let k = (j + 1) % s;
+            m.f.push(vec![i * s + j, i * s + k, (i + 1) * s + k, (i + 1) * s + j]);
+        }
+    }
+    let akhir = (p.len() as u32 - 1) * s;
+    m.f.push((0..s).rev().collect());
+    m.f.push((akhir..akhir + s).collect());
+    if m.cek().volume < 0. {
+        m.f.iter_mut().for_each(|f| f.reverse())
+    }
+    m
+}
+
+/// Kerucut bulat yang saling melebur -> mesh lewat marching tetrahedra.
+/// Tiap titik mesh milik tepat satu rusuk kisi, jadi permukaannya selalu tertutup.
+pub fn gumpalan(
+    kerucut: &[(DVec3, DVec3, f64, f64)],
+    k: f64,
+    benjol: f64,
+    target: usize,
+) -> Result<Mesh, String> {
+    const N: f64 = 64.;
+    let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
+    for (a, b, r, s) in kerucut {
+        lo = lo.min(*a - *r).min(*b - *s);
+        hi = hi.max(*a + *r).max(*b + *s);
+    }
+    let sel = (hi - lo).max_element() / N;
+    if let Some(p) = kerucut.iter().find(|p| p.2.min(p.3) < sel * 0.8) {
+        return Err(format!(
+            "jari-jari {} terlalu tipis untuk ukuran sebesar ini, paling kecil {:.3}",
+            p.2.min(p.3),
+            sel * 0.8
+        ));
+    }
+    let tepi = DVec3::splat(k + benjol + sel * 3.);
+    let (lo, hi) = (lo - tepi, hi + tepi);
+    let n = [0, 1, 2].map(|i| ((hi[i] - lo[i]) / sel).ceil() as usize + 1);
+    let jarak = |p: DVec3| {
+        let mut d = f64::MAX;
+        for (a, b, r1, r2) in kerucut {
+            let ba = *b - *a;
+            let l2 = ba.length_squared();
+            let h = if l2 < 1e-9 {
+                0.
+            } else {
+                ((p - *a).dot(ba) / l2).clamp(0., 1.)
+            };
+            let e = p.distance(*a + ba * h) - (r1 + (r2 - r1) * h);
+            d = if d == f64::MAX {
+                e
+            } else {
+                d.min(e) - (k - (d - e).abs()).max(0.).powi(2) / (4. * k)
+            };
+        }
+        d + benjol * (p.x * 9.).sin() * (p.y * 10.).sin() * (p.z * 8.).sin()
+    };
+    let titik = |i: usize| {
+        lo + dvec3(
+            (i % n[0]) as f64,
+            (i / n[0] % n[1]) as f64,
+            (i / n[0] / n[1]) as f64,
+        ) * sel
+    };
+    let nilai: Vec<f64> = (0..n[0] * n[1] * n[2]).map(|i| jarak(titik(i))).collect();
+    let mut m = Mesh::default();
+    let mut peta: HashMap<(usize, usize), u32> = HashMap::new();
+    // satu kubus dibelah jadi enam tetrahedron di sekitar diagonal 0-7
+    const TET: [[usize; 4]; 6] = [
+        [0, 1, 3, 7],
+        [0, 3, 2, 7],
+        [0, 2, 6, 7],
+        [0, 6, 4, 7],
+        [0, 4, 5, 7],
+        [0, 5, 1, 7],
+    ];
+    for z in 0..n[2] - 1 {
+        for y in 0..n[1] - 1 {
+            for x in 0..n[0] - 1 {
+                let sudut: [usize; 8] = std::array::from_fn(|c| {
+                    x + (c & 1) + n[0] * (y + (c >> 1 & 1) + n[1] * (z + (c >> 2)))
+                });
+                let dalam = sudut.iter().filter(|i| nilai[**i] < 0.).count();
+                if dalam == 0 || dalam == 8 {
+                    continue;
+                }
+                for t in TET {
+                    let t = t.map(|c| sudut[c]);
+                    let (d, l): (Vec<usize>, Vec<usize>) = t.iter().partition(|i| nilai[**i] < 0.);
+                    let rusuk: Vec<(usize, usize)> = match (d.len(), l.len()) {
+                        (1, 3) => l.iter().map(|b| (d[0], *b)).collect(),
+                        (3, 1) => d.iter().map(|a| (*a, l[0])).collect(),
+                        (2, 2) => vec![(d[0], l[0]), (d[0], l[1]), (d[1], l[1]), (d[1], l[0])],
+                        _ => continue,
+                    };
+                    let mut muka: Vec<u32> = rusuk
+                        .iter()
+                        .map(|&(a, b)| {
+                            *peta.entry((a.min(b), a.max(b))).or_insert_with(|| {
+                                // dijauhkan sedikit dari ujung rusuk supaya segitiganya tidak nol
+                                let u = (nilai[a] / (nilai[a] - nilai[b])).clamp(0.02, 0.98);
+                                m.v.push(titik(a).lerp(titik(b), u));
+                                m.v.len() as u32 - 1
+                            })
+                        })
+                        .collect();
+                    let tengah =
+                        |l: &[usize]| l.iter().map(|i| titik(*i)).sum::<DVec3>() / l.len() as f64;
+                    let p = |i: usize| m.v[muka[i] as usize];
+                    let normal = (p(1) - p(0)).cross(p(2) - p(0));
+                    if normal.dot(tengah(&l) - tengah(&d)) < 0. {
+                        muka.reverse();
+                    }
+                    m.f.push(muka);
+                }
+                if m.f.len() > 150_000 {
+                    return Err("blob terlalu rumit, kurangi bumps atau potongannya".into());
+                }
+            }
+        }
+    }
+    Ok(sederhanakan(m, target))
+}
+
+/// pangkas sampai `target` segitiga; kalau hasilnya cacat dicoba lagi, kalau tetap cacat pakai aslinya
+fn sederhanakan(m: Mesh, target: usize) -> Mesh {
+    let tris = m.tris();
+    if tris.len() <= target {
+        return m;
+    }
+    let idx: Vec<u32> = tris.into_iter().flatten().collect();
+    let vs: Vec<[f32; 3]> = m.v.iter().map(|p| p.as_vec3().to_array()).collect();
+    for i in 0..12 {
+        let hasil = meshopt::simplify_decoder(
+            &idx,
+            &vs,
+            (target - target * i / 50) * 3,
+            0.05,
+            meshopt::SimplifyOptions::Regularize,
+            None,
+        );
+        let mut peta = HashMap::new();
+        let mut o = Mesh::default();
+        for t in hasil.chunks(3) {
+            o.f.push(
+                t.iter()
+                    .map(|j| {
+                        *peta.entry(*j).or_insert_with(|| {
+                            o.v.push(m.v[*j as usize]);
+                            o.v.len() as u32 - 1
+                        })
+                    })
+                    .collect(),
+            )
+        }
+        let c = o.cek();
+        if c.terbuka + c.nonmanifold + c.arah_salah == 0 {
+            return o;
+        }
+    }
+    m
+}

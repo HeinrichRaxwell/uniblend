@@ -7,6 +7,10 @@ box nama bahan size=x,y,z bevel=
 arch nama bahan radius= length= thickness= seg= : setengah silinder
 cut nama size=x,y,z at=x,y,z : potong kotak dari bagian itu
 tree nama kulit leaves=bahan seed= trunk= crown=x,y,z center=x,y,z clumps= leaf_radius= triangles=
+extrude nama bahan p=x,y;x,y;x,y depth= : garis luar (tidak bersilangan) ditebalkan sepanjang z. Untuk atap pelana, pedang, papan
+pipe nama bahan path=x,y,z;x,y,z radius=r atau r_awal,r_ujung smooth=4 seg= : pipa, tali, ekor, tanduk
+blob nama bahan pieces=x,y,z,r;x,y,z,r,x,y,z,r blend= bumps= triangles= : bola (4 angka) dan kerucut (8 angka) yang melebur. Untuk hewan, batu, awan. Jari-jari minimal 0.03
+rotate=x,y,z : putar atau miringkan bentuk (derajat) sebelum dipindah
 Taruh dan salin: at=x,y,z x=daftar y=daftar n=jumlah melingkar
 hinge nama at=x,y,z axis=x|y|z parts=daftar
 anim nama hinge=nama detik:derajat detik:derajat ...
