@@ -467,11 +467,27 @@ static CEL2D: &[Perintah] = &[
     },
 ];
 
+static SFX: &[Perintah] = &[Perintah {
+    id: "sfx",
+    en: "sfx",
+    kunci: &[
+        k(
+            "jenis",
+            "kind",
+            Pilih(&["slash", "hit", "shatter", "pickup", "dash", "explosion"]),
+        ),
+        k("nada", "pitch", A(0.25, 4.0)),
+        k("durasi", "duration", A(0.05, 3.0)),
+        k("benih", "seed", B(1., 1e9)),
+    ],
+}];
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Macam {
     Benda,
     Orang,
     Lagu,
+    Sfx,
     Vfx,
     Cel2d,
 }
@@ -481,6 +497,7 @@ pub fn daftar_perintah(m: Macam) -> &'static [Perintah] {
         Macam::Benda => BENDA,
         Macam::Orang => ORANG,
         Macam::Lagu => LAGU,
+        Macam::Sfx => SFX,
         Macam::Vfx => VFX,
         Macam::Cel2d => CEL2D,
     }
@@ -517,6 +534,7 @@ pub fn macam(teks: &str) -> Macam {
     {
         Some("orang" | "character") => Macam::Orang,
         Some("lagu" | "song") => Macam::Lagu,
+        Some("sfx") => Macam::Sfx,
         Some("vfx") => Macam::Vfx,
         Some("cel2d") => Macam::Cel2d,
         _ => Macam::Benda,

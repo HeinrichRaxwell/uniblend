@@ -18,6 +18,116 @@ pub fn buat(t: &str, ke: &str) -> Result<String, String> {
     Ok(ringkas)
 }
 
+/// Generator SFX 3-lapis (Transient + Body + Tail) murni di Rust
+pub fn buat_sfx(t: &str, ke: &str) -> Result<String, String> {
+    let sr = 44100usize;
+    let mut jenis = "hit";
+    let mut pitch = 1.0f64;
+    let mut durasi = 0.35f64;
+    let mut seed = 1337u32;
+
+    for b in t.lines() {
+        let w: Vec<&str> = b.split_whitespace().collect();
+        if w.first() != Some(&"sfx") {
+            continue;
+        }
+        for tok in &w[1..] {
+            if let Some((k, v)) = tok.split_once('=') {
+                match k {
+                    "jenis" => jenis = v,
+                    "nada" => pitch = v.parse().map_err(|_| "pitch salah")?,
+                    "durasi" => durasi = v.parse().map_err(|_| "durasi salah")?,
+                    "benih" => seed = v.parse().map_err(|_| "seed salah")?,
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    let n = (durasi * sr as f64).round().max(1000.0) as usize;
+    let mut buf = vec![0.0f64; n];
+    let mut rng = seed.max(1);
+    let mut noise = || -> f64 {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        (rng as f64 / u32::MAX as f64) * 2.0 - 1.0
+    };
+
+    let mut lp = 0.0f64;
+    for i in 0..n {
+        let tm = i as f64 / sr as f64;
+        let u = tm / durasi;
+        let ns = noise();
+        let s = match jenis {
+            "slash" => {
+                // Whoosh tajam: bandpass noise menyapu frekuensi + metalik ringan
+                let alpha = (0.04 + 0.35 * (1.0 - u)).clamp(0.01, 0.9);
+                lp += (ns - lp) * alpha;
+                let hp = ns - lp;
+                let env = (tm / 0.018).min(1.0) * (1.0 - u).powf(1.8);
+                let ring = (TAU * (620.0 * pitch * (1.0 - 0.55 * u)) * tm).sin() * 0.28;
+                (hp * 0.85 + ring) * env
+            }
+            "shatter" | "explosion" => {
+                // Transient retak tajam + body bass berat + tail puing batu jatuh
+                let trans = ns * (-tm * 90.0).exp() * 0.9;
+                let freq = (130.0 * pitch) * (-tm * 6.5).exp() + 34.0;
+                let body = (TAU * freq * tm).sin() * (-tm * 6.0).exp() * 0.95;
+                lp += (ns - lp) * 0.14;
+                let crumble = lp * (1.0 - u).powf(1.5) * (0.5 + 0.5 * (TAU * 26.0 * tm).sin()) * 0.7;
+                trans + body + crumble
+            }
+            "pickup" => {
+                // Chime kristal 2-nada naik berkilau
+                let f1 = 587.33 * pitch; // D5
+                let f2 = 880.0 * pitch; // A5
+                let f = if tm < durasi * 0.35 { f1 } else { f2 };
+                let env = (tm / 0.008).min(1.0) * (-tm * 5.5).exp();
+                ((TAU * f * tm).sin() + 0.35 * (TAU * f * 2.0 * tm).sin()) * env * 0.8
+            }
+            "dash" => {
+                // Angin cepat menyapu naik-turun
+                lp += (ns - lp) * 0.22;
+                let env = (tm / 0.015).min(1.0) * (1.0 - u).powf(1.4);
+                let sub = (TAU * (240.0 * pitch * (1.0 - 0.5 * u)) * tm).sin() * 0.35;
+                (lp * 0.85 + sub) * env
+            }
+            _ => {
+                // "hit": klik transient + pukulan sub-bass bertenaga
+                let click = ns * (-tm * 120.0).exp() * 0.8;
+                let freq = 180.0 * pitch * (-tm * 18.0).exp() + 55.0;
+                let punch = (TAU * freq * tm).sin() * (-tm * 14.0).exp() * 1.1;
+                click + punch
+            }
+        };
+        buf[i] = s;
+    }
+
+    let peak = buf.iter().map(|x| x.abs()).fold(1e-6f64, f64::max);
+    let gain = 0.88 / peak;
+    let mut wav = Vec::with_capacity(44 + n * 2);
+    let data_bytes = (n * 2) as u32;
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+    wav.extend_from_slice(&(sr as u32).to_le_bytes());
+    wav.extend_from_slice(&((sr * 2) as u32).to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_bytes.to_le_bytes());
+    for s in buf {
+        let v = (s * gain).clamp(-1.0, 1.0);
+        wav.extend_from_slice(&((v * 32767.0) as i16).to_le_bytes());
+    }
+    std::fs::write(ke, &wav).map_err(|e| format!("tidak bisa menulis {ke}: {e}"))?;
+    Ok(format!("OK sfx {jenis}: {:.2} detik, {} KB", durasi, wav.len() / 1024))
+}
+
 fn buat_mode(t: &str, ke: &str, mode: &str) -> Result<String, String> {
     let sr = 44100usize;
     let (mut bpm, mut akar, mut skala, mut manusiawi) = (120., 0i32, vec![0, 2, 4, 5, 7, 9, 11], 0.0f64);

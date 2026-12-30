@@ -99,6 +99,7 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> {
     };
     match tabel::macam(teks) {
         Macam::Lagu => l.ringkas = crate::lagu::buat(&seragam, &ke(".wav"))?,
+        Macam::Sfx => l.ringkas = crate::lagu::buat_sfx(&seragam, &ke(".wav"))?,
         Macam::Vfx => l.ringkas = crate::vfx::buat(&seragam, nama, &ke(".png"), &ke(".json"))?,
         Macam::Cel2d => l.ringkas = crate::sprite2d::buat(&seragam, nama, &ke(".png"), &ke(".json"))?,
         Macam::Orang => {
@@ -273,7 +274,7 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize) -> Result<Vec<u8>, String> 
     };
     aman(|| {
         match tabel::macam(teks) {
-            Macam::Lagu => return Err("resep musik tidak punya gambar".into()),
+            Macam::Lagu | Macam::Sfx => return Err("resep audio tidak punya gambar".into()),
             Macam::Vfx => {
                 crate::vfx::buat(&seragam, "vfx", &ke_s, &s.0.join("vfx.json").to_string_lossy())?;
             }

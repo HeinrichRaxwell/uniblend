@@ -29,9 +29,10 @@ CEL2D SPRITE & ANIMASI 2D (file sendiri)
 cel2d nama size=128 frames=8 fps=12 outline=#090b12 thickness=3.5
 oval|capsule|poly|slash nama #rrggbb ... shade=#rrggbb bob=a,ph sway=a,ph wave=a,ph vis=f0,f1
 
-MUSIK (file sendiri)
+MUSIK & SFX (file sendiri)
 song bpm= key=D scale=major|minor humanize=0..1 stems=yes|no
 chords 1 5 6 4 (satu per bar)
 melody 8 langkah per bar (- tahan, . diam, | hiasan)
 pluck, bass, pad 16 langkah: angka = nada akor, . = diam
 drum 16 langkah: k s h .
+sfx nama kind=slash|hit|shatter|pickup|dash|explosion pitch=0.25..4 duration=0.05..3 seed=1
