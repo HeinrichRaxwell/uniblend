@@ -9,6 +9,8 @@ pub struct Bahan {
     pub kasar: f64,
     pub logam: f64,
     pub nyala: Option<[f64; 3]>,
+    pub tekstur: Option<crate::tekstur::JenisTekstur>,
+    pub aus: f64,
 }
 pub struct Bagian {
     pub nama: String,
@@ -138,12 +140,15 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                     };
                     let warna = baca_warna(pos.get(2).ok_or("warna belum ada")?)?;
                     let nyala = k.get("nyala").map(|s| baca_warna(s)).transpose()?;
+                    let tekstur = k.get("tekstur").and_then(|s| crate::tekstur::JenisTekstur::dari_str(s));
                     d.bahan.push(Bahan {
                         nama,
                         warna,
                         kasar: a(&k, "kasar", 0.8)?,
                         logam: a(&k, "logam", 0.)?,
                         nyala,
+                        tekstur,
+                        aus: a(&k, "aus", 0.25)?,
                     });
                     return Ok(());
                 }
@@ -430,6 +435,44 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                 );
                 dasar = dasar.iter().map(|m| m.ubah(rm)).collect();
             }
+            // Spatial Mate snapping (pada=bagian.top|bottom|left|right|front|back)
+            if let Some(mate) = k.get("pada") {
+                let (t_nama, sisi) = mate
+                    .split_once('.')
+                    .ok_or_else(|| format!("pada '{mate}' harus format bagian.top|bottom|left|right|front|back"))?;
+                let target = d
+                    .bagian
+                    .iter()
+                    .find(|b| b.nama == t_nama)
+                    .ok_or_else(|| format!("bagian tujuan '{t_nama}' belum ada"))?;
+                let (mut tlo, mut thi) = (DVec3::MAX, DVec3::MIN);
+                for v in &target.mesh.v {
+                    tlo = tlo.min(*v);
+                    thi = thi.max(*v);
+                }
+                let tmid = (tlo + thi) * 0.5;
+                let (mut mlo, mut mhi) = (DVec3::MAX, DVec3::MIN);
+                for m in &dasar {
+                    for v in &m.v {
+                        mlo = mlo.min(*v);
+                        mhi = mhi.max(*v);
+                    }
+                }
+                let mmid = (mlo + mhi) * 0.5;
+                let snap = match sisi {
+                    "top" | "atas" => dvec3(tmid.x - mmid.x, thi.y - mlo.y, tmid.z - mmid.z),
+                    "bottom" | "bawah" => dvec3(tmid.x - mmid.x, tlo.y - mhi.y, tmid.z - mmid.z),
+                    "right" | "kanan" => dvec3(thi.x - mlo.x, tmid.y - mmid.y, tmid.z - mmid.z),
+                    "left" | "kiri" => dvec3(tlo.x - mhi.x, tmid.y - mmid.y, tmid.z - mmid.z),
+                    "front" | "depan" => dvec3(tmid.x - mmid.x, tmid.y - mmid.y, thi.z - mlo.z),
+                    "back" | "belakang" => dvec3(tmid.x - mmid.x, tmid.y - mmid.y, tlo.z - mhi.z),
+                    _ => return Err(format!("sisi '{sisi}' tidak dikenal (pakai top/bottom/left/right/front/back)")),
+                };
+                dasar = dasar
+                    .iter()
+                    .map(|m| m.ubah(glam::DMat4::from_translation(snap)))
+                    .collect();
+            }
             // salinan: n= melingkar, x= geser, y= geser, di= tempat
             if let Some(s) = k.get("di") {
                 let g = v3(s)?;
@@ -437,6 +480,27 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                     .iter()
                     .map(|m| m.ubah(glam::DMat4::from_translation(g)))
                     .collect()
+            }
+            // Simetri otomatis (x, z, atau xz) dengan flip winding agar tetap manifold 0-cacat!
+            if let Some(sim) = k.get("simetri") {
+                let cermin = |m: &Mesh, sx: f64, sz: f64| -> Mesh {
+                    let mut r = Mesh {
+                        v: m.v.iter().map(|v| dvec3(v.x * sx, v.y, v.z * sz)).collect(),
+                        f: m.f.clone(),
+                    };
+                    if sx * sz < 0.0 {
+                        r.f.iter_mut().for_each(|f| f.reverse());
+                    }
+                    r
+                };
+                if *sim == "x" || *sim == "xz" {
+                    let mir: Vec<Mesh> = dasar.iter().map(|m| cermin(m, -1.0, 1.0)).collect();
+                    dasar.extend(mir);
+                }
+                if *sim == "z" || *sim == "xz" {
+                    let mir: Vec<Mesh> = dasar.iter().map(|m| cermin(m, 1.0, -1.0)).collect();
+                    dasar.extend(mir);
+                }
             }
             if pos[0] != "band" {
                 for (ax, u) in [("x", DVec3::X), ("y", DVec3::Y)] {

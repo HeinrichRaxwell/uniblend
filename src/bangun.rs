@@ -449,6 +449,25 @@ slash tebasan #a8ecff at=58,56 r=36,20 arc=-65,65 core=#ffffff vis=1,2
         assert!(s.0.join("knight_cel.png").exists());
         assert!(s.0.join("knight_cel.json").exists());
     }
+
+    #[test]
+    fn pbr_tekstur_dan_spatial_mates() {
+        let resep = "\
+mat beton #586070 tex=concrete wear=0.35
+mat baja #444e5e tex=metal wear=0.3 metallic=0.8 roughness=0.3
+box dasar beton size=10,0.5,10 at=0,-0.25,0
+box menara baja size=2,3,2 on=dasar.top at=3.5,0,3.5 symmetry=xz
+";
+        let s = Sementara::baru(&std::env::temp_dir()).unwrap();
+        let l = bangun("uji_pbr", resep, &s.0).expect("PBR + spatial mates + symmetry harus lolos");
+        assert!(l.ringkas.starts_with("OK uji_pbr"));
+        let glb_bytes = std::fs::read(s.0.join("uji_pbr.glb")).unwrap();
+        let json_len = u32::from_le_bytes(glb_bytes[12..16].try_into().unwrap()) as usize;
+        let gltf: serde_json::Value =
+            serde_json::from_slice(&glb_bytes[20..20 + json_len]).unwrap();
+        assert_eq!(gltf["images"].as_array().unwrap().len(), 4, "2 material x (albedo + normal) = 4 embedded PNG");
+        assert!(gltf["materials"][0].get("normalTexture").is_some(), "normalTexture harus tertanam");
+    }
 }
 
 /// contoh yang ikut di dalam program

@@ -248,14 +248,43 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
         let nd = node.iter().position(|n| n["name"] == json!(e.nama)).unwrap();
         json!({"name":a.nama,"samplers":[{"input":i,"output":o,"interpolation":"LINEAR"}],"channels":[{"sampler":0,"target":{"node":nd,"path":"rotation"}}]})
     }).collect();
+    let mut images: Vec<Value> = vec![];
+    let mut textures: Vec<Value> = vec![];
+    let mut tanam_png = |png_bytes: Vec<u8>| -> usize {
+        while bin.len() % 4 != 0 {
+            bin.push(0);
+        }
+        let bv_idx = bv.len();
+        bv.push(json!({"buffer":0,"byteOffset":bin.len(),"byteLength":png_bytes.len()}));
+        bin.extend(png_bytes);
+        let img_idx = images.len();
+        images.push(json!({"bufferView":bv_idx,"mimeType":"image/png"}));
+        let tex_idx = textures.len();
+        textures.push(json!({"source":img_idx}));
+        tex_idx
+    };
     let materials: Vec<Value> = d.bahan.iter().map(|b| {
-        let mut m = json!({"name":b.nama,"pbrMetallicRoughness":{"baseColorFactor":[b.warna[0],b.warna[1],b.warna[2],1.0],"roughnessFactor":b.kasar,"metallicFactor":b.logam}});
+        let mut pbr = json!({"baseColorFactor":[b.warna[0],b.warna[1],b.warna[2],1.0],"roughnessFactor":b.kasar,"metallicFactor":b.logam});
+        let mut m = json!({"name":b.nama});
+        if let Some(jenis) = b.tekstur {
+            let (alb_png, nrm_png) = crate::tekstur::bake_pbr_png(jenis, b.aus, b.warna, 256);
+            let alb_tex = tanam_png(alb_png);
+            let nrm_tex = tanam_png(nrm_png);
+            pbr["baseColorFactor"] = json!([1.0, 1.0, 1.0, 1.0]);
+            pbr["baseColorTexture"] = json!({"index": alb_tex});
+            m["normalTexture"] = json!({"index": nrm_tex, "scale": 1.0});
+        }
+        m["pbrMetallicRoughness"] = pbr;
         if let Some(e) = b.nyala {
             m["emissiveFactor"] = json!([e[0], e[1], e[2]]);
         }
         m
     }).collect();
     let mut g = json!({"asset":{"version":"2.0","generator":"resep (uji coba)"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":node,"meshes":mesh,"materials":materials,"accessors":ac,"bufferViews":bv,"buffers":[{"byteLength":bin.len().next_multiple_of(4)}]});
+    if !images.is_empty() {
+        g["images"] = json!(images);
+        g["textures"] = json!(textures);
+    }
     if !anim.is_empty() {
         g["animations"] = json!(anim)
     }
@@ -480,6 +509,8 @@ pub fn pratinjau(d: &Adegan, s: &Sprite, ke: &str) -> String {
     let mut z = vec![f64::MIN; rn * rn];
     let mut id = vec![usize::MAX; rn * rn];
     let mut nn = vec![DVec3::ZERO; rn * rn];
+    let mut wp = vec![DVec3::ZERO; rn * rn];
+    let mut wn = vec![DVec3::ZERO; rn * rn];
 
     for b in &d.bagian {
         let m = b.mesh.ubah(kam);
@@ -492,6 +523,7 @@ pub fn pratinjau(d: &Adegan, s: &Sprite, ke: &str) -> String {
                     v.z,
                 )
             });
+            let wv = q.map(|i| b.mesh.v[i]);
             let ar =
                 (p[1].x - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (p[1].y - p[0].y);
             if ar >= -1e-9 {
@@ -521,9 +553,10 @@ pub fn pratinjau(d: &Adegan, s: &Sprite, ke: &str) -> String {
                     if zz > z[i] {
                         z[i] = zz;
                         id[i] = b.bahan;
-                        nn[i] = kam
-                            .transform_vector3(ns[0] * a + ns[1] * bb + ns[2] * cc)
-                            .normalize_or_zero();
+                        let n_obj = (ns[0] * a + ns[1] * bb + ns[2] * cc).normalize_or_zero();
+                        wn[i] = n_obj;
+                        wp[i] = wv[0] * a + wv[1] * bb + wv[2] * cc;
+                        nn[i] = kam.transform_vector3(n_obj).normalize_or_zero();
                     }
                 }
             }
@@ -542,7 +575,12 @@ pub fn pratinjau(d: &Adegan, s: &Sprite, ke: &str) -> String {
             continue;
         }
         let mat = &d.bahan[bi];
-        let nrm = nn[i];
+        let (base_col, nrm) = if let Some(jenis) = mat.tekstur {
+            let (c_tex, n_obj) = crate::tekstur::sample_triplanar(jenis, mat.aus, mat.warna, wp[i], wn[i]);
+            (c_tex, kam.transform_vector3(n_obj).normalize_or_zero())
+        } else {
+            (mat.warna, nn[i])
+        };
         let ndl = nrm.dot(key).max(0.0);
         let ndf = nrm.dot(fill).max(0.0);
         let hemi = 0.22 + 0.16 * (nrm.y * 0.5 + 0.5);
@@ -557,7 +595,7 @@ pub fn pratinjau(d: &Adegan, s: &Sprite, ke: &str) -> String {
 
         let o = i * 4;
         for ch in 0..3 {
-            let base = mat.warna[ch];
+            let base = base_col[ch];
             let spec_col = base * mat.logam + (1.0 - mat.logam);
             let lin = base * diff + spec_col * spec + rim * (0.6 + 0.4 * base) + em[ch];
             hi_px[o + ch] = lin.clamp(0.0, 1.0).powf(1.0 / 2.2);

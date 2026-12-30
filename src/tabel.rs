@@ -55,6 +55,8 @@ pub struct Perintah {
 const JAUH: f64 = 100.;
 const DI: Kunci = k("di", "at", D(3, 3, -JAUH, JAUH));
 const PUTAR: Kunci = k("putar", "rot", D(3, 3, -360., 360.));
+const PADA: Kunci = k("pada", "on", N);
+const SIMETRI: Kunci = k("simetri", "symmetry", Pilih(&["x", "z", "xz"]));
 const X: Kunci = k("x", "x", D(1, 64, -JAUH, JAUH));
 const Y: Kunci = k("y", "y", D(1, 64, -JAUH, JAUH));
 const N_: Kunci = k("n", "n", B(1., 1024.));
@@ -70,6 +72,15 @@ static BENDA: &[Perintah] = &[
             k("kasar", "roughness", A(0., 1.)),
             k("logam", "metallic", A(0., 1.)),
             k("nyala", "emissive", Warna),
+            k(
+                "tekstur",
+                "tex",
+                Pilih(&[
+                    "concrete", "beton", "metal", "logam", "baja", "wood", "kayu", "brick", "bata",
+                    "stone", "batu",
+                ]),
+            ),
+            k("aus", "wear", A(0., 1.)),
         ],
     },
     Perintah {
@@ -83,6 +94,8 @@ static BENDA: &[Perintah] = &[
             SEG,
             DI,
             PUTAR,
+            PADA,
+            SIMETRI,
             X,
             Y,
             N_,
@@ -112,6 +125,8 @@ static BENDA: &[Perintah] = &[
             k("bevel", "bevel", A(0., 10.)),
             DI,
             PUTAR,
+            PADA,
+            SIMETRI,
             X,
             Y,
             N_,
@@ -130,6 +145,8 @@ static BENDA: &[Perintah] = &[
             SEG,
             DI,
             PUTAR,
+            PADA,
+            SIMETRI,
             X,
             Y,
             N_,
@@ -182,6 +199,8 @@ static BENDA: &[Perintah] = &[
             k("segitiga", "triangles", B(100., 20000.)),
             DI,
             PUTAR,
+            PADA,
+            SIMETRI,
             SUDUT,
         ],
     },
@@ -196,6 +215,8 @@ static BENDA: &[Perintah] = &[
             k("gigi", "teeth", B(1., 64.)),
             DI,
             PUTAR,
+            PADA,
+            SIMETRI,
             X,
             Y,
             N_,
