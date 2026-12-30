@@ -247,6 +247,38 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                     eprintln!("  batang: {asal} segitiga dari rumus -> {}", m.tris().len());
                     vec![m]
                 }
+                "pahat" => {
+                    let mut kapsul = vec![];
+                    for seg_s in perlu("p")?.split(';') {
+                        let d = daftar(seg_s)?;
+                        if d.len() == 4 {
+                            // bola: x,y,z,r
+                            let p = dvec3(d[0], d[1], d[2]);
+                            kapsul.push((p, p, d[3], d[3]));
+                        } else if d.len() == 8 {
+                            // kapsul tirus: ax,ay,az,bx,by,bz,r1,r2
+                            kapsul.push((
+                                dvec3(d[0], d[1], d[2]),
+                                dvec3(d[3], d[4], d[5]),
+                                d[6],
+                                d[7],
+                            ));
+                        } else {
+                            return Err(format!("segmen '{seg_s}' harus 4 angka (bola) atau 8 angka (kapsul)"));
+                        }
+                    }
+                    if kapsul.is_empty() {
+                        return Err("pahat butuh minimal 1 bola/kapsul".into());
+                    }
+                    let (m, _) = lebur(
+                        &kapsul,
+                        a(&k, "lebur", 0.08)?,
+                        a(&k, "benjol", 0.)?,
+                        a(&k, "dalam", 6.)? as u8,
+                        a(&k, "segitiga", 2500.)? as usize,
+                    );
+                    vec![m]
+                }
                 "engsel" => {
                     let i = d.engsel.len();
                     d.engsel.push(Engsel {

@@ -164,6 +164,19 @@ static BENDA: &[Perintah] = &[
         ],
     },
     Perintah {
+        id: "pahat",
+        en: "sculpt",
+        kunci: &[
+            w("p", "p", N),
+            k("lebur", "blend", A(0.005, 1.0)),
+            k("benjol", "bump", A(0., 0.5)),
+            k("dalam", "depth", B(4., 7.)),
+            k("segitiga", "triangles", B(100., 20000.)),
+            DI,
+            SUDUT,
+        ],
+    },
+    Perintah {
         id: "engsel",
         en: "hinge",
         kunci: &[
