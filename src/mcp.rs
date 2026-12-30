@@ -1,23 +1,21 @@
 //! Server MCP lewat stdio: satu pesan JSON-RPC per baris. Stdout hanya untuk pesan MCP.
 use crate::bangun::{self, CONTOH, Laporan, PANDUAN};
+use crate::proyek::Proyek;
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 
 const VERSI: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MAKS_PESAN: u64 = 1 << 20;
 
 pub struct Server {
-    root: PathBuf,
+    proyek: Proyek,
 }
 
 impl Server {
     pub fn baru(root: &Path) -> Result<Self, String> {
-        std::fs::create_dir_all(root).map_err(|e| format!("--root {}: {e}", root.display()))?;
         Ok(Server {
-            root: root
-                .canonicalize()
-                .map_err(|e| format!("--root {}: {e}", root.display()))?,
+            proyek: Proyek::buka(root)?,
         })
     }
 
@@ -88,58 +86,30 @@ impl Server {
         Some(json!({"jsonrpc":"2.0","id":id,"result":hasil}))
     }
 
-    fn berkas(&self, nama: &str) -> Result<PathBuf, String> {
-        if !bangun::nama_sah(nama) {
-            return Err(format!(
-                "nama '{nama}' hanya boleh a-z, 0-9, dan _, paling panjang 64"
-            ));
-        }
-        let p = self.root.join(format!("{nama}.resep"));
-        if p.symlink_metadata()
-            .is_ok_and(|m| m.file_type().is_symlink())
-        {
-            return Err(format!("{nama}.resep adalah symlink, ditolak"));
-        }
-        Ok(p)
-    }
-    fn baca(&self, nama: &str) -> Result<String, String> {
-        std::fs::read_to_string(self.berkas(nama)?).map_err(|_| format!("aset '{nama}' belum ada"))
-    }
-    fn simpan(&self, nama: &str, resep: &str) -> Result<Laporan, String> {
-        let p = self.berkas(nama)?;
-        let l = bangun::bangun(nama, resep, &self.root)?;
-        let s = bangun::Sementara::baru(&self.root)?;
-        let t = s.0.join("resep");
-        std::fs::write(&t, resep)
-            .and_then(|_| std::fs::rename(&t, &p))
-            .map_err(|e| format!("tidak bisa menyimpan resep: {e}"))?;
-        Ok(l)
-    }
-
     fn buat(&self, a: &Value) -> Result<Vec<Value>, String> {
         let (nama, resep) = (wajib(a, "nama")?, wajib(a, "resep")?);
-        if self.berkas(nama)?.exists() && a["timpa"] != json!(true) {
+        if self.proyek.ada(nama)? && a["timpa"] != json!(true) {
             return Err(format!(
                 "aset '{nama}' sudah ada. Pakai 'ubah', atau kirim timpa=true"
             ));
         }
-        Ok(vec![laporan(&self.simpan(nama, resep)?)])
+        Ok(vec![laporan(&self.proyek.simpan(nama, resep)?)])
     }
 
     fn ubah(&self, a: &Value) -> Result<Vec<Value>, String> {
         let nama = wajib(a, "nama")?;
-        let lama = self.baca(nama)?;
+        let lama = self.proyek.baca(nama)?;
         let (ganti, hapus) = (daftar(a, "ganti")?, daftar(a, "hapus")?);
         let tambah = a["tambah"].as_str().unwrap_or("");
         if ganti.is_empty() && hapus.is_empty() && tambah.is_empty() {
             return Err("tidak ada yang diubah: isi ganti, tambah, atau hapus".into());
         }
         let baru = crate::ubah::ubah(&lama, &ganti, tambah, &hapus)?;
-        Ok(vec![laporan(&self.simpan(nama, &baru)?)])
+        Ok(vec![laporan(&self.proyek.simpan(nama, &baru)?)])
     }
 
     fn lihat(&self, a: &Value) -> Result<Vec<Value>, String> {
-        let resep = self.baca(wajib(a, "nama")?)?;
+        let resep = self.proyek.baca(wajib(a, "nama")?)?;
         if a["gambar"] != json!(true) {
             let l = bangun::cek(wajib(a, "nama")?, &resep)?;
             return Ok(vec![teks(resep), laporan(&l)]);
@@ -151,49 +121,11 @@ impl Server {
     }
 
     fn ekspor(&self, a: &Value) -> Result<Vec<Value>, String> {
-        let nama = daftar(a, "nama")?;
-        if nama.is_empty() {
-            return Err("'nama' belum ada".into());
-        }
-        let ke = self.di_dalam(wajib(a, "ke")?)?;
-        // semua diperiksa dulu, supaya tidak ada yang tersalin setengah
-        let resep: Vec<(&String, String)> = nama
-            .iter()
-            .map(|n| Ok((n, self.baca(n)?)))
-            .collect::<Result<_, String>>()?;
-        let mut file = vec![];
-        for (n, r) in resep {
-            file.extend(bangun::bangun(n, &r, &ke)?.file)
-        }
+        let (ke, file) = self.proyek.ekspor(&daftar(a, "nama")?, wajib(a, "ke")?)?;
         Ok(vec![teks(format!(
-            "OK diekspor ke {}: {}",
-            ke.strip_prefix(&self.root).unwrap_or(&ke).display(),
+            "OK diekspor ke {ke}: {}",
             file.join(", ")
         ))])
-    }
-
-    /// folder di dalam --root; `..`, jalur mutlak, dan symlink yang keluar ditolak
-    fn di_dalam(&self, rel: &str) -> Result<PathBuf, String> {
-        let p = Path::new(rel);
-        let keluar = || format!("'{rel}' di luar folder proyek {}", self.root.display());
-        if p.components()
-            .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
-        {
-            return Err(keluar());
-        }
-        let penuh = self.root.join(p);
-        let mut ada = penuh.as_path();
-        while ada.symlink_metadata().is_err() {
-            ada = ada.parent().ok_or_else(keluar)?
-        }
-        if !ada
-            .canonicalize()
-            .map_err(|_| keluar())?
-            .starts_with(&self.root)
-        {
-            return Err(keluar());
-        }
-        Ok(penuh)
     }
 }
 

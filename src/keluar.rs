@@ -191,7 +191,7 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
         g["animations"] = json!(anim)
     }
     let mut j = serde_json::to_vec(&g).unwrap();
-    while j.len() % 4 != 0 {
+    while !j.len().is_multiple_of(4) {
         j.push(b' ')
     }
     while bin.len() % 4 != 0 {

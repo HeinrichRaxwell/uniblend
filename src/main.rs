@@ -8,6 +8,7 @@ const BANTUAN: &str = "uniblend - aset game dari resep teks
   uniblend lihat <file.resep> --png FILE [--dari depan|samping|atas|putar]
   uniblend ubah <file.resep> NAMA.KUNCI=NILAI...       ganti nilai
   uniblend contoh [NAMA]                               daftar contoh, atau isinya
+  uniblend studio [--root FOLDER] [--port 7878]        buka studio di browser
   uniblend panduan                                     bahasa resep
   uniblend mcp --root FOLDER                           server untuk AI agent
 ";
@@ -68,6 +69,7 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
     let png = opsi(&mut a, "--png")?;
     let dari = opsi(&mut a, "--dari")?;
     let root = opsi(&mut a, "--root")?;
+    let port = opsi(&mut a, "--port")?;
     let rinci = a.iter().any(|x| x == "--rinci");
     a.retain(|x| x != "--rinci");
     if let Some(x) = a
@@ -133,6 +135,15 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
             ),
         },
         "panduan" => print!("{PANDUAN}"),
+        "studio" => {
+            let port: u16 = port
+                .map_or(Ok(7878), |p| p.parse())
+                .map_err(|_| (2, "--port harus angka 0 sampai 65535".to_string()))?;
+            let root = root.unwrap_or_else(|| ".".into());
+            let s = uniblend::studio::Studio::baru(Path::new(&root), port).map_err(|e| (4, e))?;
+            println!("Studio di http://{} (Ctrl+C untuk berhenti)", s.alamat());
+            s.jalan();
+        }
         "mcp" => {
             let root = root.ok_or((2, "mcp butuh --root FOLDER".to_string()))?;
             let s = uniblend::mcp::Server::baru(Path::new(&root)).map_err(|e| (4, e))?;

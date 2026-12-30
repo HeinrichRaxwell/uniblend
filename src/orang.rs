@@ -940,10 +940,7 @@ fn rambut(s: &Sifat) -> Kisi {
     for (li, (n, a0, pj, tb)) in lapis.iter().enumerate() {
         for i in 0..*n {
             let ln = 360. * (i as f64 + 0.5 * (li % 2) as f64) / *n as f64 + (g.f() - 0.5) * 7.;
-            let dp = {
-                let x = ((ln + 180.).rem_euclid(360.) - 180.).abs();
-                x
-            };
+            let dp = { ((ln + 180.).rem_euclid(360.) - 180.).abs() };
             let batas = match gaya {
                 "bob" => {
                     if dp < 48. {
@@ -1030,7 +1027,7 @@ fn pakaian(k: &Kisi) -> Kisi {
     let mut baru: HashMap<(u32, u8), u32> = HashMap::new();
     let mut e: HashMap<(u32, u32), u8> = HashMap::new();
     let mut titik = |o: &mut Kisi, i: u32, t: u8| {
-        if t < 3 || t > 5 {
+        if !(3..=5).contains(&t) {
             i
         } else {
             *baru.entry((i, t)).or_insert_with(|| {
@@ -1502,7 +1499,7 @@ pub fn glb(s: &Sifat, ke: &str) -> (String, usize) {
         g["animations"] = json!(an)
     }
     let mut j = serde_json::to_vec(&g).unwrap();
-    while j.len() % 4 != 0 {
+    while !j.len().is_multiple_of(4) {
         j.push(b' ')
     }
     while bin.len() % 4 != 0 {

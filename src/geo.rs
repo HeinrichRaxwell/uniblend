@@ -394,8 +394,8 @@ pub fn lebur(
     let mut bentuk = t.pop().unwrap();
     if benjol > 0.0 {
         let w = 5.0f32;
-        bentuk = bentuk
-            + ((x.clone() * w).sin() * (y.clone() * w * 1.1).sin() * (z.clone() * w * 0.9).sin())
+        bentuk +=
+            ((x.clone() * w).sin() * (y.clone() * w * 1.1).sin() * (z.clone() * w * 0.9).sin())
                 * benjol as f32
     }
     let dunia = fidget::context::Tree::remap_xyz(

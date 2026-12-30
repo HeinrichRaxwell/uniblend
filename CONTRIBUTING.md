@@ -3,6 +3,7 @@
 ```bash
 cargo test --release
 cargo fmt
+cargo clippy --all-targets -- -D warnings
 ```
 
 Uji pertama mengunduh Sculta dari GitHub, hanya untuk pembanding dua mesin.

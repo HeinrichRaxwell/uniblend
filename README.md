@@ -1,82 +1,58 @@
 # UniBlend
 
-Membuat aset game dari resep teks pendek: benda 3D, karakter kartun, sprite 2D, animasi, dan musik. Bisa dipakai orang, bisa juga dipakai AI agent.
+[Bahasa Indonesia](README.id.md)
 
-> UniBlend tidak berafiliasi dengan Blender Foundation, Unity Technologies, atau pengembang Sculta.
+Make game assets from short text recipes: 3D models, cartoon characters, 2D sprites, animation and music. Write recipes yourself or let an AI agent write them.
 
-**Status: versi awal (0.1).** Ada CLI dan server MCP. Belum ada tampilan manual atau paket Unity, dan hasilnya belum dicoba di Unity.
+> UniBlend is not affiliated with the Blender Foundation, Unity Technologies, or the Sculta developers.
 
-![Tong, peti, dan pohon dari resep](gambar/1-hasil-3d.png)
+**Status: early (0.1), still experimental.** The output has not been tried in Unity yet. Error messages and the recipe guide are currently in Indonesian; recipe keywords work in English.
 
-## Pasang
+![Barrel, chest and tree made from recipes](gambar/1-hasil-3d.png)
 
-Butuh Rust 1.95 atau lebih baru.
+## Install
+
+Needs Rust 1.95 or newer and a C++ compiler.
 
 ```bash
 cargo install --git https://github.com/HeinrichRaxwell/uniblend
 ```
 
-## Coba
+## Studio
 
 ```bash
-uniblend contoh peti > peti.resep
-uniblend buat peti.resep --ke hasil
-uniblend lihat peti.resep --png peti.png
+uniblend studio
 ```
 
-Hasilnya `peti.glb`, dua versi ringan, dan sprite `peti_buka.png`. Contoh lain: `uniblend contoh`.
+Open http://127.0.0.1:7878 to edit recipes, rotate models, play animations, sprites and music, and export. It only listens on your own machine.
 
-Resep tong lengkap:
+## Command line
 
-```text
-mat kayu #9a6236 roughness=.75
-mat besi #4a4f57 metallic=1 roughness=.4
-lathe papan kayu p=.36,0;.43,.3;.46,.6;.43,.9;.36,1.2 smooth=2 thickness=.05 arc=21.6 seg=2 n=16
-band gelang besi follow=papan y=.09,.33,.87,1.11 width=.09 seg=32
-lathe tutup kayu p=0,0;.33,0;.33,.05;0,.05 y=.05,1.08 seg=16
+```bash
+uniblend contoh                      # list examples
+uniblend contoh peti > chest.resep
+uniblend buat chest.resep --ke out   # build
+uniblend lihat chest.resep --png chest.png
 ```
 
-Kata kunci Indonesia (`mat`, `busur`, `engsel`, `orang`, ...) juga diterima. Bahasa lengkapnya: `uniblend panduan`.
-
-## Pakai dengan AI agent
-
-Claude Code:
+## AI agents (MCP)
 
 ```bash
 claude mcp add uniblend -- uniblend mcp --root .
 ```
 
-Lalu minta, misalnya, "buat peti kayu yang bisa dibuka". Alatnya: `buat`, `ubah`, `lihat`, `contoh`, `ekspor`. Server hanya menulis di dalam `--root`.
+For other agents that support MCP, run the command `uniblend` with the arguments `mcp --root /path/to/your/project`.
 
-Bentuk yang tersedia: kotak, bentuk putar, busur, garis luar yang ditebalkan (`extrude`), pipa (`pipe`), bentuk lebur untuk hewan dan batu (`blob`), dan pohon. Semua bisa diputar (`rotate`). Gayanya low-poly dan kartun, bukan realistis.
+## Using assets in Unity
 
-Salah ketik ditolak dengan saran:
+PNG and WAV files import directly. For `.glb` models, install the `com.unity.cloud.gltfast` package first.
 
-```text
-GAGAL baris 2: kunci 'bevl' tidak dikenal di 'box'. Maksudnya 'bevel'?
-```
+## Limits
 
-## Isi repo
+Low-poly and cartoon style only, with flat colors (no image textures). No 2D icon or tile drawing, no sound effects, and no animal animation yet. No time limit on builds.
 
-| Folder | Isi |
-| --- | --- |
-| [ARSITEKTUR.md](ARSITEKTUR.md) | rancangan lengkap |
-| [PANDUAN.md](PANDUAN.md) | bahasa resep, juga dikirim ke AI agent |
-| `src/` | program |
-| `contoh/` | resep, ikut tertanam di program |
-| `tests/` | uji, termasuk pembanding dua mesin (Sculta) |
-| `uji-sculta/` | benda yang sama ditulis langsung untuk Sculta, dan pengukur mesh |
+## Contributing
 
-Cara ikut menyumbang: [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). The design document is [ARSITEKTUR.md](ARSITEKTUR.md) (Indonesian).
 
-## Yang belum beres
-
-- Belum dicoba di Unity.
-- Belum diuji dengan AI murah.
-- Kelopak mata karakter masih bengkak saat menutup, dan gaya realistis tidak bisa.
-- Belum ada batas waktu hitung.
-- Pesan error dan dokumentasi masih berbahasa Indonesia.
-
-## Lisensi
-
-MIT. Benda keras bisa dihitung dengan [Sculta](https://github.com/wrong-nebula/sculta) buatan `wrong-nebula`, juga MIT. Daftar lengkapnya ada di [THIRD_PARTY.md](THIRD_PARTY.md).
+MIT license. Third-party libraries are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
