@@ -265,8 +265,8 @@ fn alat() -> Value {
         ),
         alat(
             "lihat",
-            "Resep dan ukuran aset. gambar=true memberi PNG kecil.",
-            json!({"nama":s("aset"),"gambar":b("minta gambar (memakan token)"),"dari":{"type":"string","enum":["depan","samping","atas","putar"]}}),
+            "Resep dan ukuran aset. gambar=true memberi PNG kecil (dari='grid' memberi 4 sudut sekaligus).",
+            json!({"nama":s("aset"),"gambar":b("minta gambar (memakan token)"),"dari":{"type":"string","enum":["depan","samping","belakang","atas","putar","grid"]}}),
             &["nama"]
         ),
         alat(

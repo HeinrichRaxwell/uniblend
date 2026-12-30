@@ -78,11 +78,9 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> {
             }
             l.ringkas = baris;
             for q in &s.sprite {
-                l.rinci.push(crate::orang::sprite(
-                    &s,
-                    q,
-                    &ke(&format!("_{}.png", q.anim)),
-                ))
+                let png_path = ke(&format!("_{}.png", q.anim));
+                l.rinci.push(crate::orang::sprite(&s, q, &png_path));
+                tulis_sprite_meta(nama, q, &ke(&format!("_{}.json", q.anim)))?;
             }
         }
         Macam::Benda => benda(nama, &crate::resep::baca(&seragam)?, &ke, &mut l)?,
@@ -163,9 +161,25 @@ fn benda(
             d,
             sp,
             &ke(&format!("_{}.png", sp.anim)),
-        ))
+        ));
+        tulis_sprite_meta(nama, sp, &ke(&format!("_{}.json", sp.anim)))?;
     }
     Ok(())
+}
+
+fn tulis_sprite_meta(nama: &str, sp: &Sprite, jalur: &str) -> Result<(), String> {
+    let meta = serde_json::json!({
+        "image": format!("{nama}_{}.png", sp.anim),
+        "animation": sp.anim,
+        "frames": sp.frame,
+        "frame_width": sp.ukuran,
+        "frame_height": sp.ukuran,
+        "fps": 8,
+        "columns": sp.frame,
+        "rows": 1
+    });
+    let isi = serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?;
+    std::fs::write(jalur, isi).map_err(|e| format!("tidak bisa menulis {jalur}: {e}"))
 }
 
 /// periksa tanpa menulis ke proyek
@@ -194,14 +208,18 @@ pub fn bangun(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> 
 
 /// gambar PNG kecil untuk dilihat orang atau AI
 pub fn gambar(teks: &str, dari: &str, ukuran: usize) -> Result<Vec<u8>, String> {
+    if dari == "grid" {
+        return gambar_grid(teks, ukuran);
+    }
     let kamera = match dari {
         "depan" => (0., 0.),
         "samping" => (90., 0.),
+        "belakang" => (180., 0.),
         "atas" => (0., 90.),
         "putar" => (30., 25.),
         x => {
             return Err(format!(
-                "dari '{x}' tidak ada, yang ada: depan, samping, atas, putar"
+                "dari '{x}' tidak ada, yang ada: depan, samping, belakang, atas, putar, grid"
             ));
         }
     };
@@ -241,6 +259,80 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize) -> Result<Vec<u8>, String> 
         Ok(())
     })?;
     std::fs::read(&ke).map_err(|e| e.to_string())
+}
+
+/// gabungkan 4 sudut (depan, samping, belakang, putar) dalam satu PNG grid 2x2
+fn gambar_grid(teks: &str, ukuran: usize) -> Result<Vec<u8>, String> {
+    let sel = (ukuran / 2).clamp(64, 256);
+    let total = sel * 2;
+    let mut kanvas = vec![0u8; total * total * 4];
+    let sudut = [("depan", 0, 0), ("samping", sel, 0), ("belakang", 0, sel), ("putar", sel, sel)];
+    for (dari, ox, oy) in sudut {
+        let bytes = gambar(teks, dari, sel)?;
+        let mut dec = png::Decoder::new(std::io::Cursor::new(&bytes));
+        dec.set_transformations(png::Transformations::EXPAND | png::Transformations::ALPHA);
+        let mut reader = dec.read_info().map_err(|e| format!("gagal baca png {dari}: {e}"))?;
+        let mut buf = vec![0u8; reader.output_buffer_size().unwrap_or(sel * sel * 4)];
+        let info = reader.next_frame(&mut buf).map_err(|e| format!("gagal frame png {dari}: {e}"))?;
+        let bpp = match info.color_type {
+            png::ColorType::Rgba => 4,
+            png::ColorType::Rgb => 3,
+            _ => return Err(format!("format png {dari} tidak didukung")),
+        };
+        let w = (info.width as usize).min(sel);
+        let h = (info.height as usize).min(sel);
+        for y in 0..h {
+            for x in 0..w {
+                let si = (y * info.width as usize + x) * bpp;
+                let di = ((oy + y) * total + (ox + x)) * 4;
+                kanvas[di] = buf[si];
+                kanvas[di + 1] = buf[si + 1];
+                kanvas[di + 2] = buf[si + 2];
+                kanvas[di + 3] = if bpp == 4 { buf[si + 3] } else { 255 };
+            }
+        }
+    }
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, total as u32, total as u32);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut w = enc.write_header().map_err(|e| e.to_string())?;
+        w.write_image_data(&kanvas).map_err(|e| e.to_string())?;
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod uji_fase1 {
+    use super::*;
+
+    #[test]
+    fn bom_utf8_terbaca() {
+        let resep = "\u{feff}mat kayu #8f5a2e\nbox badan kayu size=1,1,1\n";
+        let l = cek("uji_bom", resep).expect("resep dengan UTF-8 BOM harus lolos");
+        assert!(l.ringkas.starts_with("OK uji_bom"));
+    }
+
+    #[test]
+    fn sprite_meta_json_terbuat() {
+        let resep = include_str!("../contoh/peti.resep");
+        let s = Sementara::baru(&std::env::temp_dir()).unwrap();
+        let l = bangun("peti", resep, &s.0).expect("peti harus berhasil dibangun");
+        assert!(l.file.iter().any(|f| f == "peti_buka.json"), "harus ada peti_buka.json: {:?}", l.file);
+        let json_txt = std::fs::read_to_string(s.0.join("peti_buka.json")).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json_txt).unwrap();
+        assert_eq!(v["image"], "peti_buka.png");
+        assert_eq!(v["animation"], "buka");
+        assert!(v["frames"].as_u64().unwrap() >= 1);
+    }
+
+    #[test]
+    fn gambar_grid_menghasilkan_png() {
+        let resep = "mat kayu #8f5a2e\nbox badan kayu size=1,1,1\n";
+        let png = gambar(resep, "grid", 256).expect("grid preview harus berhasil");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
 }
 
 /// contoh yang ikut di dalam program

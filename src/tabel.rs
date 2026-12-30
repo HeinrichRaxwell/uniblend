@@ -342,6 +342,7 @@ fn warna_sah(s: &str) -> bool {
 }
 
 pub fn macam(teks: &str) -> Macam {
+    let teks = teks.trim_start_matches('\u{feff}');
     match teks
         .lines()
         .filter_map(|b| tanpa_komentar(b).split_whitespace().next())
@@ -514,6 +515,7 @@ fn baris_seragam(m: Macam, w: &[&str]) -> Result<String, String> {
 
 /// Periksa seluruh resep. Berhasil: resep seragam dengan nomor baris yang sama.
 pub fn seragamkan(teks: &str) -> Result<String, String> {
+    let teks = teks.trim_start_matches('\u{feff}');
     if teks.len() > MAKS_BYTE {
         return Err(format!("resep lebih dari {} KB", MAKS_BYTE / 1024));
     }
