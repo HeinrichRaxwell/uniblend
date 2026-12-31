@@ -1,0 +1,21 @@
+mat baja #9fb0c3 metallic=1 roughness=.35
+mat biru #3d74c4 roughness=.6
+mat gelap #2e3138 roughness=.5
+mat nyala #ffd34d roughness=.3
+box badan biru size=.5,.45,.32 at=0,.62,0 bevel=.05
+box kepala baja size=.36,.28,.3 at=0,1.03,0 bevel=.06
+box mata nyala size=.07,.07,.03 at=-.08,1.05,.155 x=0,.16
+box leher gelap size=.12,.06,.12 at=0,.87,0
+box kaki_kiri baja size=.14,.4,.16 at=-.14,.2,0 bevel=.03
+box kaki_kanan baja size=.14,.4,.16 at=.14,.2,0 bevel=.03
+box lengan_kiri gelap size=.1,.42,.12 at=-.33,.6,0 bevel=.03
+box lengan_kanan gelap size=.1,.42,.12 at=.33,.6,0 bevel=.03
+hinge pinggul_kiri at=-.14,.4,0 axis=x parts=kaki_kiri
+hinge pinggul_kanan at=.14,.4,0 axis=x parts=kaki_kanan
+hinge bahu_kiri at=-.33,.78,0 axis=x parts=lengan_kiri
+hinge bahu_kanan at=.33,.78,0 axis=x parts=lengan_kanan
+anim jalan hinge=pinggul_kiri 0:-28 .5:28 1:-28
+anim jalan hinge=pinggul_kanan 0:28 .5:-28 1:28
+anim jalan hinge=bahu_kiri 0:30 .5:-30 1:30
+anim jalan hinge=bahu_kanan 0:-30 .5:30 1:-30
+sprite jalan frames=8 size=96 camera=60,10 colors=4

@@ -1,0 +1,3 @@
+sfx ledakan
+tone wave=noise freq=2400,120 time=.9 vol=.9 decay=5
+tone wave=sine freq=110,30 time=.7 vol=.8 decay=4

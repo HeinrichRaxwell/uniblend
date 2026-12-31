@@ -51,11 +51,13 @@ fn semua_contoh_jadi() {
 #[test]
 fn inggris_dan_indonesia_sama_persis() {
     for (n, _, inggris) in CONTOH {
-        let indonesia = std::fs::read_to_string(format!(
+        let Ok(indonesia) = std::fs::read_to_string(format!(
             "{}/tests/data/{n}.resep",
             env!("CARGO_MANIFEST_DIR")
-        ))
-        .unwrap();
+        )) else {
+            // contoh yang lahir sesudah kata kunci Inggris tidak punya versi Indonesia
+            continue;
+        };
         let (a, b) = (
             Folder::baru(&format!("en-{n}")),
             Folder::baru(&format!("id-{n}")),
@@ -232,4 +234,143 @@ fn ubah_menjaga_komentar() {
         "mat kayu #112233\n# catatan\nbox badan kayu size=1,1,1 bevel=.05 # alas\ncut badan size=.4,.4,.4\n"
     );
     assert!(uniblend::ubah::ubah(r, &["tidakada.x=1".into()], "", &[]).is_err());
+}
+
+fn ukuran(resep: &str) -> String {
+    bangun::cek("uji", resep)
+        .unwrap_or_else(|e| panic!("{resep}: {e}"))
+        .ringkas
+}
+
+#[test]
+fn putar_memiringkan_bentuk() {
+    assert!(ukuran(&format!("{KAYU}box a kayu size=2,1,1\n")).contains("2.00x1.00x1.00"));
+    assert!(
+        ukuran(&format!("{KAYU}box a kayu size=2,1,1 rotate=0,0,90\n")).contains("1.00x2.00x1.00")
+    );
+}
+
+#[test]
+fn garis_luar_cekung_tertutup_dan_bisa_dipotong() {
+    // bentuk L, searah dan berlawanan jarum jam
+    for p in [
+        "0,0;2,0;2,1;1,1;1,2;0,2",
+        "0,2;1,2;1,1;2,1;2,0;0,0",
+        "0,0;1,0;2,0;2,1;0,1",
+    ] {
+        ukuran(&format!(
+            "{KAYU}extrude a kayu p={p} depth=.2\ncut a size=.2,.2,1 at=.5,.5,0\n"
+        ));
+    }
+    ditolak(
+        &format!("{KAYU}extrude a kayu p=0,0;1,1;1,0;0,1 depth=.2\n"),
+        &["bersilangan"],
+    );
+    ditolak(
+        &format!("{KAYU}extrude a kayu p=0,0;1,0;2,0 depth=.2\n"),
+        &["baris 2"],
+    );
+}
+
+#[test]
+fn pipa_dan_lebur_jadi() {
+    ukuran(&format!(
+        "{KAYU}pipe a kayu path=0,0,0;0,1,0;1,1,0 radius=.1,.02 smooth=4\n"
+    ));
+    ukuran(&format!("{KAYU}pipe a kayu path=0,0,0;0,0,1 radius=.1\n"));
+    ukuran(&format!(
+        "{KAYU}blob a kayu pieces=0,.5,0,.3;0,.6,.2,.2,0,.9,.4,.1 blend=.08\n"
+    ));
+    ditolak(&format!("{KAYU}blob a kayu pieces=0,0,0\n"), &["x,y,z,r"]);
+    ditolak(
+        &format!("{KAYU}{}", "blob a kayu pieces=0,0,0,1\n".repeat(17)),
+        &["paling banyak 16"],
+    );
+}
+
+#[test]
+fn daun_pohon_ikut_dipindah() {
+    let pohon = "mat k #6b4a32\nmat d #4f8f3a\ntree p k leaves=d crown=.7,.6,.7 center=0,1.9,0 triangles=600";
+    let (a, b) = (Folder::baru("pohon-a"), Folder::baru("pohon-b"));
+    let x = bangun::bangun("p", &format!("{pohon}\n"), &a.0)
+        .unwrap()
+        .ringkas;
+    let y = bangun::bangun("p", &format!("{pohon} at=5,0,0\n"), &b.0)
+        .unwrap()
+        .ringkas;
+    // ukuran tidak berubah kalau batang dan daun pindah bersama; kalau daun tertinggal, lebarnya jadi lebih dari 5 m
+    let lebar = |s: &str| {
+        s.split("ukuran ")
+            .nth(1)
+            .unwrap()
+            .split('x')
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(lebar(&x), lebar(&y), "{x} / {y}");
+}
+
+#[test]
+fn gambar_2d_frame_dan_batasnya() {
+    let l = bangun::cek("a", "art a size=16 frames=2\nrect color=#ff0000 at=0,0 size=16,16 frames=2\nrect color=#00ff00 at=2,2 size=4,4\n").unwrap();
+    assert!(
+        l.ringkas.contains("16x16") && l.frames == 2,
+        "{}",
+        l.ringkas
+    );
+    ditolak("art a size=9999\nrect color=#000000\n", &["di luar batas"]);
+    ditolak(
+        "art a size=512 frames=32 smooth=1\nnoise color=#000000\nnoise color=#000000\n",
+        &["terlalu berat"],
+    );
+    ditolak("art a\nrect at=0,0\n", &["color="]);
+    ditolak("art a\ncircel color=#000000\n", &["circle"]);
+}
+
+#[test]
+fn efek_suara_dan_batasnya() {
+    assert!(
+        bangun::cek("e", "sfx e\ntone freq=200,800 time=.25\n")
+            .unwrap()
+            .ringkas
+            .contains("0.25 detik")
+    );
+    ditolak("sfx e\n", &["belum punya bunyi"]);
+    ditolak("sfx e\ntone time=60\n", &["di luar batas"]);
+    ditolak(
+        &format!("sfx e\n{}", "tone\n".repeat(33)),
+        &["paling banyak 32"],
+    );
+}
+
+#[test]
+fn satu_klip_boleh_menggerakkan_banyak_engsel() {
+    let r = CONTOH.iter().find(|c| c.0 == "robot").unwrap().2;
+    let d = Folder::baru("robot");
+    bangun::bangun(
+        "robot",
+        &format!("{r}anim jalan hinge=bahu_kiri type=move 0:0 .5:.05 1:0\n"),
+        &d.0,
+    )
+    .unwrap();
+    let glb = std::fs::read(d.0.join("robot.glb")).unwrap();
+    let panjang = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+    let j: serde_json::Value = serde_json::from_slice(&glb[20..20 + panjang]).unwrap();
+    assert_eq!(j["animations"].as_array().unwrap().len(), 1);
+    assert_eq!(j["animations"][0]["channels"].as_array().unwrap().len(), 5);
+    ditolak(
+        &format!("{r}anim jalan hinge=bahu_kiri 0:0 1:1\n"),
+        &["sudah menggerakkan"],
+    );
+}
+
+#[test]
+fn gerak_karakter_baru() {
+    let l = bangun::cek(
+        "k",
+        "character k detail=0\nmotion run jump punch\nsprite jump frames=4 size=64\n",
+    )
+    .unwrap();
+    assert!(l.ringkas.contains("run,jump,punch"), "{}", l.ringkas);
 }

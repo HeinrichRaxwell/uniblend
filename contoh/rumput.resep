@@ -1,0 +1,5 @@
+art rumput size=32
+rect color=#5da845 at=0,0 size=32,32
+noise color=#4d9238 density=.16 seed=3
+noise color=#79c45a density=.07 seed=11
+noise color=#f2e36b density=.008 seed=5

@@ -26,6 +26,8 @@ pub struct Anim {
     pub nama: String,
     pub engsel: usize,
     pub kunci: Vec<(f64, f64)>,
+    /// true: nilai kunci adalah meter di sepanjang sumbu, bukan derajat
+    pub geser: bool,
 }
 #[derive(Clone)]
 pub struct Sprite {
@@ -94,6 +96,46 @@ fn profil(s: &str, halus: usize) -> Result<Vec<DVec2>, String> {
     o.push(p[p.len() - 1]);
     Ok(o)
 }
+fn putaran(k: &K) -> Result<glam::DMat4, String> {
+    let r = k.get("putar").map_or(Ok(DVec3::ZERO), |s| v3(s))?;
+    Ok(glam::DMat4::from_rotation_z(r.z.to_radians())
+        * glam::DMat4::from_rotation_y(r.y.to_radians())
+        * glam::DMat4::from_rotation_x(r.x.to_radians()))
+}
+/// urutannya: putar= di tempat, di= pindah, x= y= salinan geser, n= salinan melingkar
+fn tempatkan(mut dasar: Vec<Mesh>, k: &K, gelang: bool) -> Result<Vec<Mesh>, String> {
+    let geser = glam::DMat4::from_translation;
+    if k.contains_key("putar") {
+        let r = putaran(k)?;
+        dasar = dasar.iter().map(|m| m.ubah(r)).collect()
+    }
+    if let Some(s) = k.get("di") {
+        let g = v3(s)?;
+        dasar = dasar.iter().map(|m| m.ubah(geser(g))).collect()
+    }
+    if !gelang {
+        for (ax, u) in [("x", DVec3::X), ("y", DVec3::Y)] {
+            if let Some(s) = k.get(ax) {
+                let l = daftar(s)?;
+                dasar = l
+                    .iter()
+                    .flat_map(|g| dasar.iter().map(move |m| m.ubah(geser(u * *g))))
+                    .collect()
+            }
+        }
+    }
+    let n = a(k, "n", 1.)? as usize;
+    if n > 1 {
+        dasar = (0..n)
+            .flat_map(|i| {
+                dasar
+                    .iter()
+                    .map(move |m| m.ubah(putar_y(360. * i as f64 / n as f64)))
+            })
+            .collect()
+    }
+    Ok(dasar)
+}
 pub fn baca(teks: &str) -> Result<Adegan, String> {
     let mut d = Adegan::default();
     let mut prof: BTreeMap<String, Vec<DVec2>> = BTreeMap::new();
@@ -122,6 +164,7 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
             let halus = a(&k, "halus", 1.)? as usize;
             let tebal = a(&k, "tebal", 0.)?;
             let perlu = |n: &str| k.get(n).copied().ok_or(format!("'{n}=' belum ada"));
+            let mut rimbun: Option<(usize, Mesh)> = None;
             let mut dasar = match pos[0] {
                 "mat" => {
                     let c = pos.get(2).ok_or("warna belum ada")?.trim_start_matches('#');
@@ -193,10 +236,8 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                         busur(a(&k, "r", 1.)?, 0., 0., 180., seg, a(&k, "l", 1.)?)
                     };
                     let g = k.get("di").map_or(Ok(DVec3::ZERO), |s| v3(s))?;
-                    d.bagian[i].mesh = potong(
-                        &d.bagian[i].mesh,
-                        &alat.ubah(glam::DMat4::from_translation(g)),
-                    );
+                    let alat = alat.ubah(glam::DMat4::from_translation(g) * putaran(&k)?);
+                    d.bagian[i].mesh = potong(&d.bagian[i].mesh, &alat);
                     return Ok(());
                 }
                 "pohon" => {
@@ -226,16 +267,38 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                     let anggaran = a(&k, "segitiga", 2000.)? as usize;
                     let (m, asal) = lebur(&c, jr * 0.25, 0.07, 6, anggaran * 6 / 10);
                     eprintln!("  daun: {asal} segitiga dari rumus -> {}", m.tris().len());
-                    d.bagian.push(Bagian {
-                        nama: "daun".into(),
-                        bahan: bd,
-                        mesh: m,
-                        engsel: None,
-                        salinan: 1,
-                        sudut: 1.,
-                    });
+                    rimbun = Some((bd, m));
                     let (m, asal) = lebur(&r, 0.05, 0., 7, anggaran * 4 / 10);
                     eprintln!("  batang: {asal} segitiga dari rumus -> {}", m.tris().len());
+                    vec![m]
+                }
+                "tarik" => {
+                    let p = profil(perlu("p")?, 1)?;
+                    vec![tarik(&p, a(&k, "l", 0.1)?)?]
+                }
+                "pipa" => {
+                    let p = perlu("p")?
+                        .split(';')
+                        .map(v3)
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let r = daftar(k.get("r").unwrap_or(&"0.05"))?;
+                    let seg = a(&k, "seg", 12.)? as usize;
+                    vec![pipa(&p, r[0], *r.last().unwrap_or(&r[0]), seg, halus)]
+                }
+                "lebur" => {
+                    let c = perlu("p")?
+                        .split(';')
+                        .map(|t| {
+                            let x = daftar(t)?;
+                            let awal = dvec3(x[0], x[1], x[2]);
+                            Ok(match x.len() {
+                                4 => (awal, awal, x[3], x[3]),
+                                _ => (awal, dvec3(x[4], x[5], x[6]), x[3], x[7]),
+                            })
+                        })
+                        .collect::<Result<Vec<_>, String>>()?;
+                    let anggaran = a(&k, "segitiga", 1500.)? as usize;
+                    let m = gumpalan(&c, a(&k, "k", 0.08)?, a(&k, "benjol", 0.)?, anggaran)?;
                     vec![m]
                 }
                 "engsel" => {
@@ -278,10 +341,18 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                     if !kunci.windows(2).all(|w| w[0].0 < w[1].0) {
                         return Err("waktu harus naik".into());
                     }
+                    let geser = matches!(k.get("jenis"), Some(&"geser" | &"move"));
+                    if d.anim
+                        .iter()
+                        .any(|x| x.nama == nama && x.engsel == i && x.geser == geser)
+                    {
+                        return Err(format!("klip '{nama}' sudah menggerakkan engsel '{e}'"));
+                    }
                     d.anim.push(Anim {
                         nama,
                         engsel: i,
                         kunci,
+                        geser,
                     });
                     return Ok(());
                 }
@@ -325,38 +396,23 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                     crate::tabel::MAKS_SEGITIGA
                 ));
             }
-            // salinan: n= melingkar, x= geser, y= geser, di= tempat
-            if let Some(s) = k.get("di") {
-                let g = v3(s)?;
-                dasar = dasar
-                    .iter()
-                    .map(|m| m.ubah(glam::DMat4::from_translation(g)))
-                    .collect()
-            }
-            if pos[0] != "band" {
-                for (ax, u) in [("x", DVec3::X), ("y", DVec3::Y)] {
-                    if let Some(s) = k.get(ax) {
-                        let l = daftar(s)?;
-                        dasar = l
-                            .iter()
-                            .flat_map(|g| {
-                                dasar
-                                    .iter()
-                                    .map(move |m| m.ubah(glam::DMat4::from_translation(u * *g)))
-                            })
-                            .collect()
-                    }
+            dasar = tempatkan(dasar, &k, pos[0] == "band")?;
+            // daun pohon ikut diputar, dipindah, dan disalin bersama batangnya
+            if let Some((bahan, m)) = rimbun {
+                let salin = tempatkan(vec![m], &k, false)?;
+                let salinan = salin.len();
+                let mut mesh = Mesh::default();
+                for m in &salin {
+                    mesh.tambah(m)
                 }
-            }
-            let n = a(&k, "n", 1.)? as usize;
-            if n > 1 {
-                dasar = (0..n)
-                    .flat_map(|i| {
-                        dasar
-                            .iter()
-                            .map(move |m| m.ubah(putar_y(360. * i as f64 / n as f64)))
-                    })
-                    .collect()
+                d.bagian.push(Bagian {
+                    nama: format!("{nama}_daun"),
+                    bahan,
+                    mesh,
+                    engsel: None,
+                    salinan,
+                    sudut: 1.,
+                });
             }
             let bahan = bh(&d)?;
             let salinan = dasar.len();
@@ -370,7 +426,7 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                 mesh,
                 engsel: None,
                 salinan,
-                sudut: a(&k, "sudut", 35.)?,
+                sudut: a(&k, "sudut", if pos[0] == "lebur" { 60. } else { 35. })?,
             });
             Ok(())
         })()

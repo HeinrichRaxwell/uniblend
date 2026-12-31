@@ -1,0 +1,245 @@
+//! Studio: halaman web lokal untuk melihat, mengubah, dan mengekspor aset.
+//! Server HTTP kecil yang hanya mendengarkan di 127.0.0.1.
+use crate::bangun::{CONTOH, Laporan};
+use crate::proyek::Proyek;
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+const HALAMAN: &str = include_str!("index.html");
+const PENAMPIL: &str = include_str!("penampil.js");
+const APLIKASI: &str = include_str!("app.js");
+const MAKS_BADAN: usize = 128 * 1024;
+const MAKS_KEPALA: u64 = 16 * 1024;
+
+pub struct Studio {
+    soket: TcpListener,
+    proyek: Arc<Mutex<Proyek>>,
+}
+
+struct Balasan {
+    status: u16,
+    jenis: &'static str,
+    isi: Vec<u8>,
+}
+fn balas(status: u16, jenis: &'static str, isi: impl Into<Vec<u8>>) -> Balasan {
+    Balasan {
+        status,
+        jenis,
+        isi: isi.into(),
+    }
+}
+fn json_balas(v: Value) -> Balasan {
+    balas(200, "application/json", v.to_string())
+}
+fn galat(status: u16, pesan: &str) -> Balasan {
+    balas(
+        status,
+        "application/json",
+        json!({ "error": pesan }).to_string(),
+    )
+}
+
+struct Permintaan {
+    metode: String,
+    jalur: String,
+    host: String,
+    asal: Option<String>,
+    jenis: String,
+    badan: Vec<u8>,
+}
+
+fn baca(aliran: &mut impl Read) -> Option<Permintaan> {
+    let mut r = BufReader::new(aliran);
+    let (mut baris, mut panjang) = (String::new(), 0usize);
+    let mut p = Permintaan {
+        metode: String::new(),
+        jalur: String::new(),
+        host: String::new(),
+        asal: None,
+        jenis: String::new(),
+        badan: vec![],
+    };
+    let mut kepala = (&mut r).take(MAKS_KEPALA);
+    kepala.read_line(&mut baris).ok()?;
+    let mut bagian = baris.split_whitespace();
+    p.metode = bagian.next()?.to_string();
+    p.jalur = bagian.next()?.to_string();
+    loop {
+        baris.clear();
+        if kepala.read_line(&mut baris).ok()? == 0 {
+            return None;
+        }
+        if baris.trim_end().is_empty() {
+            break;
+        }
+        let (n, v) = baris.split_once(':')?;
+        let v = v.trim();
+        match n.to_ascii_lowercase().as_str() {
+            "content-length" => panjang = v.parse().ok()?,
+            "content-type" => p.jenis = v.to_ascii_lowercase(),
+            "host" => p.host = v.to_ascii_lowercase(),
+            "origin" => p.asal = Some(v.to_ascii_lowercase()),
+            _ => {}
+        }
+    }
+    if panjang > MAKS_BADAN {
+        return None;
+    }
+    p.badan = vec![0; panjang];
+    r.read_exact(&mut p.badan).ok()?;
+    Some(p)
+}
+
+/// hanya nama file hasil yang boleh diambil: tanpa folder, ekstensi terbatas
+fn jenis_hasil(nama: &str) -> Option<&'static str> {
+    let (dasar, ujung) = nama.rsplit_once('.')?;
+    let sah = !dasar.is_empty()
+        && dasar
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    match ujung {
+        "glb" if sah => Some("model/gltf-binary"),
+        "png" if sah => Some("image/png"),
+        "wav" if sah => Some("audio/wav"),
+        _ => None,
+    }
+}
+
+fn laporan(nama: &str, resep: String, l: Result<Laporan, String>) -> Value {
+    match l {
+        Ok(l) => {
+            json!({"name": nama, "recipe": resep, "ok": true, "summary": l.ringkas, "warnings": l.peringatan, "files": l.file, "frames": l.frames})
+        }
+        Err(e) => json!({"name": nama, "recipe": resep, "ok": false, "error": e, "files": []}),
+    }
+}
+
+fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
+    // Host diperiksa supaya situs lain tidak bisa memakai DNS untuk mencapai studio
+    if p.host != format!("127.0.0.1:{port}") && p.host != format!("localhost:{port}") {
+        return galat(403, "host tidak dikenal");
+    }
+    let (jalur, tanya) = p.jalur.split_once('?').unwrap_or((&p.jalur, ""));
+    let proyek = proyek.lock().unwrap_or_else(|e| e.into_inner());
+    match (p.metode.as_str(), jalur) {
+        ("GET", "/") => balas(200, "text/html; charset=utf-8", HALAMAN),
+        ("GET", "/app.js") => balas(200, "text/javascript; charset=utf-8", APLIKASI),
+        ("GET", "/penampil.js") => balas(200, "text/javascript; charset=utf-8", PENAMPIL),
+        ("GET", "/api/folder") => json_balas(json!(proyek.root.display().to_string())),
+        ("GET", "/api/assets") => json_balas(json!(proyek.daftar())),
+        ("GET", "/api/examples") => json_balas(json!(
+            CONTOH
+                .iter()
+                .map(|c| json!({"name": c.0, "about": c.1, "recipe": c.2}))
+                .collect::<Vec<_>>()
+        )),
+        ("GET", "/api/asset") => {
+            let nama = tanya.strip_prefix("name=").unwrap_or("");
+            match proyek.baca(nama) {
+                Ok(r) => {
+                    let l = proyek.simpan(nama, &r);
+                    json_balas(laporan(nama, r, l))
+                }
+                Err(e) => galat(404, &e),
+            }
+        }
+        ("GET", j) if j.starts_with("/file/") => {
+            let nama = &j["/file/".len()..];
+            let Some(jenis) = jenis_hasil(nama) else {
+                return galat(404, "tidak ada");
+            };
+            let berkas = proyek.root.join(nama);
+            let biasa = berkas.symlink_metadata().is_ok_and(|m| m.is_file());
+            match biasa.then(|| std::fs::read(&berkas)) {
+                Some(Ok(d)) => balas(200, jenis, d),
+                _ => galat(404, "tidak ada"),
+            }
+        }
+        ("POST", "/api/build" | "/api/export") => {
+            // formulir dari situs lain tidak bisa mengirim JSON tanpa izin CORS
+            if !p.jenis.starts_with("application/json") {
+                return galat(415, "harus application/json");
+            }
+            if p.asal
+                .as_ref()
+                .is_some_and(|a| *a != format!("http://{}", p.host))
+            {
+                return galat(403, "asal ditolak");
+            }
+            let Ok(b) = serde_json::from_slice::<Value>(&p.badan) else {
+                return galat(400, "JSON tidak terbaca");
+            };
+            let teks = |n: &str| b[n].as_str().unwrap_or("").to_string();
+            let nama = teks("name");
+            if jalur == "/api/export" {
+                return match proyek.ekspor(&[nama], &teks("to")) {
+                    Ok((ke, file)) => json_balas(json!({"ok": true, "to": ke, "files": file})),
+                    Err(e) => galat(400, &e),
+                };
+            }
+            let resep = teks("recipe");
+            match proyek.ada(&nama) {
+                Ok(true) if b["new"] == json!(true) => {
+                    galat(409, &format!("aset '{nama}' sudah ada"))
+                }
+                Ok(_) => {
+                    let l = proyek.simpan(&nama, &resep);
+                    json_balas(laporan(&nama, resep, l))
+                }
+                Err(e) => galat(400, &e),
+            }
+        }
+        _ => galat(404, "tidak ada"),
+    }
+}
+
+fn sambungan(mut aliran: TcpStream, proyek: &Mutex<Proyek>, port: u16) {
+    let batas = Some(Duration::from_secs(10));
+    if aliran.set_read_timeout(batas).is_err() || aliran.set_write_timeout(batas).is_err() {
+        return;
+    }
+    let b = match baca(&mut aliran) {
+        Some(p) => layani(&p, proyek, port),
+        None => galat(400, "permintaan tidak terbaca"),
+    };
+    let kepala = format!(
+        "HTTP/1.1 {} -\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\
+         X-Content-Type-Options: nosniff\r\n\
+         Content-Security-Policy: default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'\r\n\
+         Connection: close\r\n\r\n",
+        b.status,
+        b.jenis,
+        b.isi.len()
+    );
+    let _ = aliran
+        .write_all(kepala.as_bytes())
+        .and_then(|_| aliran.write_all(&b.isi));
+}
+
+impl Studio {
+    /// port 0 = pilih port kosong
+    pub fn baru(root: &Path, port: u16) -> Result<Self, String> {
+        let soket = TcpListener::bind(("127.0.0.1", port))
+            .map_err(|e| format!("port {port} tidak bisa dipakai: {e}. Coba --port lain"))?;
+        Ok(Studio {
+            soket,
+            proyek: Arc::new(Mutex::new(Proyek::buka(root)?)),
+        })
+    }
+
+    pub fn alamat(&self) -> SocketAddr {
+        self.soket.local_addr().expect("soket sudah terikat")
+    }
+
+    pub fn jalan(&self) {
+        let port = self.alamat().port();
+        for aliran in self.soket.incoming().flatten() {
+            let proyek = self.proyek.clone();
+            std::thread::spawn(move || sambungan(aliran, &proyek, port));
+        }
+    }
+}

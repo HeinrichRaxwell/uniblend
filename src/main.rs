@@ -1,13 +1,17 @@
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use uniblend::bangun::{self, CONTOH, PANDUAN};
+use uniblend::studio::Studio;
 
 const BANTUAN: &str = "uniblend - aset game dari resep teks
 
+  uniblend                                             (atau klik dua kali) buka studio
   uniblend buat <file.resep> [--ke FOLDER] [--rinci]   buat semua hasil
   uniblend cek <file.resep>                            periksa saja, tanpa menulis
   uniblend lihat <file.resep> --png FILE [--dari depan|samping|atas|putar]
   uniblend ubah <file.resep> NAMA.KUNCI=NILAI...       ganti nilai
   uniblend contoh [NAMA]                               daftar contoh, atau isinya
+  uniblend studio [--root FOLDER] [--port 7878]        buka studio di browser
   uniblend panduan                                     bahasa resep
   uniblend mcp --root FOLDER                           server untuk AI agent
 ";
@@ -59,15 +63,59 @@ fn gagal(e: String) -> Gagal {
     )
 }
 
+const FOLDER_APLIKASI: &str = "UniBlend-Aset";
+
+fn buka_browser(alamat: &str) {
+    let mut c = if cfg!(windows) {
+        let mut c = Command::new("cmd");
+        c.args(["/C", "start", "", alamat]);
+        c
+    } else {
+        let mut c = Command::new(if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        });
+        c.arg(alamat);
+        c
+    };
+    // kalau gagal tidak apa-apa: alamatnya sudah dicetak
+    let _ = c.stderr(Stdio::null()).status();
+}
+
+/// tanpa argumen, misalnya diklik dua kali: studio di folder sendiri, browser terbuka
+fn aplikasi() -> Result<(), Gagal> {
+    let root = Path::new(FOLDER_APLIKASI);
+    std::fs::create_dir_all(root).map_err(|e| (4, format!("{FOLDER_APLIKASI}: {e}")))?;
+    let mut hasil = Err("tidak ada port kosong".to_string());
+    // port 7878 bisa sedang dipakai, coba beberapa sesudahnya
+    for port in 7878..7888 {
+        hasil = Studio::baru(root, port);
+        if hasil.is_ok() {
+            break;
+        }
+    }
+    let s = hasil.map_err(|e| (4, e))?;
+    let alamat = format!("http://{}", s.alamat());
+    let penuh = std::path::absolute(root).unwrap_or_else(|_| root.into());
+    println!("UniBlend Studio: {alamat}");
+    println!("Aset disimpan di: {}", penuh.display());
+    println!("Biarkan jendela ini terbuka. Tutup jendela ini untuk berhenti.");
+    buka_browser(&alamat);
+    s.jalan();
+    Ok(())
+}
+
 fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
     if a.is_empty() {
-        return Err((2, BANTUAN.into()));
+        return aplikasi();
     }
     let perintah = a.remove(0);
     let ke = opsi(&mut a, "--ke")?;
     let png = opsi(&mut a, "--png")?;
     let dari = opsi(&mut a, "--dari")?;
     let root = opsi(&mut a, "--root")?;
+    let port = opsi(&mut a, "--port")?;
     let rinci = a.iter().any(|x| x == "--rinci");
     a.retain(|x| x != "--rinci");
     if let Some(x) = a
@@ -133,6 +181,15 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
             ),
         },
         "panduan" => print!("{PANDUAN}"),
+        "studio" => {
+            let port: u16 = port
+                .map_or(Ok(7878), |p| p.parse())
+                .map_err(|_| (2, "--port harus angka 0 sampai 65535".to_string()))?;
+            let root = root.unwrap_or_else(|| ".".into());
+            let s = Studio::baru(Path::new(&root), port).map_err(|e| (4, e))?;
+            println!("Studio di http://{} (Ctrl+C untuk berhenti)", s.alamat());
+            s.jalan();
+        }
         "mcp" => {
             let root = root.ok_or((2, "mcp butuh --root FOLDER".to_string()))?;
             let s = uniblend::mcp::Server::baru(Path::new(&root)).map_err(|e| (4, e))?;
@@ -147,8 +204,15 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
 }
 
 fn main() {
-    if let Err((kode, pesan)) = jalan(std::env::args().skip(1).collect()) {
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    let diklik = a.is_empty();
+    if let Err((kode, pesan)) = jalan(a) {
         eprintln!("{pesan}");
+        if diklik {
+            // supaya jendelanya tidak langsung hilang sebelum pesannya terbaca
+            eprintln!("Tekan Enter untuk menutup.");
+            let _ = std::io::stdin().read_line(&mut String::new());
+        }
         std::process::exit(kode)
     }
 }

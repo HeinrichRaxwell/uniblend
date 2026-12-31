@@ -1,0 +1,144 @@
+// Penampil GLB kecil untuk file buatan UniBlend: hierarki, warna bahan, engsel, dan tulang.
+'use strict';
+function Penampil(canvas) {
+  const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
+  if (!gl) return null;
+  const shader = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, shader(gl.VERTEX_SHADER, `#version 300 es
+    layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 j; layout(location=3) in vec4 w;
+    uniform mat4 vp, model, bone[20]; uniform bool skin; out vec3 nn;
+    void main() { mat4 m = model; if (skin) m = w.x*bone[int(j.x)] + w.y*bone[int(j.y)] + w.z*bone[int(j.z)] + w.w*bone[int(j.w)];
+      nn = mat3(m) * n; gl_Position = vp * m * vec4(p, 1.0); }`));
+  gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, `#version 300 es
+    precision mediump float; in vec3 nn; uniform vec3 color; out vec4 o;
+    void main() { vec3 n = normalize(nn); if (!gl_FrontFacing) n = -n;
+      float l = 0.38 + 0.62*max(dot(n, normalize(vec3(-0.4,0.8,0.55))), 0.0) + 0.12*max(dot(n, vec3(0.8,0.1,-0.6)), 0.0);
+      o = vec4(pow(color*l, vec3(1.0/2.2)), 1.0); }`));
+  gl.linkProgram(prog);
+  const u = n => gl.getUniformLocation(prog, n);
+  const U = { vp: u('vp'), model: u('model'), bone: u('bone'), skin: u('skin'), color: u('color') };
+
+  const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+    o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3]; return o; };
+  const trs = (t, q) => { const [x, y, z, w] = q; return new Float32Array([
+    1-2*(y*y+z*z), 2*(x*y+z*w), 2*(x*z-y*w), 0,
+    2*(x*y-z*w), 1-2*(x*x+z*z), 2*(y*z+x*w), 0,
+    2*(x*z+y*w), 2*(y*z-x*w), 1-2*(x*x+y*y), 0,
+    t[0], t[1], t[2], 1]); };
+
+  let scene = null, clip = -1, mulai = 0, yaw = 0.6, pitch = 0.4, jauh = 1, pusat = [0, 0, 0], jari = 1, giliran = 0;
+
+  function parse(buf) {
+    const d = new DataView(buf), jl = d.getUint32(12, true);
+    const g = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl)));
+    const bin = 28 + jl, lebar = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+    const tipe = { 5121: Uint8Array, 5125: Uint32Array, 5126: Float32Array };
+    const acc = i => { const a = g.accessors[i], v = g.bufferViews[a.bufferView], T = tipe[a.componentType];
+      const n = a.count * lebar[a.type]; return new T(buf.slice(bin + v.byteOffset, bin + v.byteOffset + n * T.BYTES_PER_ELEMENT)); };
+    return { g, acc };
+  }
+  const attr = (loc, data, size, type) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, type, false, 0, 0); };
+
+  // posisi tiap node pada waktu t
+  function pose(t) {
+    const g = scene.g, lokal = g.nodes.map(n => ({ t: (n.translation || [0,0,0]).slice(), q: (n.rotation || [0,0,0,1]).slice() }));
+    const a = scene.anim[clip];
+    if (a) for (const c of a.channels) {
+      const k = c.kunci, akhir = k[k.length - 1], w = a.akhir > 0 ? t % (a.akhir + (a.ulang ? 0 : 0.8)) : 0;
+      let i = 0; while (i < k.length - 2 && w > k[i + 1]) i++;
+      const f = Math.min(1, Math.max(0, (w - k[i]) / ((k[i + 1] ?? akhir) - k[i] || 1))), n = c.n;
+      const v = c.nilai, p = i * n, q = Math.min(i + 1, k.length - 1) * n;
+      let tanda = 1; if (n === 4 && v[p]*v[q] + v[p+1]*v[q+1] + v[p+2]*v[q+2] + v[p+3]*v[q+3] < 0) tanda = -1;
+      const o = Array.from({ length: n }, (_, j) => v[p + j] * (1 - f) + v[q + j] * f * tanda);
+      if (n === 4) { const l = Math.hypot(...o); lokal[c.node].q = o.map(x => x / l); } else lokal[c.node].t = o;
+    }
+    const dunia = new Array(g.nodes.length);
+    const turun = (i, induk) => { const m = trs(lokal[i].t, lokal[i].q); dunia[i] = induk ? mul(induk, m) : m;
+      (g.nodes[i].children || []).forEach(c => turun(c, dunia[i])); };
+    g.scenes[0].nodes.forEach(i => turun(i));
+    return dunia;
+  }
+
+  function gambar(now) {
+    requestAnimationFrame(gambar);
+    const w = canvas.clientWidth * devicePixelRatio | 0, h = canvas.clientHeight * devicePixelRatio | 0;
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, w, h); gl.clearColor(0.10, 0.11, 0.14, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!scene || !h) return;
+    gl.enable(gl.DEPTH_TEST); gl.useProgram(prog);
+    const t = (now - mulai) / 1000;
+    const r = 1.2 * jari / Math.sin(0.35) * jauh / Math.min(1, w / h), f = 1 / Math.tan(0.35);
+    const dekat = Math.max(r - jari * 3, r / 200), batas = r + jari * 3;
+    const proj = new Float32Array([f * h / w, 0, 0, 0, 0, f, 0, 0, 0, 0, (batas + dekat) / (dekat - batas), -1, 0, 0, 2 * batas * dekat / (dekat - batas), 0]);
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), [x, y, z] = pusat;
+    const view = mul(new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,-r,1]),
+      mul(new Float32Array([1,0,0,0, 0,cp,sp,0, 0,-sp,cp,0, 0,0,0,1]),
+      mul(new Float32Array([cy,0,sy,0, 0,1,0,0, -sy,0,cy,0, 0,0,0,1]), new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, -x,-y,-z,1]))));
+    gl.uniformMatrix4fv(U.vp, false, mul(proj, view));
+    const dunia = pose(t);
+    for (const o of scene.objek) {
+      gl.uniform1i(U.skin, o.skin ? 1 : 0);
+      if (o.skin) { const b = new Float32Array(16 * o.skin.joints.length);
+        o.skin.joints.forEach((j, i) => b.set(mul(dunia[j], o.skin.ibm.subarray(i * 16, i * 16 + 16)), i * 16));
+        gl.uniformMatrix4fv(U.bone, false, b); }
+      gl.uniformMatrix4fv(U.model, false, dunia[o.node]);
+      gl.uniform3fv(U.color, o.warna); gl.bindVertexArray(o.vao); gl.drawElements(gl.TRIANGLES, o.n, gl.UNSIGNED_INT, 0);
+    }
+  }
+
+  let geser = null;
+  canvas.addEventListener('pointerdown', e => { geser = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointerup', () => { geser = null; });
+  canvas.addEventListener('pointermove', e => { if (!geser) return; yaw += (e.clientX - geser[0]) * 0.01;
+    pitch = Math.max(-1.4, Math.min(1.5, pitch + (e.clientY - geser[1]) * 0.01)); geser = [e.clientX, e.clientY]; });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); jauh = Math.max(0.2, Math.min(5, jauh * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+  requestAnimationFrame(gambar);
+
+  return {
+    kosong() { giliran++; scene = null; },
+    // mengembalikan daftar nama animasi
+    async muat(url, tetapSudut) {
+      const g_ = ++giliran;
+      const buf = await (await fetch(url)).arrayBuffer();
+      if (g_ !== giliran) return null;
+      const { g, acc } = parse(buf);
+      if (scene) scene.objek.forEach(o => gl.deleteVertexArray(o.vao));
+      const objek = [], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      const skins = (g.skins || []).map(s => ({ joints: s.joints, ibm: acc(s.inverseBindMatrices) }));
+      scene = { g, objek, anim: [] };
+      clip = -1;
+      const diam = pose(0);
+      g.nodes.forEach((n, i) => { if (n.mesh === undefined) return;
+        const skin = n.skin === undefined ? null : skins[n.skin];
+        for (const p of g.meshes[n.mesh].primitives) {
+          const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+          const pos = acc(p.attributes.POSITION);
+          attr(0, pos, 3, gl.FLOAT); attr(1, acc(p.attributes.NORMAL), 3, gl.FLOAT);
+          if (skin) { attr(2, acc(p.attributes.JOINTS_0), 4, gl.UNSIGNED_BYTE); attr(3, acc(p.attributes.WEIGHTS_0), 4, gl.FLOAT); }
+          const ix = acc(p.indices), eb = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
+          const warna = g.materials[p.material].pbrMetallicRoughness.baseColorFactor.slice(0, 3);
+          objek.push({ vao, n: ix.length, node: i, skin, warna });
+          const m = skin ? null : diam[i];
+          for (let k = 0; k < pos.length; k += 3) for (let a = 0; a < 3; a++) {
+            const v = m ? m[a] * pos[k] + m[4+a] * pos[k+1] + m[8+a] * pos[k+2] + m[12+a] : pos[k+a];
+            lo[a] = Math.min(lo[a], v); hi[a] = Math.max(hi[a], v); }
+        }
+      });
+      gl.bindVertexArray(null);
+      scene.anim = (g.animations || []).map(a => {
+        const channels = a.channels.map(c => { const s = a.samplers[c.sampler], kunci = acc(s.input);
+          return { node: c.target.node, n: c.target.path === 'rotation' ? 4 : 3, kunci, nilai: acc(s.output) }; });
+        return { nama: a.name, channels, akhir: Math.max(...channels.map(c => c.kunci[c.kunci.length - 1])), ulang: !!skins.length };
+      });
+      pusat = lo.map((v, a) => (v + hi[a]) / 2);
+      jari = Math.hypot(...hi.map((v, a) => v - lo[a])) / 2 || 1;
+      if (!tetapSudut) { yaw = -0.6; pitch = 0.4; jauh = 1; }
+      return scene.anim.map(a => a.nama);
+    },
+    putar(i) { clip = i; mulai = performance.now(); },
+  };
+}

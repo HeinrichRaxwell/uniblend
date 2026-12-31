@@ -1,0 +1,5 @@
+art tombol size=96,32 outline=#1c2b1c smooth=1
+rect color=#2f7d46 at=2,4 size=92,26 radius=9
+rect color=#4cb96a at=2,2 size=92,23 radius=9
+rect color=#8fe0a4 at=10,5 size=76,4 radius=2
+poly color=#ffffff p=42,8;58,14;42,20

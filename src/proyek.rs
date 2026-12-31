@@ -1,0 +1,111 @@
+//! Folder proyek: tempat resep dan hasilnya. Dipakai server MCP dan studio,
+//! jadi aturan nama dan batas folder hanya ditulis di sini.
+use crate::bangun::{self, Laporan};
+use std::path::{Component, Path, PathBuf};
+
+pub struct Proyek {
+    pub root: PathBuf,
+}
+
+impl Proyek {
+    pub fn buka(root: &Path) -> Result<Self, String> {
+        std::fs::create_dir_all(root).map_err(|e| format!("--root {}: {e}", root.display()))?;
+        let root = root
+            .canonicalize()
+            .map_err(|e| format!("--root {}: {e}", root.display()))?;
+        Ok(Proyek { root })
+    }
+
+    /// nama aset yang punya resep di folder proyek, urut abjad
+    pub fn daftar(&self) -> Vec<String> {
+        let mut l: Vec<String> = std::fs::read_dir(&self.root)
+            .into_iter()
+            .flatten()
+            .filter_map(|e| {
+                let f = e.ok()?.file_name().into_string().ok()?;
+                let n = f.strip_suffix(".resep")?;
+                bangun::nama_sah(n).then(|| n.to_string())
+            })
+            .collect();
+        l.sort();
+        l
+    }
+
+    fn berkas(&self, nama: &str) -> Result<PathBuf, String> {
+        if !bangun::nama_sah(nama) {
+            return Err(format!(
+                "nama '{nama}' hanya boleh a-z, 0-9, dan _, paling panjang 64"
+            ));
+        }
+        let p = self.root.join(format!("{nama}.resep"));
+        if p.symlink_metadata()
+            .is_ok_and(|m| m.file_type().is_symlink())
+        {
+            return Err(format!("{nama}.resep adalah symlink, ditolak"));
+        }
+        Ok(p)
+    }
+
+    pub fn ada(&self, nama: &str) -> Result<bool, String> {
+        Ok(self.berkas(nama)?.exists())
+    }
+
+    pub fn baca(&self, nama: &str) -> Result<String, String> {
+        std::fs::read_to_string(self.berkas(nama)?).map_err(|_| format!("aset '{nama}' belum ada"))
+    }
+
+    /// buat semua hasil; resep baru disimpan hanya kalau pembuatannya berhasil
+    pub fn simpan(&self, nama: &str, resep: &str) -> Result<Laporan, String> {
+        let p = self.berkas(nama)?;
+        let l = bangun::bangun(nama, resep, &self.root)?;
+        let s = bangun::Sementara::baru(&self.root)?;
+        let t = s.0.join("resep");
+        std::fs::write(&t, resep)
+            .and_then(|_| std::fs::rename(&t, &p))
+            .map_err(|e| format!("tidak bisa menyimpan resep: {e}"))?;
+        Ok(l)
+    }
+
+    /// buat ulang beberapa aset ke folder lain di dalam proyek
+    pub fn ekspor(&self, nama: &[String], ke: &str) -> Result<(String, Vec<String>), String> {
+        if nama.is_empty() {
+            return Err("'nama' belum ada".into());
+        }
+        let tujuan = self.di_dalam(ke)?;
+        // semua dibaca dulu, supaya tidak ada yang tersalin setengah
+        let resep = nama
+            .iter()
+            .map(|n| Ok((n, self.baca(n)?)))
+            .collect::<Result<Vec<_>, String>>()?;
+        let mut file = vec![];
+        for (n, r) in resep {
+            file.extend(bangun::bangun(n, &r, &tujuan)?.file)
+        }
+        let tampil = tujuan.strip_prefix(&self.root).unwrap_or(&tujuan);
+        Ok((tampil.display().to_string(), file))
+    }
+
+    /// folder di dalam proyek; `..`, jalur mutlak, dan symlink yang keluar ditolak
+    fn di_dalam(&self, rel: &str) -> Result<PathBuf, String> {
+        let p = Path::new(rel);
+        let keluar = || format!("'{rel}' di luar folder proyek {}", self.root.display());
+        if p.components()
+            .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
+        {
+            return Err(keluar());
+        }
+        let penuh = self.root.join(p);
+        let mut ada = penuh.as_path();
+        while ada.symlink_metadata().is_err() {
+            ada = ada.parent().ok_or_else(keluar)?
+        }
+        if !ada
+            .canonicalize()
+            .map_err(|_| keluar())?
+            .starts_with(&self.root)
+        {
+            return Err(keluar());
+        }
+        Ok(penuh)
+    }
+}
