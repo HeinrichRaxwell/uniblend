@@ -1,0 +1,15 @@
+art slime_lompat size=32,40 frames=8 ms=90 outline=#12303a
+palette colors=#12303a,#1f7a6d,#34b08a,#7be0a0,#e4ffd0,#ffffff,#f08a8a strict=1
+# semua layer memakai move= yang sama, jadi bergerak sebagai satu badan
+layer badan move=hop,12
+circle color=#1f7a6d at=16,31 radius=10,9.5
+circle color=#34b08a at=15,30 radius=8,7.5
+circle color=#7be0a0 at=12.5,27.5 radius=4,3
+pixel color=#e4ffd0 p=10,25;11,25;12,24;13,24;10,26
+rect color=none at=0,38 size=32,2
+layer muka move=hop,12
+rect color=#12303a at=13,30 size=2,3
+rect color=#12303a at=19,30 size=2,3
+pixel color=#ffffff p=13,30;19,30
+pixel color=#f08a8a p=11,33;12,33;21,33;22,33
+rect color=#12303a at=16,33 size=2,1

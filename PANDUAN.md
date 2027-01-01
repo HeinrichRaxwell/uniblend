@@ -36,6 +36,9 @@ dither color= color2= at= size=w,h density=0..1 pattern=bayer|random seed=
 layer nama opacity=0..1 blend=normal|multiply|screen|add visible=0|1 : bentuk sesudahnya masuk layer ini
 palette colors=#rrggbb,#rrggbb strict=0|1 : strict menolak warna di luar palet
 tag nama frames=dari,sampai direction=forward|reverse|pingpong ms=   art ms=100 = lama frame, atau satu angka per frame: ms=100,80,200
+layer nama move=jenis,piksel,telat_frame anchor=x,y : layer diam jadi bergerak di semua frame, cukup digambar sekali; butuh frames=4..12. Jenis: breathe hop bob float shake sway (rumput) wave (kain) swing (kaki, lengan) blink (layer mata)
+Gabung dengan ; dan batasi ke satu tag dengan @: move=breathe,1@diam;bob,1@jalan. Badan, kepala, mata memakai move= yang sama persis supaya bergerak sebagai satu badan
+anchor = titik diam untuk sway, wave, swing. Kaki kiri dan kanan: swing,3 dan swing,3,4 (telat setengah dari 8 frame). Contoh: kesatria, slime_lompat
 layer nama file=aset.tangan.aseprite : lukisan tangan user dari studio. Jangan hapus atau isi bentuk; taruh bentuk di layer lain
 Hasil: .png (lembar mendatar), .aseprite (layer, palet, tag; bisa dibuka di Aseprite), .json
 Setelah buat atau ubah art, panggil periksa: letak masalah (fFRAME x,y LxT [layer]) dan perbaikannya. lihat teks=true: `14 5:2a8b.` = baris 14 mulai kolom 5, dua a, delapan b, satu kosong

@@ -6,7 +6,7 @@ use crate::ase::{self, Berkas};
 use crate::bangun::{self, TANGAN};
 use crate::dna::{self, Dna};
 use crate::mcp::base64;
-use crate::seni::{self, ARAH, Campur, Layer, Tag};
+use crate::seni::{self, ARAH, Campur, Layer, Tag, Tujuan};
 use crate::tabel::{self, Macam, Perintah};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -99,6 +99,12 @@ fn lapis_json(l: &Layer) -> Result<Value, String> {
         "cels": l.cel.iter().map(|c| kemas(c)).collect::<Result<Vec<_>, _>>()?,
     }))
 }
+fn titik_tumpu(s: &str) -> Vec<i64> {
+    s.split(',')
+        .filter_map(|x| x.parse::<f64>().ok())
+        .map(|x| x as i64)
+        .collect()
+}
 fn tag_json(t: &[Tag]) -> Value {
     t.iter()
         .map(|t| json!({"name": t.nama, "from": t.dari, "to": t.sampai, "direction": ARAH[t.arah as usize]}))
@@ -111,15 +117,43 @@ pub fn buka(resep: &str, sumber: &Path) -> Result<Value, String> {
         return Err("aset ini bukan gambar 2D".into());
     }
     let seragam = tabel::seragamkan(&dna::terapkan(resep, sumber)?)?;
-    let g = seni::gambar(&seragam, &|b| bangun::lukisan(sumber, b), true)?;
+    let muat = |b: &str| bangun::lukisan(sumber, b);
+    // editor melukis di pose asli dan menghitung gerak sendiri, sama seperti mesin
+    let g = seni::gambar_untuk(&seragam, &muat, Tujuan::Diam)?;
+    let jadi = if g.bergerak {
+        Some(seni::gambar(&seragam, &muat, true)?)
+    } else {
+        None
+    };
+    let cel_tepi = |g: &seni::Gambar| {
+        let l = g.isi.lapis.iter().find(|l| l.nama == "tepi");
+        l.map(lapis_json).transpose()
+    };
+    let tepi_diam = cel_tepi(&g)?.map(|l| l["cels"].clone());
+    let tepi_jadi = match &jadi {
+        Some(j) => cel_tepi(j)?.map(|l| l["cels"].clone()),
+        None => tepi_diam.clone(),
+    };
     let atur = |id: &str, kunci: &str| {
         seragam
             .lines()
             .find(|b| b.split_whitespace().next() == Some(id))
             .and_then(|b| nilai(b, perintah(b)?, kunci))
     };
-    let (tepi, lapis): (Vec<&Layer>, Vec<&Layer>) =
-        g.isi.lapis.iter().partition(|l| l.nama == "tepi");
+    let lapis = g.isi.lapis.iter().filter(|l| l.nama != "tepi");
+    let lapis = lapis
+        .map(|l| {
+            let baris = seragam.lines().find(|b| {
+                let mut w = b.split_whitespace();
+                w.next() == Some("lapis") && w.next() == Some(&l.nama)
+            });
+            let ambil = |k: &str| baris.and_then(|b| nilai(b, perintah(b)?, k));
+            let mut o = lapis_json(l)?;
+            o["move"] = json!(ambil("gerak"));
+            o["anchor"] = json!(ambil("tumpu").map(|s| titik_tumpu(&s)));
+            Ok(o)
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     Ok(json!({
         "recipe": resep,
         "version": versi(resep, sumber),
@@ -127,14 +161,15 @@ pub fn buka(resep: &str, sumber: &Path) -> Result<Value, String> {
         "height": g.isi.h,
         "ms": g.isi.durasi,
         "outline": atur("gambar", "tepi"),
-        "outlineCels": tepi.first().map(|l| lapis_json(l)).transpose()?.map(|l| l["cels"].clone()),
+        "outlineCels": tepi_jadi,
+        "outlineStill": tepi_diam,
         "smooth": atur("gambar", "halus").as_deref() == Some("1"),
         "palette": g.isi.palet.iter().map(hex).collect::<Vec<_>>(),
         "paletteFixed": g.palet_resep,
         "strict": atur("palet", "ketat").as_deref() == Some("1"),
-        "layers": lapis.into_iter().map(lapis_json).collect::<Result<Vec<_>, _>>()?,
+        "layers": lapis,
         "tags": tag_json(&g.isi.tag),
-        "warnings": g.isi.peringatan,
+        "warnings": jadi.as_ref().unwrap_or(&g).isi.peringatan,
     }))
 }
 
@@ -564,6 +599,42 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
         if (nilai(&kepala, plapis, "tampak").as_deref() != Some("0")) != tampak {
             kepala = pasang(&kepala, plapis, "tampak", (!tampak).then(|| "0".into()));
         }
+        let gerak = match &l["move"] {
+            Value::Null => None,
+            v => {
+                let s = v.as_str().unwrap_or("");
+                crate::gerak::baca(s).map_err(|e| format!("layer '{baru}': {e}"))?;
+                // pemisah baris dan kunci resep tidak boleh menyelinap lewat nama tag
+                if s.contains(|c: char| c.is_whitespace() || c == '=' || c == '#') {
+                    return Err(format!("gerak layer '{baru}' tidak sah"));
+                }
+                Some(s.to_string())
+            }
+        };
+        if nilai(&kepala, plapis, "gerak") != gerak {
+            kepala = pasang(&kepala, plapis, "gerak", gerak.clone());
+        }
+        let tumpu = match &l["anchor"] {
+            Value::Null => None,
+            _ => {
+                let t = larik(l, "anchor")?;
+                let t = t.iter().map(|x| bilangan(x, "anchor"));
+                let t = t.collect::<Result<Vec<_>, _>>()?;
+                if t.len() != 2 || t.iter().any(|x| *x > 511) {
+                    return Err(format!("titik tumpu layer '{baru}' salah"));
+                }
+                Some(t)
+            }
+        };
+        let lama = nilai(&kepala, plapis, "tumpu").map(|s| titik_tumpu(&s));
+        if lama
+            != tumpu
+                .as_ref()
+                .map(|t| t.iter().map(|x| *x as i64).collect())
+        {
+            let s = tumpu.as_ref().map(|t| format!("{},{}", t[0], t[1]));
+            kepala = pasang(&kepala, plapis, "tumpu", s);
+        }
         if bentuk.is_some() {
             let blok = asal.ok_or("layer bentuk tidak ada")?;
             let bawaan = blok.kepala.is_none()
@@ -571,7 +642,9 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
                 && baru == "dasar"
                 && pekat == 1.
                 && tampak
-                && campur == "normal";
+                && campur == "normal"
+                && gerak.is_none()
+                && tumpu.is_none();
             if !bawaan {
                 o.push(kepala)
             }

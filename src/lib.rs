@@ -7,6 +7,7 @@ mod dna;
 mod efek;
 pub mod gaya;
 pub mod geo;
+mod gerak;
 mod keluar;
 pub mod kritik;
 mod lagu;

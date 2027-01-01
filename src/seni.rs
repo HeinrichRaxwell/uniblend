@@ -2,6 +2,7 @@
 //! dengan layer, palet, dan tag animasi. Koordinat piksel, (0,0) di kiri atas.
 //! Masukannya sudah diperiksa `tabel`.
 use crate::ase::Berkas;
+use crate::gerak::{self, Aktif, Gerak};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -69,6 +70,18 @@ pub struct Gambar {
     pub warna: usize,
     /// piksel tanpa tetangga sama sekali
     pub yatim: usize,
+    /// ada layer yang digerakkan dengan move=
+    pub bergerak: bool,
+}
+/// untuk apa gambarnya dihitung
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tujuan {
+    /// PNG dan .aseprite
+    Hasil,
+    /// garis tepi selalu jadi layer sendiri
+    Lapis,
+    /// seperti Lapis, tapi `move=` belum diterapkan: pose asli untuk dilukis di editor
+    Diam,
 }
 
 enum Bentuk {
@@ -121,6 +134,8 @@ struct Atur {
     campur: Campur,
     tampak: bool,
     berkas: Option<String>,
+    gerak: Vec<Gerak>,
+    tumpu: Option<(i64, i64)>,
 }
 
 /// pengambil file lukisan tangan dari namanya
@@ -392,8 +407,72 @@ fn tumpuk(bawah: &mut [u8], atas: &[u8], pekat: u8, campur: Campur) {
     }
 }
 
+/// gerak tiap layer dengan rentang frame dari tag-nya; juga peringatan untuk yang tidak berguna
+fn rentang_gerak(
+    lapis: &[Atur],
+    tag: &[Tag],
+    jumlah: usize,
+    peringatan: &mut Vec<String>,
+) -> Result<Vec<Vec<Aktif>>, String> {
+    if jumlah < 2
+        && let Some(l) = lapis.iter().find(|l| !l.gerak.is_empty())
+    {
+        return Err(format!(
+            "layer '{}' bergerak, tapi gambarnya hanya satu frame. Tambah misalnya frames=4 ms=200 di baris art",
+            l.nama
+        ));
+    }
+    let satu = |l: &Atur, g: &Gerak, peringatan: &mut Vec<String>| {
+        let (dari, sampai) = match &g.tag {
+            None => (0, jumlah - 1),
+            Some(n) => {
+                let t = tag.iter().find(|t| t.nama == *n).ok_or_else(|| {
+                    format!(
+                        "layer '{}': tag '{n}' di move= tidak ada{}",
+                        l.nama,
+                        crate::tabel::saran(n, tag.iter().map(|t| t.nama.as_str()))
+                    )
+                })?;
+                if t.dari == t.sampai {
+                    peringatan.push(format!(
+                        "layer '{}' diam di tag '{n}': tag itu hanya satu frame",
+                        l.nama
+                    ));
+                    return Ok(None);
+                }
+                (t.dari, t.sampai)
+            }
+        };
+        Ok(Some(Aktif {
+            jenis: g.jenis,
+            kuat: g.kuat,
+            tunda: g.tunda,
+            dari,
+            sampai,
+        }))
+    };
+    lapis
+        .iter()
+        .map(|l| {
+            l.gerak
+                .iter()
+                .filter_map(|g| satu(l, g, peringatan).transpose())
+                .collect()
+        })
+        .collect()
+}
+
 /// `pisah_tepi`: garis tepi selalu jadi layer sendiri, untuk editor
 pub fn gambar(teks: &str, muat: &Muat, pisah_tepi: bool) -> Result<Gambar, String> {
+    let tujuan = if pisah_tepi {
+        Tujuan::Lapis
+    } else {
+        Tujuan::Hasil
+    };
+    gambar_untuk(teks, muat, tujuan)
+}
+
+pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, String> {
     let (mut w, mut h, mut jumlah, mut tepi, mut halus) = (64usize, 64usize, 1usize, None, false);
     let mut ms = vec![100u16];
     let mut lapis = vec![Atur {
@@ -402,6 +481,8 @@ pub fn gambar(teks: &str, muat: &Muat, pisah_tepi: bool) -> Result<Gambar, Strin
         campur: Campur::Normal,
         tampak: true,
         berkas: None,
+        gerak: vec![],
+        tumpu: None,
     }];
     let mut operasi: Vec<Operasi> = vec![];
     let mut tag: Vec<Tag> = vec![];
@@ -465,6 +546,14 @@ pub fn gambar(teks: &str, muat: &Muat, pisah_tepi: bool) -> Result<Gambar, Strin
                     },
                     tampak: n("tampak", "1")[0] >= 1.,
                     berkas: k.get("berkas").map(|s| s.to_string()),
+                    gerak: k
+                        .get("gerak")
+                        .map_or(Ok(vec![]), |s| gerak::baca(s))
+                        .map_err(|e| salah(&e))?,
+                    tumpu: k.contains_key("tumpu").then(|| {
+                        let t = n("tumpu", "0,0");
+                        (t[0] as i64, t[1] as i64)
+                    }),
                 });
                 continue;
             }
@@ -647,13 +736,14 @@ pub fn gambar(teks: &str, muat: &Muat, pisah_tepi: bool) -> Result<Gambar, Strin
         })
         .sum::<usize>()
         .saturating_mul(jumlah * sampel * sampel);
+    let mut peringatan = vec![];
+    let bergerak = rentang_gerak(&lapis, &tag, jumlah, &mut peringatan)?;
     if kerja > MAKS_KERJA || lapis.len() * jumlah * w * h > MAKS_PIKSEL {
         return Err(
             "gambar terlalu berat: kecilkan size, frames, layer, atau jumlah bentuk".into(),
         );
     }
 
-    let mut peringatan = vec![];
     let mut berkas: BTreeMap<String, Berkas> = BTreeMap::new();
     for b in lapis.iter().filter_map(|l| l.berkas.as_ref()) {
         if !berkas.contains_key(b) {
@@ -677,29 +767,32 @@ pub fn gambar(teks: &str, muat: &Muat, pisah_tepi: bool) -> Result<Gambar, Strin
     let (bw, bh) = (w * sampel, h * sampel);
     // satu layer: garis tepi menyatu di layer itu. Lebih dari satu: layer sendiri di dasar
     let tepi_terpisah = tepi.is_some()
-        && (pisah_tepi || lapis.len() > 1 || lapis.iter().any(|l| l.berkas.is_some()));
+        && (tujuan != Tujuan::Hasil || lapis.len() > 1 || lapis.iter().any(|l| l.berkas.is_some()));
     let mut cel: Vec<Vec<Vec<u8>>> = lapis.iter().map(|_| vec![]).collect();
     let mut cel_tepi = vec![];
+    // lukisan tangan satu layer di satu frame; frame yang belum dilukis tetap kosong
+    let lukisan = |l: &Atur, b: &str, f: usize| -> Result<Vec<u8>, String> {
+        let asal = &berkas[b];
+        let layer = asal.lapis.iter().find(|x| x.nama == l.nama);
+        let layer = layer.ok_or_else(|| format!("layer '{}' tidak ada di {b}", l.nama))?;
+        let mut c = vec![0u8; w * h * 4];
+        if let Some(s) = layer.cel.get(f) {
+            let lebar = w.min(asal.w) * 4;
+            for y in 0..h.min(asal.h) {
+                c[y * w * 4..][..lebar].copy_from_slice(&s[y * asal.w * 4..][..lebar]);
+            }
+        }
+        Ok(c)
+    };
+    let mut keluar: Vec<Vec<usize>> = lapis.iter().map(|_| vec![]).collect();
+    let mut tanpa_mata = vec![false; lapis.len()];
     for f in 0..jumlah {
-        let mut gabungan = vec![false; if tepi_terpisah { bw * bh } else { 0 }];
+        // pose asli dulu: gerak satu layer bisa bergantung pada layer lain
+        let mut kanvas: Vec<Option<Kanvas>> = vec![];
+        let mut pose: Vec<Vec<u8>> = vec![];
         for (i, l) in lapis.iter().enumerate() {
             if let Some(b) = &l.berkas {
-                let asal = &berkas[b];
-                let layer = asal.lapis.iter().find(|x| x.nama == l.nama);
-                let layer = layer.ok_or_else(|| format!("layer '{}' tidak ada di {b}", l.nama))?;
-                let mut c = vec![0u8; w * h * 4];
-                // frame yang belum dilukis tetap kosong
-                if let Some(s) = layer.cel.get(f) {
-                    let lebar = w.min(asal.w) * 4;
-                    for y in 0..h.min(asal.h) {
-                        c[y * w * 4..][..lebar].copy_from_slice(&s[y * asal.w * 4..][..lebar]);
-                    }
-                }
-                if tepi_terpisah && l.tampak {
-                    for (j, g) in gabungan.iter_mut().enumerate() {
-                        *g |= c[(j / bw / sampel * w + j % bw / sampel) * 4 + 3] > 0
-                    }
-                }
+                let mut c = lukisan(l, b, f)?;
                 if ketat {
                     let luar = c.as_chunks::<4>().0.iter();
                     let luar = luar
@@ -713,7 +806,19 @@ pub fn gambar(teks: &str, muat: &Muat, pisah_tepi: bool) -> Result<Gambar, Strin
                         ));
                     }
                 }
-                cel[i].push(c);
+                if tujuan == Tujuan::Diam {
+                    cel[i].push(c.clone())
+                }
+                if !bergerak[i].is_empty() {
+                    let kosong =
+                        |f: usize| lukisan(l, b, f).is_ok_and(|c| c.iter().all(|v| *v == 0));
+                    let sumber = gerak::sumber_cel(&bergerak[i], f, kosong);
+                    if sumber != f {
+                        c = lukisan(l, b, sumber)?
+                    }
+                }
+                kanvas.push(None);
+                pose.push(c);
                 continue;
             }
             let mut k: Kanvas = vec![None; bw * bh];
@@ -723,20 +828,69 @@ pub fn gambar(teks: &str, muat: &Muat, pisah_tepi: bool) -> Result<Gambar, Strin
             {
                 kerjakan(&mut k, &o.isi, w, h, sampel)
             }
-            if tepi_terpisah {
-                if l.tampak {
-                    gabungan
-                        .iter_mut()
-                        .zip(&k)
-                        .for_each(|(g, p)| *g |= p.is_some());
+            pose.push(perkecil(&k, w, h, sampel));
+            kanvas.push(Some(k));
+        }
+        let gerakan = if tujuan == Tujuan::Diam || bergerak.iter().all(Vec::is_empty) {
+            lapis.iter().map(|_| gerak::Hasil::default()).collect()
+        } else {
+            let bagian: Vec<gerak::Bagian> = lapis
+                .iter()
+                .zip(&bergerak)
+                .zip(&pose)
+                .map(|((l, g), cel)| gerak::Bagian {
+                    gerak: g,
+                    tumpu: l.tumpu,
+                    cel,
+                })
+                .collect();
+            gerak::gerakkan(w, h, f, &bagian)
+        };
+        let mut gabungan = vec![false; if tepi_terpisah { bw * bh } else { 0 }];
+        for (i, ((mut k, mut c), g)) in kanvas.into_iter().zip(pose).zip(gerakan).enumerate() {
+            if g.keluar {
+                keluar[i].push(f + 1)
+            }
+            tanpa_mata[i] |= g.tanpa_mata;
+            if let Some(p) = &g.peta {
+                let asal = std::mem::replace(&mut c, vec![0; w * h * 4]);
+                for (ke, dari) in p.iter().enumerate().filter(|(_, d)| **d >= 0) {
+                    c[ke * 4..][..4].copy_from_slice(&asal[*dari as usize * 4..][..4])
                 }
-            } else if let Some(t) = tepi {
+                if let Some(k) = &mut k {
+                    let asal = std::mem::replace(k, vec![None; bw * bh]);
+                    for (ke, d) in k.iter_mut().enumerate() {
+                        let (x, y) = (ke % bw, ke / bw);
+                        let dari = p[y / sampel * w + x / sampel];
+                        if dari >= 0 {
+                            let dari = dari as usize;
+                            *d = asal[(dari / w * sampel + y % sampel) * bw
+                                + dari % w * sampel
+                                + x % sampel]
+                        }
+                    }
+                }
+            }
+            if tepi_terpisah {
+                if lapis[i].tampak {
+                    for (j, g) in gabungan.iter_mut().enumerate() {
+                        *g |= match &k {
+                            Some(k) => k[j].is_some(),
+                            None => c[(j / bw / sampel * w + j % bw / sampel) * 4 + 3] > 0,
+                        }
+                    }
+                }
+            } else if let (Some(t), Some(k)) = (tepi, &mut k) {
                 let isi: Vec<bool> = k.iter().map(Option::is_some).collect();
                 for j in garis_tepi(&isi, bw, bh, sampel) {
                     k[j] = Some(t)
                 }
+                c = perkecil(k, w, h, sampel);
             }
-            cel[i].push(perkecil(&k, w, h, sampel));
+            // di pose asli, cel lukisan sudah disimpan apa adanya
+            if tujuan != Tujuan::Diam || k.is_some() {
+                cel[i].push(c)
+            }
         }
         if let (true, Some(t)) = (tepi_terpisah, tepi) {
             let mut k: Kanvas = vec![None; bw * bh];
@@ -744,6 +898,20 @@ pub fn gambar(teks: &str, muat: &Muat, pisah_tepi: bool) -> Result<Gambar, Strin
                 k[j] = Some(t)
             }
             cel_tepi.push(perkecil(&k, w, h, sampel));
+        }
+    }
+    for ((l, k), m) in lapis.iter().zip(&keluar).zip(tanpa_mata) {
+        if let Some(f) = k.first() {
+            peringatan.push(format!(
+                "layer '{}' bergerak sampai keluar dari gambar di frame {f}. Kecilkan angka di move=, geser isinya, atau perbesar size",
+                l.nama
+            ))
+        }
+        if m {
+            peringatan.push(format!(
+                "layer '{}': tidak ada yang berbentuk mata untuk berkedip. Taruh mata di layer sendiri, tinggi minimal 2 piksel",
+                l.nama
+            ))
         }
     }
     let mut jadi: Vec<Layer> = lapis
@@ -810,7 +978,9 @@ pub fn gambar(teks: &str, muat: &Muat, pisah_tepi: bool) -> Result<Gambar, Strin
     for (dari, sampai, ms) in tag_ms {
         durasi[dari - 1..sampai].iter_mut().for_each(|d| *d = ms);
     }
+    let bergerak = bergerak.iter().any(|g| !g.is_empty());
     Ok(Gambar {
+        bergerak,
         n: jumlah,
         piksel,
         isi: Berkas {

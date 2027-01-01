@@ -48,6 +48,8 @@ pub enum Jenis {
     /// bagian.sisi
     Tempel,
     Pilih(&'static [&'static str]),
+    /// gerak layer: jenis,kekuatan,tunda@tag;...
+    Gerak,
 }
 use Jenis::*;
 
@@ -541,6 +543,8 @@ static GAMBAR: &[Perintah] = &[
             ),
             k("tampak", "visible", B(0., 1.)),
             k("berkas", "file", N),
+            k("gerak", "move", Gerak),
+            k("tumpu", "anchor", D(2, 2, 0., 511.)),
         ],
     },
     Perintah {
@@ -1103,6 +1107,9 @@ fn periksa(j: Jenis, v: &str) -> Result<(), String> {
             if !warna_sah(v) {
                 return Err(format!("warna '{v}' salah, contoh #8f5a2e"));
             }
+        }
+        Gerak => {
+            crate::gerak::baca(v)?;
         }
         Pilih(l) => {
             if !l.contains(&v) {

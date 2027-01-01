@@ -60,6 +60,40 @@ band gelang besi follow=papan y=.09,.33,.87,1.11 width=.09 seg=32
 lathe tutup kayu p=0,0;.33,0;.33,.05;0,.05 y=.05,1.08 seg=16
 ```
 
+### Gerak dari satu gambar diam
+
+Gambar cukup sekali, lalu beri layer `move=`. Pikselnya digeser, digandakan, atau dibuang utuh, jadi tidak ada warna baru atau tepi kabur, dan lukisan aslinya tidak berubah.
+
+```text
+art slime size=32,40 frames=8 ms=90 outline=#12303a
+layer badan move=hop,12
+circle color=#34b08a at=16,31 radius=10,7
+layer mata move=blink;hop,12
+rect color=#12303a at=13,29 size=2,3
+rect color=#12303a at=18,29 size=2,3
+```
+
+Bentuknya `move=jenis,kekuatan,tunda@tag`, beberapa gerak dipisah `;` (paling banyak 4). Kekuatan dalam piksel, tunda dalam frame, dan `@tag` membatasi gerak ke satu animasi; ketiganya boleh dihilangkan.
+
+| Jenis | Indonesia | Gerak |
+| --- | --- | --- |
+| `breathe` | `napas` | dada naik, kepala menyusul, kaki tetap di tempat |
+| `hop` | `lompat` | jongkok, memanjang, puncak, mendarat gepeng |
+| `bob` | `langkah` | badan turun dua kali per putaran, untuk berjalan |
+| `float` | `apung` | naik-turun pelan |
+| `shake` | `getar` | getaran mendatar yang mereda |
+| `sway` | `lambai` | melentur dari pangkalnya, seperti rumput |
+| `wave` | `kibar` | gelombang menjauh dari tiang, seperti bendera |
+| `swing` | `ayun` | mengayun di titik tumpu, seperti kaki dan lengan |
+| `blink` | `kedip` | mata menutup di akhir putaran; kekuatan = lama tertutup dalam frame |
+
+- Layer dengan gerak yang sama persis bergerak sebagai satu badan, jadi mata tetap di tempatnya saat badan meregang. Tempat meregangnya dipilih di baris yang paling sedikit rinciannya.
+- `anchor=x,y` adalah titik yang diam untuk `sway` (bawaan: dasar), `wave` (kiri), dan `swing` (atas).
+- Gambarnya harus punya lebih dari satu frame. Lukisan tangan cukup ada di satu frame; frame yang kosong memakainya juga.
+- Di studio: pilih gerak di bagian Layer, atau klik **Hidupkan gambar** untuk gambar satu frame. Kanvas menampilkan pose asli untuk dilukis; geraknya tampil saat diputar, di gambar kecil, atau lewat tombol Lihat gerak.
+
+Contoh lengkap: `kesatria` (diam dan jalan) dan `slime_lompat`.
+
 Kata kunci Indonesia (`mat`, `busur`, `engsel`, `orang`, ...) juga diterima. Bahasa lengkapnya: `uniblend panduan`.
 
 ## Kritik dan gaya proyek
