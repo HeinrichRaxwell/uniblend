@@ -587,6 +587,16 @@ pub const CONTOH: &[(&str, &str, &str)] = &[
         "tileset jalan setapak 16 ubin",
         include_str!("../contoh/jalan.resep"),
     ),
+    (
+        "kesatria",
+        "pixel art diam yang dihidupkan dengan move=: napas, kedip, jubah, dan jalan",
+        include_str!("../contoh/kesatria.resep"),
+    ),
+    (
+        "slime_lompat",
+        "slime melompat dari satu gambar diam (move=hop)",
+        include_str!("../contoh/slime_lompat.resep"),
+    ),
 ];
 
 pub const PANDUAN: &str = include_str!("../PANDUAN.md");

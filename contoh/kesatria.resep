@@ -1,0 +1,36 @@
+art kesatria size=32 frames=12 outline=#1d1b2a
+palette colors=#1d1b2a,#4f5f80,#8296b4,#c3d2e2,#f4f8fb,#7d2740,#b93a4b,#e0634f,#e8b04a,#ffe9a0,#5c4033 strict=1
+layer jubah move=breathe,1@diam;wave,1@diam;bob,1@jalan;wave,2,1@jalan anchor=12,15
+poly color=#b93a4b p=12,15;15,15;15,25;5,27;6,21;9,17
+poly color=#7d2740 p=13,17;15,17;15,25;8,26;10,21
+layer kaki_kiri move=swing,3,4@jalan
+rect color=#4f5f80 at=12,23 size=3,5
+rect color=#5c4033 at=12,27 size=4,2
+layer badan move=breathe,1@diam;bob,1@jalan
+rect color=#8296b4 at=11,15 size=10,8 radius=1
+rect color=#4f5f80 at=11,15 size=3,8
+rect color=#b93a4b at=14,15 size=5,9
+rect color=#7d2740 at=14,15 size=1,9
+rect color=#e8b04a at=11,21 size=10,1
+layer kaki_kanan move=swing,3@jalan
+rect color=#8296b4 at=17,23 size=3,5
+rect color=#5c4033 at=17,27 size=4,2
+layer kepala move=breathe,1@diam;bob,1@jalan
+rect color=#8296b4 at=10,5 size=13,11 radius=4
+rect color=#4f5f80 at=10,12 size=12,3 radius=1
+rect color=#c3d2e2 at=14,6 size=6,2
+rect color=#f4f8fb at=17,6 size=2,1
+rect color=#1d1b2a at=14,9 size=9,4
+poly color=#e0634f p=16,5;12,2;7,3;5,8;8,7;10,6
+poly color=#b93a4b p=15,5;11,4;7,6;5,9;9,8;11,6
+layer mata move=blink@diam;breathe,1@diam;bob,1@jalan
+rect color=#ffe9a0 at=16,9 size=1,3
+rect color=#ffe9a0 at=20,9 size=1,3
+layer pedang move=breathe,1@diam;bob,1,1@jalan
+rect color=#c3d2e2 at=24,7 size=2,11
+rect color=#f4f8fb at=24,6 size=1,12
+rect color=#e8b04a at=22,18 size=6,1
+rect color=#5c4033 at=24,19 size=2,2
+rect color=#8296b4 at=20,17 size=4,3
+tag diam frames=1,4 ms=220
+tag jalan frames=5,12 ms=90
