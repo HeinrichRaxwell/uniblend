@@ -164,7 +164,7 @@ fn nama_kunci(p: &Perintah, id: &str) -> [&'static str; 2] {
         .find(|k| k.id == id)
         .map_or(["", ""], |k| [k.id, k.en])
 }
-fn nilai(baris: &str, p: &Perintah, id: &str) -> Option<String> {
+pub(crate) fn nilai(baris: &str, p: &Perintah, id: &str) -> Option<String> {
     let n = nama_kunci(p, id);
     tabel::tanpa_komentar(baris)
         .split_whitespace()
@@ -173,7 +173,13 @@ fn nilai(baris: &str, p: &Perintah, id: &str) -> Option<String> {
         .map(|(_, v)| v.to_string())
 }
 /// ganti, tambah, atau hapus satu kunci; bagian baris yang lain dan komentarnya tetap
-fn pasang(baris: &str, p: &Perintah, id: &str, baru: Option<String>, dna: &Dna) -> String {
+pub(crate) fn pasang(
+    baris: &str,
+    p: &Perintah,
+    id: &str,
+    baru: Option<String>,
+    dna: &Dna,
+) -> String {
     if nilai(&dna.baris(baris), p, id) == baru {
         return baris.to_string();
     }

@@ -36,6 +36,7 @@ pub struct Temuan {
     pub saran: String,
     /// mulai dari 1 seperti `frames=` di resep; 0 = seluruh gambar
     pub frame: usize,
+    /// untuk musik: `x` = bar dan `y` = langkah, mulai dari 1; 0 = seluruh jalur
     pub x: usize,
     pub y: usize,
     pub w: usize,
@@ -99,7 +100,7 @@ pub struct Bahasan {
 /// `sumber`: folder resep, tempat file lukisan tangan
 pub fn siapkan(teks: &str, sumber: &Path) -> Result<Bahasan, String> {
     if tabel::macam(teks) != Macam::Gambar {
-        return Err("hanya untuk gambar 2D (art)".into());
+        return Err("hanya untuk gambar 2D (art), musik (song), dan efek suara (sfx)".into());
     }
     let seragam = tabel::seragamkan(&crate::dna::terapkan(teks, sumber)?)?;
     let muat = |b: &str| crate::bangun::lukisan(sumber, b);
@@ -116,6 +117,9 @@ pub fn siapkan(teks: &str, sumber: &Path) -> Result<Bahasan, String> {
 }
 
 pub fn periksa(teks: &str, sumber: &Path, gaya: Option<&Gaya>) -> Result<Vec<Temuan>, String> {
+    if matches!(tabel::macam(teks), Macam::Lagu | Macam::Efek) {
+        return crate::gubah::periksa(teks, sumber);
+    }
     let b = siapkan(teks, sumber)?;
     let mut o = analisa(&b);
     if let Some(g) = gaya {
@@ -142,7 +146,7 @@ pub fn ringkas(t: &[Temuan]) -> String {
     o
 }
 
-fn pilih(mut t: Vec<Temuan>) -> Vec<Temuan> {
+pub(crate) fn pilih(mut t: Vec<Temuan>) -> Vec<Temuan> {
     t.sort_by(|a, b| {
         b.berat
             .cmp(&a.berat)
