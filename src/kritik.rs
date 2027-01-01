@@ -1104,7 +1104,8 @@ fn kembar(b: &Bahasan, r: &Rentang, n: usize, o: &mut Vec<Temuan>) {
             Berat::Sedang,
             sama.len() as f64,
             format!("semua {n} frame '{}' sama, tidak ada gerak", r.nama),
-            "Beri frames= ke bentuk yang bergerak, atau jadikan satu frame".into(),
+            "Beri frames= ke bentuk yang bergerak, beri layer move=, atau jadikan satu frame"
+                .into(),
         )
     } else {
         // frame yang menahan gerak lebih murah ditulis sebagai ms
@@ -1114,7 +1115,11 @@ fn kembar(b: &Bahasan, r: &Rentang, n: usize, o: &mut Vec<Temuan>) {
             Berat::Rendah,
             sama.len() as f64,
             format!("frame {} sama dengan frame {f}", f + 1),
-            format!("Hapus frame {} dan beri frame {f} ms {lama}", f + 1),
+            if b.g.bergerak {
+                "Kurangi frames= dan naikkan ms=, atau besarkan angka di move=".into()
+            } else {
+                format!("Hapus frame {} dan beri frame {f} ms {lama}", f + 1)
+            },
         )
     };
     o.push(Temuan {
@@ -1157,7 +1162,11 @@ fn sambungan(b: &Bahasan, r: &Rentang, o: &mut Vec<Temuan>) {
                 "frame terakhir '{}' sama dengan yang pertama, putarannya tersendat",
                 r.nama
             ),
-            format!("Hapus frame {}", r.sampai + 1),
+            if b.g.bergerak {
+                "Kurangi frames= dan naikkan ms=, atau besarkan angka di move=".into()
+            } else {
+                format!("Hapus frame {}", r.sampai + 1)
+            },
         )
     } else if s > 2. * terbesar && s > 0.3 {
         Temuan::baru(
