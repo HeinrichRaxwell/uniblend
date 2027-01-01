@@ -16,3 +16,4 @@ mod seni;
 pub mod studio;
 pub mod tabel;
 pub mod ubah;
+mod ubin;

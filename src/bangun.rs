@@ -72,6 +72,29 @@ pub fn lukisan(sumber: &Path, berkas: &str) -> Result<crate::ase::Berkas, String
     crate::ase::baca(&lukisan_mentah(sumber, berkas)?).map_err(|e| format!("{berkas}: {e}"))
 }
 
+/// tileset dari resep seragam; bahannya boleh aset 2D lain di folder resep
+fn tileset(seragam: &str, sumber: &Path) -> Result<crate::ubin::Ubin, String> {
+    crate::ubin::baca(seragam, &|aset| {
+        if !nama_sah(aset) {
+            return Err(format!("nama aset '{aset}' tidak sah"));
+        }
+        let p = sumber.join(format!("{aset}.resep"));
+        let m = p
+            .symlink_metadata()
+            .map_err(|_| format!("aset '{aset}' tidak ada di folder resep"))?;
+        if !m.is_file() || m.len() > tabel::MAKS_BYTE as u64 {
+            return Err(format!("{aset}.resep bukan file biasa atau terlalu besar"));
+        }
+        let teks = std::fs::read_to_string(&p).map_err(|e| format!("{aset}.resep: {e}"))?;
+        if tabel::macam(&teks) != Macam::Gambar {
+            return Err(format!("aset '{aset}' bukan gambar 2D (art)"));
+        }
+        tabel::seragamkan(&teks)
+            .and_then(|t| crate::seni::gambar(&t, &|b| lukisan(sumber, b), false))
+            .map_err(|e| format!("aset '{aset}': {e}"))
+    })
+}
+
 /// periksa dan hitung semua hasil di `folder`, tanpa memindahkan apa pun
 fn hasilkan(nama: &str, teks: &str, folder: &Path, sumber: &Path) -> Result<Laporan, String> {
     let seragam = tabel::seragamkan(teks)?;
@@ -121,6 +144,24 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path, sumber: &Path) -> Result<Lapo
                     .push(format!("{} piksel berdiri sendiri tanpa tetangga", g.yatim))
             }
             l.peringatan.extend(g.isi.peringatan);
+        }
+        Macam::Ubin => {
+            let mut u = tileset(&seragam, sumber)?;
+            u.nama = nama.into();
+            let h = crate::ubin::hasilkan(&u)?;
+            let tulis = |x: &str, isi: &[u8]| std::fs::write(ke(x), isi).map_err(|e| e.to_string());
+            tulis(".png", &h.png)?;
+            tulis(".json", h.json.as_bytes())?;
+            tulis(".tres", h.tres.as_bytes())?;
+            tulis("_peta.png", &h.peta)?;
+            l.ringkas = format!(
+                "OK tileset {nama}: {} ubin x {} variasi, {s}x{s} piksel, {} warna",
+                h.banyak,
+                u.variasi,
+                h.warna,
+                s = u.s
+            );
+            l.peringatan.append(&mut u.peringatan);
         }
         Macam::Orang => {
             let (_, s) = crate::orang::baca(&seragam)?;
@@ -279,6 +320,10 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize, sumber: &Path) -> Result<Ve
         let g = crate::seni::gambar(&tabel::seragamkan(teks)?, &|b| lukisan(sumber, b), false)?;
         return crate::seni::png(g.isi.w * g.n, g.isi.h, &g.piksel);
     }
+    if tabel::macam(teks) == Macam::Ubin {
+        let u = tileset(&tabel::seragamkan(teks)?, sumber)?;
+        return aman(|| crate::ubin::peta_contoh(&u));
+    }
     let ke = s.0.join("lihat.png");
     let ke_s = ke.to_string_lossy().into_owned();
     let seragam = tabel::seragamkan(teks)?;
@@ -292,7 +337,7 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize, sumber: &Path) -> Result<Ve
     aman(|| {
         match tabel::macam(teks) {
             Macam::Lagu | Macam::Efek => return Err("resep suara tidak punya gambar".into()),
-            Macam::Gambar => {}
+            Macam::Gambar | Macam::Ubin => {}
             Macam::Orang => {
                 let (_, sifat) = crate::orang::baca(&seragam)?;
                 crate::orang::sprite(&sifat, &q, &ke_s);
@@ -404,6 +449,21 @@ pub const CONTOH: &[(&str, &str, &str)] = &[
         "robot",
         "robot yang berjalan, contoh gerak banyak engsel",
         include_str!("../contoh/robot.resep"),
+    ),
+    (
+        "padang",
+        "tileset rumput di atas tanah, 47 ubin, siap untuk Godot",
+        include_str!("../contoh/padang.resep"),
+    ),
+    (
+        "tebing",
+        "tileset platformer: batu dengan tudung rumput",
+        include_str!("../contoh/tebing.resep"),
+    ),
+    (
+        "jalan",
+        "tileset jalan setapak 16 ubin",
+        include_str!("../contoh/jalan.resep"),
     ),
 ];
 

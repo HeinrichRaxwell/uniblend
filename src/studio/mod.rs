@@ -115,7 +115,7 @@ fn jenis_hasil(nama: &str) -> Option<&'static str> {
         "png" if sah => Some("image/png"),
         "wav" if sah => Some("audio/wav"),
         "json" if sah => Some("application/json"),
-        "aseprite" if sah => Some("application/octet-stream"),
+        "aseprite" | "tres" if sah => Some("application/octet-stream"),
         _ => None,
     }
 }

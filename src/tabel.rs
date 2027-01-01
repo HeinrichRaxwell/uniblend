@@ -524,6 +524,62 @@ static EFEK: &[Perintah] = &[
         ],
     },
 ];
+static UBIN: &[Perintah] = &[
+    Perintah {
+        id: "ubin",
+        en: "tileset",
+        kunci: &[
+            k("s", "size", B(8., 64.)),
+            k("isi", "tiles", Pilih(&["47", "16"])),
+            k("variasi", "variations", B(1., 8.)),
+            k("seed", "seed", B(0., 1e9)),
+        ],
+    },
+    Perintah {
+        id: "dasar",
+        en: "base",
+        kunci: &[WARNA_UBIN, TEKSTUR, RINCI, DARI, JAHIT],
+    },
+    Perintah {
+        id: "medan",
+        en: "terrain",
+        kunci: &[
+            WARNA_UBIN,
+            TEKSTUR,
+            RINCI,
+            DARI,
+            JAHIT,
+            TEPI,
+            k("dalam", "depth", B(0., 21.)),
+            k("kilau", "rim", B(0., 4.)),
+            k("bayang", "shade", B(0., 8.)),
+            k("bulat", "round", B(0., 32.)),
+        ],
+    },
+    Perintah {
+        id: "tudung",
+        en: "cap",
+        kunci: &[
+            WARNA_UBIN,
+            TEKSTUR,
+            RINCI,
+            DARI,
+            JAHIT,
+            TEPI,
+            k("dalam", "depth", B(1., 32.)),
+        ],
+    },
+];
+const WARNA_UBIN: Kunci = k("warna", "color", Palet);
+const TEKSTUR: Kunci = k("tekstur", "texture", Pilih(crate::ubin::TEKSTUR));
+const RINCI: Kunci = k("rinci", "detail", A(0., 1.));
+const DARI: Kunci = k("dari", "from", N);
+const JAHIT: Kunci = k("jahit", "mend", B(0., 1.));
+const TEPI: Kunci = k(
+    "tepi",
+    "edge",
+    Pilih(&["grass", "stone", "soft", "straight"]),
+);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Macam {
@@ -532,6 +588,7 @@ pub enum Macam {
     Lagu,
     Gambar,
     Efek,
+    Ubin,
 }
 
 pub fn daftar_perintah(m: Macam) -> &'static [Perintah] {
@@ -541,6 +598,7 @@ pub fn daftar_perintah(m: Macam) -> &'static [Perintah] {
         Macam::Lagu => LAGU,
         Macam::Gambar => GAMBAR,
         Macam::Efek => EFEK,
+        Macam::Ubin => UBIN,
     }
 }
 
@@ -576,6 +634,7 @@ pub fn macam(teks: &str) -> Macam {
         Some("lagu" | "song") => Macam::Lagu,
         Some("gambar" | "art") => Macam::Gambar,
         Some("efek" | "sfx") => Macam::Efek,
+        Some("ubin" | "tileset") => Macam::Ubin,
         _ => Macam::Benda,
     }
 }

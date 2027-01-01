@@ -1,0 +1,4 @@
+# tampak atas: rumput di atas tanah, 47 ubin x 4 variasi
+tileset padang size=16 variations=4 seed=3
+base tanah color=#a9764a texture=dirt
+terrain rumput color=#5fa844 texture=grass edge=grass depth=4 shade=2

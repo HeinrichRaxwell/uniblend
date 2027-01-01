@@ -1,0 +1,4 @@
+# tampak samping: batu dengan tudung rumput, latar tembus pandang
+tileset tebing size=16 variations=4 seed=5
+terrain batu color=#8a6a55 texture=stone edge=stone depth=2 round=3
+cap rumput color=#63b04a texture=grass edge=grass depth=6

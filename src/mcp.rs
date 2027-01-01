@@ -190,7 +190,7 @@ fn alat() -> Value {
     json!([
         alat(
             "buat",
-            "Tulis resep dan buat asetnya: model 3D, karakter, gambar 2D, musik, atau efek suara. Balasan: OK, atau GAGAL dan nomor baris.",
+            "Tulis resep dan buat asetnya: model 3D, karakter, gambar 2D, tileset, musik, atau efek suara. Balasan: OK, atau GAGAL dan nomor baris.",
             json!({"nama":s("a-z, 0-9, _"),"resep":s("isi resep lengkap"),"timpa":b("timpa aset bernama sama")}),
             &["nama", "resep"]
         ),

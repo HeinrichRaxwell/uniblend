@@ -1,0 +1,4 @@
+# jalan setapak selebar satu petak: cukup 16 ubin
+tileset jalan size=16 tiles=16 variations=3 seed=2
+base rumput color=#5fa844 texture=grass
+terrain jalan color=#c9a26a texture=dirt edge=soft depth=4 shade=0
