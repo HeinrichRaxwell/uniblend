@@ -6,7 +6,7 @@ Membuat aset game dari resep teks pendek: benda 3D, karakter kartun, sprite 2D, 
 
 > UniBlend tidak berafiliasi dengan Blender Foundation, Unity Technologies, atau pengembang Sculta.
 
-**Status: versi awal (0.1).** Ada CLI dan server MCP. Ada studio di browser. Belum ada paket Unity, dan hasilnya belum dicoba di Unity.
+**Status: beta (0.2).** CLI, server MCP, dan studio di browser. Ekspor siap pakai untuk Godot 4; Unity belum. Lihat [CHANGELOG.md](CHANGELOG.md).
 
 ![Tong, peti, dan pohon dari resep](gambar/1-hasil-3d.png)
 

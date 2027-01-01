@@ -715,6 +715,7 @@ function Lukis(pakai) {
 
   // ---- penunjuk
   const posisi = e => {
+    if (pasDulu) { pas(); pasDulu = false; } // goresan bisa datang sebelum gambar pertama tampil
     const r = kanvas.getBoundingClientRect(), x = (e.clientX - r.left) * tirus, y = (e.clientY - r.top) * tirus;
     return [Math.floor((x - ox) / z), Math.floor((y - oy) / z), x, y];
   };

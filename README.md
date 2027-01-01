@@ -6,7 +6,7 @@ Make game assets from short text recipes: 3D models, cartoon characters, 2D icon
 
 > UniBlend is not affiliated with the Blender Foundation, Unity Technologies, or the Sculta developers.
 
-**Status: early (0.1), still experimental.** The output has not been tried in Unity yet. Error messages and the recipe guide are currently in Indonesian; recipe keywords work in English.
+**Status: beta (0.2).** CLI, MCP server and browser studio, with engine-ready export for Godot 4. Unity export is not available yet. The app, error messages and the recipe guide are in Indonesian for now; recipe keywords work in English. See [CHANGELOG.md](CHANGELOG.md).
 
 ![Barrel, chest and tree made from recipes](gambar/1-hasil-3d.png)
 

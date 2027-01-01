@@ -1,6 +1,6 @@
 [package]
 name = "uniblend"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 edition = "2024"
 rust-version = "1.95"
 description = "Aset game (3D, sprite, animasi, musik) dari resep teks pendek. CLI dan server MCP."

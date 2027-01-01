@@ -1,0 +1,29 @@
+# Catatan perubahan
+
+## 0.2.0-beta.1
+
+Versi beta pertama: satu aplikasi untuk membuat dan mengelola aset game, dengan atau tanpa AI agent.
+
+### Baru
+
+- **Studio**: pustaka aset bergambar (cari, saring, ganti nama, gandakan, hapus yang bisa dipulihkan), tema terang dan gelap.
+- **Editor pixel art**: alat lukis, layer, palet, frame, tag, garis tepi otomatis, impor `.aseprite` dan `.png`. Lukisan tangan hanya satu baris di resep, jadi AI agent bisa mengubah layer lain tanpa menyentuhnya.
+- **Gerak otomatis** (`move=`): gambar diam bernapas, melompat, berkibar, berkedip, tanpa mengubah aslinya.
+- **Tileset** 47 dan 16 ubin yang selalu bersambung, dengan terrain Godot 4.
+- **Ruang suara**: kisi nada, usul akor dan melodi, enam variasi efek suara.
+- **Pemeriksaan terukur** untuk gambar dan suara (`periksa`), dan acuan gaya proyek (`gaya`).
+- **Ekspor Godot 4** siap pakai dan aman diulang (`ekspor --target godot`, `--ekspor-ke`).
+- Tekstur PBR, emissive, pecahan, `loft`, `sculpt`, `on=`, `symmetry=`, `game.dna`, `vfx`, `cel2d`, dan stem musik.
+
+### Berubah untuk resep lama
+
+- GLB membawa warna titik (bayangan halus), jadi sedikit lebih gelap.
+- `sfx nama` tanpa `kind=` wajib punya baris `tone`.
+- Musik dan efek suara terdengar sedikit berbeda: klik, aliasing, dan suara terpotong diperbaiki.
+- Gambar 2D juga menulis `.aseprite` dan `.json`; sprite dari model 3D juga menulis `_normal.png` dan `.json`.
+
+### Batas yang diketahui
+
+- Belum ada ekspor Unity, sculpting dengan tangan, atau rigging hewan.
+- Ambang pemeriksaan gambar disetel dari contoh yang sedikit; anggap sebagai saran.
+- File `.aseprite` diuji dengan pembaca dan encoder Aseprite, belum dibuka di aplikasinya.
