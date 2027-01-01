@@ -33,6 +33,8 @@ uniblend lihat peti.resep --png peti.png
 
 Hasilnya `peti.glb`, dua versi ringan, dan sprite `peti_buka.png`. Contoh lain: `uniblend contoh`.
 
+Gambar 2D terbuka di editor piksel di studio: pensil, penghapus, isi warna, garis, kotak, oval, bayangan dari palet, pilih dan pindah, cermin, layer, frame, dan impor `.aseprite` atau `.png`. Lukisan tangan disimpan di `nama.tangan.aseprite` dan hanya jadi satu baris di resep, jadi AI agent bisa terus mengubah layer lain tanpa menghapusnya.
+
 Resep tong lengkap:
 
 ```text

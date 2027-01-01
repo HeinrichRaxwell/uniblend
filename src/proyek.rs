@@ -66,6 +66,31 @@ impl Proyek {
         Ok(l)
     }
 
+    /// Simpan hasil editor gambar. Resep dan lukisannya dicoba dulu di folder sementara,
+    /// jadi file lama tidak berubah kalau ada yang salah.
+    pub fn simpan_lukisan(&self, nama: &str, s: &crate::lukis::Susunan) -> Result<Laporan, String> {
+        let p = self.berkas(nama)?;
+        let tmp = bangun::Sementara::baru(&self.root)?;
+        let tulis = |n: &str, isi: &[u8]| {
+            std::fs::write(tmp.0.join(n), isi).map_err(|e| format!("tidak bisa menyimpan: {e}"))
+        };
+        let tangan = format!("{nama}{}", bangun::TANGAN);
+        tulis("resep", s.resep.as_bytes())?;
+        if let Some(isi) = &s.tangan {
+            tulis(&tangan, isi)?
+        }
+        let l = bangun::bangun_dari(nama, &s.resep, &self.root, &tmp.0)?;
+        let pindah = |dari: &str, ke: &Path| {
+            std::fs::rename(tmp.0.join(dari), ke)
+                .map_err(|e| format!("tidak bisa menyimpan {}: {e}", ke.display()))
+        };
+        if s.tangan.is_some() {
+            pindah(&tangan, &self.root.join(&tangan))?
+        }
+        pindah("resep", &p)?;
+        Ok(l)
+    }
+
     /// buat ulang beberapa aset ke folder lain di dalam proyek
     pub fn ekspor(&self, nama: &[String], ke: &str) -> Result<(String, Vec<String>), String> {
         if nama.is_empty() {
@@ -79,7 +104,7 @@ impl Proyek {
             .collect::<Result<Vec<_>, String>>()?;
         let mut file = vec![];
         for (n, r) in resep {
-            file.extend(bangun::bangun(n, &r, &tujuan)?.file)
+            file.extend(bangun::bangun_dari(n, &r, &tujuan, &self.root)?.file)
         }
         let tampil = tujuan.strip_prefix(&self.root).unwrap_or(&tujuan);
         Ok((tampil.display().to_string(), file))

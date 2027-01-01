@@ -32,6 +32,10 @@ uniblend studio
 
 Open http://127.0.0.1:7878 to edit recipes, rotate models, play animations, sprites and music, and export. It only listens on your own machine.
 
+2D assets open in a pixel editor: pencil, eraser, fill, line, rectangle, ellipse, palette shading, select and move, mirror, layers, frames, onion skin, tile preview and a palette with automatic outline. It imports `.aseprite` and `.png`.
+
+What you paint is kept in `name.tangan.aseprite` and appears in the recipe as one line, `layer name file=...`. An AI agent can keep editing the other layers as text while your painting stays. If it changes the asset while you have it open, the editor reloads and the change can be undone.
+
 ## What you can make
 
 | Asset | First line of the recipe | Output | Examples |
@@ -65,7 +69,7 @@ PNG and WAV files import directly. For `.glb` models, install the `com.unity.clo
 
 ## Limits
 
-Low-poly and cartoon style only, with flat colors (no image textures). 2D art is built from simple shapes, not hand painting. Animals and objects are animated by rotating or moving separate parts, without skinning. No time limit on builds.
+Low-poly and cartoon style only, with flat colors (no image textures). 2D art recipes are built from simple shapes; detail is painted by hand in the studio. Animals and objects are animated by rotating or moving separate parts, without skinning. No time limit on builds.
 
 ## Contributing
 

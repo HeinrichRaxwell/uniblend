@@ -23,6 +23,94 @@ fn post(p: u16, j: &str, v: Value) -> (u16, Value) {
     (s, serde_json::from_slice(&b).unwrap())
 }
 
+/// piksel kosong kecuali satu titik merah, dikemas seperti kiriman editor
+fn cel(w: usize, h: usize, titik: usize) -> String {
+    let mut px = vec![0u8; w * h * 4];
+    px[titik * 4..][..4].copy_from_slice(&[255, 0, 0, 255]);
+    let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::fast());
+    z.write_all(&px).unwrap();
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut o = String::new();
+    for c in z.finish().unwrap().chunks(3) {
+        let n = c.iter().fold(0u32, |n, b| n << 8 | *b as u32) << (8 * (3 - c.len()));
+        for i in 0..=c.len() {
+            o.push(A[(n >> (18 - 6 * i)) as usize & 63] as char)
+        }
+    }
+    o
+}
+
+#[test]
+fn editor_gambar_menyimpan_lukisan_tanpa_menulis_ulang_resep() {
+    let root = std::env::temp_dir().join(format!("uniblend-lukis-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let s = Studio::baru(&root, 0).unwrap();
+    let p = s.alamat().port();
+    std::thread::spawn(move || s.jalan());
+    let resep = "# catatan\nart a size=8 frames=2 ms=120 # kecil\nlayer badan opacity=.5\nrect color=#00ff00 at=1,1 size=2,2 frames=2 # kaki\n";
+    post(p, "/api/build", json!({"name":"a","recipe":resep}));
+    let buka = || -> Value { serde_json::from_slice(&get(p, "/api/art?name=a").1).unwrap() };
+
+    let mut d = buka();
+    let layer = d["layers"].as_array_mut().unwrap();
+    layer[0]["from"] = json!("badan");
+    d["name"] = json!("a");
+    d["source"] = d["recipe"].clone();
+    d["frameMap"] = json!([0, 1]);
+    let (st, r) = post(p, "/api/art", d.clone());
+    assert_eq!((st, &r["recipe"]), (200, &json!(resep)), "{r}");
+
+    // lukisan jadi satu baris; baris bentuk dan komentarnya tetap
+    let tangan = json!({"name":"poles","cels":[cel(8, 8, 0), null]});
+    d["layers"].as_array_mut().unwrap().push(tangan);
+    let (st, r) = post(p, "/api/art", d.clone());
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(
+        r["recipe"],
+        json!(format!("{resep}layer poles file=a.tangan.aseprite\n"))
+    );
+    let lama = d["version"].take();
+    d["version"] = r["version"].clone();
+
+    // frame disisipkan di depan: frames= milik resep ikut bergeser
+    d["ms"] = json!([120, 120, 120]);
+    d["frameMap"] = json!([null, 0, 1]);
+    d["layers"][1]["cels"] = json!([null, cel(8, 8, 0), null]);
+    let (_, r) = post(p, "/api/art", d.clone());
+    let baru = r["recipe"].as_str().unwrap();
+    assert!(
+        baru.contains("frames=3 ms=120 # kecil") && baru.contains("size=2,2 frames=3 # kaki"),
+        "{baru}"
+    );
+
+    // versi lama ditolak, dan tidak ada yang tertimpa
+    d["version"] = lama;
+    assert_eq!(post(p, "/api/art", d.clone()).0, 409);
+    assert_eq!(buka()["recipe"], json!(baru));
+    // kiriman rusak tidak mengubah file
+    d["version"] = r["version"].clone();
+    d["layers"][1]["cels"][1] = json!("AAAA");
+    assert_eq!(post(p, "/api/art", d.clone()).0, 422);
+    d["layers"][1]["cels"][1] = Value::Null;
+    d["layers"][1]["name"] = json!("x file=y");
+    assert_eq!(post(p, "/api/art", d).0, 422);
+    assert_eq!(buka()["version"], r["version"]);
+
+    // ekspor ikut membawa lukisan
+    assert_eq!(
+        post(p, "/api/export", json!({"name":"a","to":"keluar"})).0,
+        200
+    );
+    assert_eq!(
+        std::fs::read(root.join("keluar/a.png")).unwrap(),
+        std::fs::read(root.join("a.png")).unwrap()
+    );
+    assert_eq!(get(p, "/file/a.aseprite").0, 200);
+    assert_eq!(get(p, "/file/a.tangan.aseprite").0, 404);
+    assert_eq!(post(p, "/api/import", json!({"data":"AAAA"})).0, 400);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 #[test]
 fn alur_studio_dan_penjagaannya() {
     let root = std::env::temp_dir().join(format!("uniblend-studio-{}", std::process::id()));
@@ -35,6 +123,8 @@ fn alur_studio_dan_penjagaannya() {
         "/",
         "/app.js",
         "/penampil.js",
+        "/lukis.js",
+        "/lukis.css",
         "/api/examples",
         "/api/folder",
     ] {

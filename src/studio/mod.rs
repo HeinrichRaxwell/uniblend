@@ -1,6 +1,7 @@
 //! Studio: halaman web lokal untuk melihat, mengubah, dan mengekspor aset.
 //! Server HTTP kecil yang hanya mendengarkan di 127.0.0.1.
 use crate::bangun::{CONTOH, Laporan};
+use crate::lukis;
 use crate::proyek::Proyek;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -12,7 +13,11 @@ use std::time::Duration;
 const HALAMAN: &str = include_str!("index.html");
 const PENAMPIL: &str = include_str!("penampil.js");
 const APLIKASI: &str = include_str!("app.js");
+const EDITOR: &str = include_str!("lukis.js");
+const GAYA: &str = include_str!("lukis.css");
 const MAKS_BADAN: usize = 128 * 1024;
+/// gambar dikirim sebagai piksel, jadi jauh lebih besar dari resep
+const MAKS_GAMBAR: usize = 32 << 20;
 const MAKS_KEPALA: u64 = 16 * 1024;
 
 pub struct Studio {
@@ -86,7 +91,11 @@ fn baca(aliran: &mut impl Read) -> Option<Permintaan> {
             _ => {}
         }
     }
-    if panjang > MAKS_BADAN {
+    let batas = match p.jalur.as_str() {
+        "/api/art" | "/api/import" => MAKS_GAMBAR,
+        _ => MAKS_BADAN,
+    };
+    if panjang > batas {
         return None;
     }
     p.badan = vec![0; panjang];
@@ -105,6 +114,8 @@ fn jenis_hasil(nama: &str) -> Option<&'static str> {
         "glb" if sah => Some("model/gltf-binary"),
         "png" if sah => Some("image/png"),
         "wav" if sah => Some("audio/wav"),
+        "json" if sah => Some("application/json"),
+        "aseprite" if sah => Some("application/octet-stream"),
         _ => None,
     }
 }
@@ -129,6 +140,22 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
         ("GET", "/") => balas(200, "text/html; charset=utf-8", HALAMAN),
         ("GET", "/app.js") => balas(200, "text/javascript; charset=utf-8", APLIKASI),
         ("GET", "/penampil.js") => balas(200, "text/javascript; charset=utf-8", PENAMPIL),
+        ("GET", "/lukis.js") => balas(200, "text/javascript; charset=utf-8", EDITOR),
+        ("GET", "/lukis.css") => balas(200, "text/css; charset=utf-8", GAYA),
+        ("GET", "/api/art") => {
+            let nama = tanya.strip_prefix("name=").unwrap_or("");
+            match proyek.baca(nama) {
+                Ok(r) => match lukis::buka(&r, &proyek.root) {
+                    Ok(d) => json_balas(d),
+                    Err(e) => galat(422, &e),
+                },
+                Err(e) => galat(404, &e),
+            }
+        }
+        ("GET", "/api/version") => match proyek.baca(tanya.strip_prefix("name=").unwrap_or("")) {
+            Ok(r) => json_balas(json!(lukis::versi(&r, &proyek.root))),
+            Err(e) => galat(404, &e),
+        },
         ("GET", "/api/folder") => json_balas(json!(proyek.root.display().to_string())),
         ("GET", "/api/assets") => json_balas(json!(proyek.daftar())),
         ("GET", "/api/examples") => json_balas(json!(
@@ -159,7 +186,7 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                 _ => galat(404, "tidak ada"),
             }
         }
-        ("POST", "/api/build" | "/api/export") => {
+        ("POST", "/api/build" | "/api/export" | "/api/art" | "/api/import") => {
             // formulir dari situs lain tidak bisa mengirim JSON tanpa izin CORS
             if !p.jenis.starts_with("application/json") {
                 return galat(415, "harus application/json");
@@ -175,6 +202,15 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
             };
             let teks = |n: &str| b[n].as_str().unwrap_or("").to_string();
             let nama = teks("name");
+            if jalur == "/api/import" {
+                return match lukis::dari_base64(&teks("data")).and_then(|d| lukis::impor(&d)) {
+                    Ok(d) => json_balas(d),
+                    Err(e) => galat(400, &e),
+                };
+            }
+            if jalur == "/api/art" {
+                return simpan_gambar(&proyek, &nama, &b);
+            }
             if jalur == "/api/export" {
                 return match proyek.ekspor(&[nama], &teks("to")) {
                     Ok((ke, file)) => json_balas(json!({"ok": true, "to": ke, "files": file})),
@@ -194,6 +230,47 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
             }
         }
         _ => galat(404, "tidak ada"),
+    }
+}
+
+fn simpan_gambar(proyek: &Proyek, nama: &str, b: &Value) -> Balasan {
+    // versi yang dipegang editor harus sama dengan di disk, supaya perubahan AI tidak tertimpa
+    let kini = match proyek.ada(nama) {
+        Ok(true) => proyek.baca(nama).ok(),
+        Ok(false) => None,
+        Err(e) => return galat(400, &e),
+    };
+    let kini = kini.map(|r| lukis::versi(&r, &proyek.root));
+    if kini.as_deref() != b["version"].as_str() {
+        return galat(
+            409,
+            if b["version"].is_null() {
+                "nama aset sudah dipakai"
+            } else {
+                "aset berubah di luar editor"
+            },
+        );
+    }
+    let hasil = lukis::susun(nama, b).and_then(|s| {
+        let l = proyek.simpan_lukisan(nama, &s)?;
+        let tepi = if b["smooth"] == json!(true) {
+            lukis::buka(&s.resep, &proyek.root)?["outlineCels"].take()
+        } else {
+            Value::Null
+        };
+        Ok((s, l, tepi))
+    });
+    match hasil {
+        Ok((s, l, tepi)) => json_balas(json!({
+            "ok": true,
+            "version": lukis::versi(&s.resep, &proyek.root),
+            "recipe": s.resep,
+            "summary": l.ringkas,
+            "warnings": l.peringatan,
+            "files": l.file,
+            "outlineCels": tepi,
+        })),
+        Err(e) => galat(422, &e),
     }
 }
 

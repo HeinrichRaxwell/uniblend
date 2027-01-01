@@ -7,6 +7,7 @@ mod efek;
 pub mod geo;
 mod keluar;
 mod lagu;
+mod lukis;
 pub mod mcp;
 mod orang;
 pub mod proyek;
