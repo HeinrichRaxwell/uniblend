@@ -66,9 +66,10 @@ pub fn ubah(
             .iter()
             .find(|p| p.id == w[0] || p.en == w[0])
             .ok_or_else(|| format!("perintah '{}' tidak dikenal", w[0]))?;
-        if p.id == "mat" && matches!(kunci, "warna" | "color") {
+        let berwarna = p.id == "mat" || (m == Macam::Cel2d && p.id != "cel2d");
+        if berwarna && matches!(kunci, "warna" | "color") {
             if w.len() < 3 {
-                return Err(format!("bahan '{nama}' belum punya warna"));
+                return Err(format!("'{nama}' belum punya warna"));
             }
             w[2] = nilai.into();
         } else {

@@ -1,0 +1,7 @@
+cel2d jamur size=128 frames=8 fps=10 outline=#2a1626 thickness=2.6
+capsule batang #f0dcc0 p=50,62,50,84 r=11,14 shade=#c9a98c
+oval topi #c8413f at=50,46 r=32,22 shade=#8a2340 bob=2,0
+oval bintik_a #f7e6cf at=38,42 r=6,5 no_outline=1 bob=2,0
+oval bintik_b #f7e6cf at=60,36 r=5,4 no_outline=1 bob=2,0
+oval mata_a #2a1626 at=45,70 r=2,3.4 no_outline=1
+oval mata_b #2a1626 at=56,70 r=2,3.4 no_outline=1

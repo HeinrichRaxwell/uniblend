@@ -8,17 +8,23 @@ function Penampil(canvas) {
   const prog = gl.createProgram();
   gl.attachShader(prog, shader(gl.VERTEX_SHADER, `#version 300 es
     layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 j; layout(location=3) in vec4 w;
+    layout(location=4) in vec2 uv; layout(location=5) in vec4 c; out vec3 pp; out vec2 tt; out vec3 cc;
     uniform mat4 vp, model, bone[20]; uniform bool skin; out vec3 nn;
     void main() { mat4 m = model; if (skin) m = w.x*bone[int(j.x)] + w.y*bone[int(j.y)] + w.z*bone[int(j.z)] + w.w*bone[int(j.w)];
-      nn = mat3(m) * n; gl_Position = vp * m * vec4(p, 1.0); }`));
+      nn = mat3(m) * n; vec4 q = m * vec4(p, 1.0); pp = q.xyz; tt = uv; cc = c.rgb; gl_Position = vp * q; }`));
   gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, `#version 300 es
-    precision mediump float; in vec3 nn; uniform vec3 color; out vec4 o;
-    void main() { vec3 n = normalize(nn); if (!gl_FrontFacing) n = -n;
+    precision highp float; in vec3 nn, pp, cc; in vec2 tt; uniform vec3 color, nyala; uniform bool gambar; uniform sampler2D dasar, tonjol; out vec4 o;
+    void main() { vec3 n = normalize(nn), color = color * cc; if (!gl_FrontFacing) n = -n;
+      if (gambar) { color *= pow(texture(dasar, tt).rgb, vec3(2.2));
+        // arah tekstur di permukaan dihitung dari turunan layar, jadi file tidak perlu membawa tangen
+        vec3 dx = dFdx(pp), dy = dFdy(pp); vec2 ux = dFdx(tt), uy = dFdy(tt); vec3 a = cross(dy, n), b = cross(n, dx);
+        vec3 T = a * ux.x + b * uy.x, B = a * ux.y + b * uy.y; float k = max(dot(T, T), dot(B, B));
+        vec3 t = texture(tonjol, tt).xyz * 2.0 - 1.0; if (k > 0.0) n = normalize(T * inversesqrt(k) * t.x - B * inversesqrt(k) * t.y + n * t.z); }
       float l = 0.38 + 0.62*max(dot(n, normalize(vec3(-0.4,0.8,0.55))), 0.0) + 0.12*max(dot(n, vec3(0.8,0.1,-0.6)), 0.0);
-      o = vec4(pow(color*l, vec3(1.0/2.2)), 1.0); }`));
+      o = vec4(pow(min(color*l + nyala, 1.0), vec3(1.0/2.2)), 1.0); }`));
   gl.linkProgram(prog);
   const u = n => gl.getUniformLocation(prog, n);
-  const U = { vp: u('vp'), model: u('model'), bone: u('bone'), skin: u('skin'), color: u('color') };
+  const U = { vp: u('vp'), model: u('model'), bone: u('bone'), skin: u('skin'), color: u('color'), nyala: u('nyala'), gambar: u('gambar'), dasar: u('dasar'), tonjol: u('tonjol') };
 
   const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
     o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3]; return o; };
@@ -37,7 +43,11 @@ function Penampil(canvas) {
     const tipe = { 5121: Uint8Array, 5125: Uint32Array, 5126: Float32Array };
     const acc = i => { const a = g.accessors[i], v = g.bufferViews[a.bufferView], T = tipe[a.componentType];
       const n = a.count * lebar[a.type]; return new T(buf.slice(bin + v.byteOffset, bin + v.byteOffset + n * T.BYTES_PER_ELEMENT)); };
-    return { g, acc };
+    const tekstur = (g.images || []).map(async i => { const v = g.bufferViews[i.bufferView];
+      const b = await createImageBitmap(new Blob([new Uint8Array(buf, bin + v.byteOffset, v.byteLength)], { type: i.mimeType }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, b);
+      gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); return t; });
+    return { g, acc, tekstur };
   }
   const attr = (loc, data, size, type) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc);
@@ -87,7 +97,9 @@ function Penampil(canvas) {
         o.skin.joints.forEach((j, i) => b.set(mul(dunia[j], o.skin.ibm.subarray(i * 16, i * 16 + 16)), i * 16));
         gl.uniformMatrix4fv(U.bone, false, b); }
       gl.uniformMatrix4fv(U.model, false, dunia[o.node]);
-      gl.uniform3fv(U.color, o.warna); gl.bindVertexArray(o.vao); gl.drawElements(gl.TRIANGLES, o.n, gl.UNSIGNED_INT, 0);
+      gl.uniform3fv(U.color, o.warna); gl.uniform3fv(U.nyala, o.nyala); gl.uniform1i(U.gambar, o.tekstur ? 1 : 0);
+      if (o.tekstur) o.tekstur.forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
+      gl.uniform1i(U.dasar, 0); gl.uniform1i(U.tonjol, 1); gl.bindVertexArray(o.vao); gl.drawElements(gl.TRIANGLES, o.n, gl.UNSIGNED_INT, 0);
     }
   }
 
@@ -97,6 +109,7 @@ function Penampil(canvas) {
   canvas.addEventListener('pointermove', e => { if (!geser) return; yaw += (e.clientX - geser[0]) * 0.01;
     pitch = Math.max(-1.4, Math.min(1.5, pitch + (e.clientY - geser[1]) * 0.01)); geser = [e.clientX, e.clientY]; });
   canvas.addEventListener('wheel', e => { e.preventDefault(); jauh = Math.max(0.2, Math.min(5, jauh * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+  gl.vertexAttrib4f(5, 1, 1, 1, 1); // tanpa warna titik berarti putih
   requestAnimationFrame(gambar);
 
   return {
@@ -106,11 +119,12 @@ function Penampil(canvas) {
       const g_ = ++giliran;
       const buf = await (await fetch(url)).arrayBuffer();
       if (g_ !== giliran) return null;
-      const { g, acc } = parse(buf);
-      if (scene) scene.objek.forEach(o => gl.deleteVertexArray(o.vao));
+      const { g, acc, tekstur: janji } = parse(buf), tekstur = await Promise.all(janji);
+      if (g_ !== giliran) { tekstur.forEach(t => gl.deleteTexture(t)); return null; }
+      if (scene) { scene.objek.forEach(o => gl.deleteVertexArray(o.vao)); scene.tekstur.forEach(t => gl.deleteTexture(t)); }
       const objek = [], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
       const skins = (g.skins || []).map(s => ({ joints: s.joints, ibm: acc(s.inverseBindMatrices) }));
-      scene = { g, objek, anim: [] };
+      scene = { g, objek, anim: [], tekstur };
       clip = -1;
       const diam = pose(0);
       g.nodes.forEach((n, i) => { if (n.mesh === undefined) return;
@@ -120,9 +134,14 @@ function Penampil(canvas) {
           const pos = acc(p.attributes.POSITION);
           attr(0, pos, 3, gl.FLOAT); attr(1, acc(p.attributes.NORMAL), 3, gl.FLOAT);
           if (skin) { attr(2, acc(p.attributes.JOINTS_0), 4, gl.UNSIGNED_BYTE); attr(3, acc(p.attributes.WEIGHTS_0), 4, gl.FLOAT); }
+          const { TEXCOORD_0: uv, COLOR_0: wc } = p.attributes;
+          if (uv !== undefined) attr(4, acc(uv), 2, gl.FLOAT);
+          if (wc !== undefined) { const a = g.accessors[wc], d = acc(wc), k = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, k); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, a.type === 'VEC3' ? 3 : 4, a.componentType, a.componentType !== gl.FLOAT, 0, 0); }
           const ix = acc(p.indices), eb = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
-          const warna = g.materials[p.material].pbrMetallicRoughness.baseColorFactor.slice(0, 3);
-          objek.push({ vao, n: ix.length, node: i, skin, warna });
+          const mat = g.materials[p.material], warna = mat.pbrMetallicRoughness.baseColorFactor.slice(0, 3), dasar = mat.pbrMetallicRoughness.baseColorTexture;
+          const ambil = t => tekstur[g.textures[t.index].source];
+          objek.push({ vao, n: ix.length, node: i, skin, warna, nyala: mat.emissiveFactor || [0, 0, 0], tekstur: dasar && mat.normalTexture ? [ambil(dasar), ambil(mat.normalTexture)] : null });
           const m = skin ? null : diam[i];
           for (let k = 0; k < pos.length; k += 3) for (let a = 0; a < 3; a++) {
             const v = m ? m[a] * pos[k] + m[4+a] * pos[k+1] + m[8+a] * pos[k+2] + m[12+a] : pos[k+a];

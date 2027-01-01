@@ -14,6 +14,8 @@ Membuat aset game dari resep teks pendek: benda 3D, karakter kartun, sprite 2D, 
 
 Ikon, tombol, dan tile 2D (`art`), efek suara (`sfx`), gerak lari, lompat, dan pukul untuk karakter, serta animasi banyak engsel untuk hewan dan robot. Gambar 2D juga punya layer, palet, dan tag animasi, dan keluar sebagai `.png`, `.aseprite`, dan `.json`. Contohnya: `hati`, `tombol`, `rumput`, `koin_putar`, `slime`, `koin`, `lompat`, `ledakan`, `robot`.
 
+Bahan bisa bertekstur (`tex`), efek gambar dibuat dengan `vfx`, dan sprite 2D halus bergaris tinta dengan `cel2d`. Warna dan angka bersama satu proyek ditulis sekali di `game.dna`, lalu dipakai sebagai `$nama`.
+
 ## Pasang
 
 Butuh Rust 1.95 atau lebih baru.
@@ -57,7 +59,7 @@ claude mcp add uniblend -- uniblend mcp --root .
 
 Lalu minta, misalnya, "buat peti kayu yang bisa dibuka". Alatnya: `buat`, `ubah`, `lihat`, `contoh`, `ekspor`. Server hanya menulis di dalam `--root`.
 
-Bentuk yang tersedia: kotak, bentuk putar, busur, garis luar yang ditebalkan (`extrude`), pipa (`pipe`), bentuk lebur untuk hewan dan batu (`blob`), dan pohon. Semua bisa diputar (`rotate`). Gayanya low-poly dan kartun, bukan realistis.
+Bentuk yang tersedia: kotak, bentuk putar, busur, garis luar yang ditebalkan (`extrude`), pipa (`pipe`), bentuk lebur untuk hewan dan batu (`blob`), dan pohon. Ada juga jubah berongga (`loft`) dan bentuk lebur yang bisa dicekungkan (`sculpt`). Semua bisa diputar (`rotate`), ditempel ke bagian lain (`on`), dicerminkan (`symmetry`), dan dipecah (`fracture`). Gayanya low-poly dan kartun, bukan realistis.
 
 Salah ketik ditolak dengan saran:
 

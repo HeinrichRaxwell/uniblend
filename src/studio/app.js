@@ -1,12 +1,16 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const JENIS = { art: 'Gambar', object: 'Objek 3D', character: 'Karakter', song: 'Musik', sfx: 'Efek suara' };
+const JENIS = { art: 'Gambar', object: 'Objek 3D', character: 'Karakter', song: 'Musik', sfx: 'Efek suara', vfx: 'Efek visual', cel2d: 'Sprite halus' };
 const MULAI = {
   object: 'mat kayu #9a6236 roughness=.75\nbox kotak kayu size=1,1,1 at=0,.5,0 bevel=.06\n',
   character: 'character tokoh hair=messy\ncolor skin=#d99a6c hair=#2a1c17 shirt=#3f7f6b pants=#35507c shoes=#f2eee6\nmotion idle walk run jump\n',
   song: 'song bpm=104 key=C scale=minor\nchords 1 6 4 5\nmelody 5 - 3 - 1 - 2 3 | 4 - 3 - 1 - - . | 6 - 5 - 4 - 3 1 | 2 - - 3 2 - . .\npluck 1.3.5.3.1.3.5.3.\nbass 1.....1.5...1...\ndrum k...s...k.k.s...\n',
   sfx: 'sfx bunyi\ntone wave=square freq=520,880 time=.12 vol=.5 decay=4\n',
 };
+Object.assign(MULAI, {
+  vfx: 'vfx ledakan style=burst color=#f2803c core=#fff3c4 frames=10 size=96\n',
+  cel2d: 'cel2d jamur size=128 frames=8 fps=10 outline=#2a1626 thickness=2.6\ncapsule batang #f0dcc0 p=50,62,50,84 r=11,14 shade=#c9a98c\noval topi #c8413f at=50,46 r=32,22 shade=#8a2340 bob=2,0\noval bintik_a #f7e6cf at=38,42 r=6,5 no_outline=1 bob=2,0\noval bintik_b #f7e6cf at=60,36 r=5,4 no_outline=1 bob=2,0\noval mata_a #2a1626 at=45,70 r=2,3.4 no_outline=1\noval mata_b #2a1626 at=56,70 r=2,3.4 no_outline=1\n',
+});
 const penampil = Penampil($('gl'));
 let terbuka = null, sprite = [], semua = [], contoh = [], saring = '', dipilih = new Set();
 
@@ -52,7 +56,7 @@ function lalu(d) {
 function gambarSampul(jenis, url) {
   const s = el('span', { className: 'sampul' });
   if (['song', 'sfx'].includes(jenis)) s.append(ikon(jenis));
-  else s.append(el('img', { src: url, alt: '', loading: 'lazy', className: jenis === 'art' ? 'piksel' : '', onerror: e => e.target.replaceWith(ikon(jenis)) }));
+  else s.append(el('img', { src: url, alt: '', loading: 'lazy', className: ['art', 'vfx'].includes(jenis) ? 'piksel' : '', onerror: e => e.target.replaceWith(ikon(jenis)) }));
   return s;
 }
 function kartu() {
@@ -173,18 +177,18 @@ $('pustaka').ondrop = e => { e.preventDefault(); const f = e.dataTransfer.files[
 
 // ---- membuka satu aset
 // lembar frame mendatar; tiap frame sprite dari model 3D berbentuk kotak
-function lembar(url, nama) {
+function lembar(url, nama, sisi = 96, jumlah = 0) {
   const c = el('canvas'), img = new Image();
   img.onload = () => {
-    const h = img.height, n = Math.max(1, Math.round(img.width / h)), w = img.width / n, x = c.getContext('2d');
-    c.width = w; c.height = h; c.style.width = c.style.height = '96px';
+    const h = img.height, n = jumlah || Math.max(1, Math.round(img.width / h)), w = img.width / n, x = c.getContext('2d');
+    c.width = w; c.height = h; c.style.width = c.style.height = sisi + 'px';
     let i = 0;
     const tik = () => { x.clearRect(0, 0, w, h); x.drawImage(img, i * w, 0, w, h, 0, 0, w, h); i = (i + 1) % n; };
     tik();
     if (n > 1) sprite.push(setInterval(tik, 110));
   };
   img.src = url;
-  return el('figure', {}, c, nama);
+  return el('figure', {}, c, nama || '');
 }
 function klip(l) {
   const k = $('klip');
@@ -205,9 +209,13 @@ async function tampilkan(a, tetap) {
   }
   editor.tutup(); simpanan('');
   const wav = a.files.find(f => f.endsWith('.wav')), glb = a.files.find(f => f === a.name + '.glb');
-  if (wav) { mode('suara'); return muatSuara(url(wav), a.kind === 'song', tetap); }
+  if (wav) { mode('suara'); return pilihSuara(a, url, tetap); }
+  if (a.sheetFrames) {
+    mode('lembar');
+    return $('sprite').replaceChildren(lembar(url(a.name + '.png'), '', 384, a.sheetFrames));
+  }
   mode('model');
-  $('extra').replaceChildren(...a.files.filter(f => f.endsWith('.png')).map(f => lembar(url(f), f)));
+  $('extra').replaceChildren(...a.files.filter(f => f.endsWith('.png') && !f.endsWith('_normal.png')).map(f => lembar(url(f), f)));
   if (!penampil) return status('Browser ini tidak mendukung WebGL2, jadi pratinjau 3D tidak tampil.', true);
   if (!glb) return penampil.kosong();
   const l = await penampil.muat(url(glb), tetap);
@@ -231,6 +239,20 @@ $('formEkspor').onsubmit = coba(async e => {
 
 // ---- suara
 let puncak = [];
+const SUASANA = { '': 'Lengkap', _calm: 'Tenang', _combat: 'Tegang', _boss: 'Bos' };
+function pilihSuara(a, url, tetap) {
+  const ada = Object.keys(SUASANA).filter(k => a.files.includes(`${a.name}${k}.wav`));
+  // ganti suasana di tengah lagu: posisinya dipertahankan, seperti di dalam game
+  const pakai = async (k, t) => {
+    const s = $('suara'), di = s.currentTime, jalan = !s.paused;
+    [...$('stem').children].forEach((b, i) => b.setAttribute('aria-pressed', ada[i] === k));
+    await muatSuara(url(`${a.name}${k}.wav`), a.kind === 'song', t);
+    if (t && di) s.currentTime = di;
+    if (t && jalan) s.play();
+  };
+  $('stem').replaceChildren(...(ada.length > 1 ? ada : []).map(k => el('button', { className: 'pil', textContent: SUASANA[k], onclick: () => pakai(k, true) })));
+  return pakai('', tetap);
+}
 async function muatSuara(url, ulang, tetap) {
   const s = $('suara');
   s.pause(); s.src = url;

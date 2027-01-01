@@ -3,7 +3,7 @@
 use crate::bangun::{self, TANGAN};
 use crate::lukis;
 use crate::proyek::Proyek;
-use crate::tabel::{self, Macam};
+use crate::tabel;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -13,16 +13,6 @@ use std::time::UNIX_EPOCH;
 
 const SAMPAH: &str = ".sampah";
 const MAKS_SAMPUL: usize = 400;
-
-pub fn jenis(resep: &str) -> &'static str {
-    match tabel::macam(resep) {
-        Macam::Benda => "object",
-        Macam::Orang => "character",
-        Macam::Lagu => "song",
-        Macam::Efek => "sfx",
-        Macam::Gambar => "art",
-    }
-}
 
 /// gambar kecil untuk kartu aset. Hasilnya diingat menurut isi resep dan lukisannya.
 pub fn sampul(resep: &str, sumber: &Path) -> Result<Vec<u8>, String> {
@@ -56,7 +46,7 @@ impl Proyek {
                     .ok()
                     .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                     .map_or(0, |d| d.as_secs());
-                let v = json!({"name": n, "kind": jenis(&resep), "modified": waktu, "version": lukis::versi(&resep, &self.root)});
+                let v = json!({"name": n, "kind": tabel::macam(&resep).nama(), "modified": waktu, "version": lukis::versi(&resep, &self.root)});
                 Some((waktu, n, v))
             })
             .collect();

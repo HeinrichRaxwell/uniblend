@@ -1,0 +1,11 @@
+# tekstur PBR, pecahan yang siap dihancurkan, dan kristal menyala
+mat bata #a06a52 tex=brick wear=.35
+mat batu #8b8f96 tex=stone wear=.3
+mat kayu #7a5233 tex=wood wear=.3
+mat kristal #6fe3ff emissive=#39c6f0 roughness=.2
+lathe alas batu p=0,0;1.15,0;1.05,.3;0,.3 seg=10 collider=mesh
+lathe badan bata p=0,0;.82,0;.72,1.7;0,1.7 on=alas.top seg=10
+lathe bibir batu p=0,0;.92,0;.98,.22;0,.22 on=badan.top seg=10
+box gigi batu size=.3,.34,.26 at=0,2.39,.78 n=6 bevel=.03
+box pintu kayu size=.5,.9,.12 at=0,.75,.8 bevel=.04
+extrude permata kristal p=-.2,0;0,-.35;.2,0;0,.45 depth=.2 at=0,2.95,0

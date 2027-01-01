@@ -1,8 +1,10 @@
 //! Jembatan antara resep `art` dan editor: resep dibuka jadi layer piksel,
 //! lalu susunan dari editor ditulis balik ke resep. Baris bentuk milik AI atau orang
 //! tidak ditulis ulang, hanya dipindah; lukisan tangan disimpan di file terpisah.
+//! Nilai dibaca dengan `$nama` dari game.dna sudah terisi, tapi yang ditulis tetap `$nama`.
 use crate::ase::{self, Berkas};
 use crate::bangun::{self, TANGAN};
+use crate::dna::{self, Dna};
 use crate::mcp::base64;
 use crate::seni::{self, ARAH, Campur, Layer, Tag};
 use crate::tabel::{self, Macam, Perintah};
@@ -48,7 +50,7 @@ pub fn dari_base64(s: &str) -> Result<Vec<u8>, String> {
     Ok(o)
 }
 
-/// semua file lukisan yang disebut resep
+/// semua file lukisan yang disebut resep; `$nama` harus sudah terisi
 fn berkas_lukisan(resep: &str) -> BTreeSet<String> {
     resep
         .lines()
@@ -63,7 +65,12 @@ fn berkas_lukisan(resep: &str) -> BTreeSet<String> {
 pub fn versi(resep: &str, sumber: &Path) -> String {
     let mut h = DefaultHasher::new();
     resep.hash(&mut h);
-    for b in berkas_lukisan(resep) {
+    // game.dna hanya berpengaruh ke resep yang memakai variabelnya
+    if resep.contains('$') {
+        dna::isi(sumber).hash(&mut h);
+    }
+    let jadi = dna::terapkan(resep, sumber).unwrap_or_else(|_| resep.into());
+    for b in berkas_lukisan(&jadi) {
         bangun::lukisan_mentah(sumber, &b).ok().hash(&mut h);
     }
     format!("{:016x}", h.finish())
@@ -90,7 +97,7 @@ pub fn buka(resep: &str, sumber: &Path) -> Result<Value, String> {
     if tabel::macam(resep) != Macam::Gambar {
         return Err("aset ini bukan gambar 2D".into());
     }
-    let seragam = tabel::seragamkan(resep)?;
+    let seragam = tabel::seragamkan(&dna::terapkan(resep, sumber)?)?;
     let g = seni::gambar(&seragam, &|b| bangun::lukisan(sumber, b), true)?;
     let atur = |id: &str, kunci: &str| {
         seragam
@@ -153,8 +160,8 @@ fn nilai(baris: &str, p: &Perintah, id: &str) -> Option<String> {
         .map(|(_, v)| v.to_string())
 }
 /// ganti, tambah, atau hapus satu kunci; bagian baris yang lain dan komentarnya tetap
-fn pasang(baris: &str, p: &Perintah, id: &str, baru: Option<String>) -> String {
-    if nilai(baris, p, id) == baru {
+fn pasang(baris: &str, p: &Perintah, id: &str, baru: Option<String>, dna: &Dna) -> String {
+    if nilai(&dna.baris(baris), p, id) == baru {
         return baris.to_string();
     }
     let isi = tabel::tanpa_komentar(baris);
@@ -198,9 +205,44 @@ struct Urai {
     blok: Vec<Blok>,
 }
 
-fn urai(resep: &str) -> Result<Urai, String> {
+fn nama_baris(baris: &str) -> String {
+    tabel::tanpa_komentar(baris)
+        .split_whitespace()
+        .nth(1)
+        .unwrap_or("")
+        .into()
+}
+/// Daftar warna untuk ditulis ke resep. Warna yang berasal dari `$nama` di `lama` tetap ditulis `$nama`.
+fn palet_hemat(lama: &str, baru: &[String], dna: &Dna) -> String {
+    let mut variabel: Vec<(&str, Vec<String>)> = lama
+        .split(',')
+        .filter(|t| t.contains('$'))
+        .map(|t| {
+            let isi = dna.baris(t).to_ascii_lowercase();
+            (t, isi.split(',').map(String::from).collect())
+        })
+        .collect();
+    // variabel berisi beberapa warna didahulukan
+    variabel.sort_by_key(|v| std::cmp::Reverse(v.1.len()));
+    let (mut o, mut i) = (vec![], 0);
+    while i < baru.len() {
+        match variabel.iter().find(|v| baru[i..].starts_with(&v.1)) {
+            Some((nama, isi)) => {
+                o.push(*nama);
+                i += isi.len()
+            }
+            None => {
+                o.push(&baru[i]);
+                i += 1
+            }
+        }
+    }
+    o.join(",")
+}
+
+fn urai(resep: &str, dna: &Dna) -> Result<Urai, String> {
     let mut u = Urai::default();
-    for b in resep.lines() {
+    for b in resep.trim_start_matches('\u{feff}').lines() {
         let p = perintah(b);
         if u.kepala.is_empty() {
             match p {
@@ -220,11 +262,7 @@ fn urai(resep: &str) -> Result<Urai, String> {
             Some("palet") => u.palet = Some(b.into()),
             Some("tag") => u.tag.push(b.into()),
             Some("lapis") => u.blok.push(Blok {
-                nama: tabel::tanpa_komentar(b)
-                    .split_whitespace()
-                    .nth(1)
-                    .unwrap_or("")
-                    .into(),
+                nama: nama_baris(&dna.baris(b)),
                 kepala: Some(b.into()),
                 isi: vec![],
             }),
@@ -243,11 +281,11 @@ fn urai(resep: &str) -> Result<Urai, String> {
 
 /// `peta[baru] = lama`: pindahkan `frames=` di baris bentuk mengikuti susunan frame baru.
 /// None berarti bentuknya tidak tampil di frame mana pun lagi.
-fn pindah_frame(baris: &str, peta: &[Option<usize>]) -> Option<String> {
+fn pindah_frame(baris: &str, peta: &[Option<usize>], dna: &Dna) -> Option<String> {
     let Some(p) = perintah(baris) else {
         return Some(baris.into());
     };
-    let Some(lama) = nilai(baris, p, "frame") else {
+    let Some(lama) = nilai(&dna.baris(baris), p, "frame") else {
         return Some(baris.into());
     };
     let lama: Vec<usize> = lama
@@ -261,7 +299,7 @@ fn pindah_frame(baris: &str, peta: &[Option<usize>]) -> Option<String> {
         .filter(|(_, l)| l.is_some_and(|l| lama.contains(&(l + 1))))
         .map(|(i, _)| (i + 1).to_string())
         .collect();
-    (!baru.is_empty()).then(|| pasang(baris, p, "frame", Some(baru.join(","))))
+    (!baru.is_empty()).then(|| pasang(baris, p, "frame", Some(baru.join(",")), dna))
 }
 
 fn larik<'a>(v: &'a Value, n: &str) -> Result<&'a Vec<Value>, String> {
@@ -287,9 +325,14 @@ pub struct Susunan {
 
 /// Dokumen editor menjadi resep dan file lukisan. `source` adalah resep asal dokumen itu,
 /// sumber semua baris bentuk, jadi undo di editor tetap berlaku sesudah resepnya berubah.
-pub fn susun(nama: &str, d: &Value) -> Result<Susunan, String> {
+pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
     let sumber = d["source"].as_str().ok_or("'source' belum ada")?;
-    let mut u = urai(sumber)?;
+    let dna = Dna::buka(sumber, folder)?;
+    dna.terapkan(sumber)?;
+    // nilai dibandingkan sesudah `$nama` terisi; baris yang nilainya sama tidak ditulis ulang
+    let nilai = |b: &str, p: &Perintah, id: &str| nilai(&dna.baris(b), p, id);
+    let pasang = |b: &str, p: &Perintah, id: &str, v| pasang(b, p, id, v, &dna);
+    let mut u = urai(sumber, &dna)?;
     let p = perintah(&u.kepala).ok_or("baris art tidak terbaca")?;
     let inggris = u.kepala.split_whitespace().next() == Some(p.en);
     let (w, h) = (
@@ -366,11 +409,7 @@ pub fn susun(nama: &str, d: &Value) -> Result<Susunan, String> {
         }
         let arah = nilai(b, pt, "arah").unwrap_or("forward".into());
         tag_lama.push((
-            tabel::tanpa_komentar(b)
-                .split_whitespace()
-                .nth(1)
-                .unwrap_or("")
-                .to_string(),
+            nama_baris(&dna.baris(b)),
             dari,
             sampai,
             ARAH.iter().position(|a| *a == arah).unwrap_or(0) as u8,
@@ -438,7 +477,9 @@ pub fn susun(nama: &str, d: &Value) -> Result<Susunan, String> {
         let lama = nilai(&asal, pp, "daftar").unwrap_or_default();
         let mut b = asal.clone();
         if lama.to_ascii_lowercase() != palet.join(",") {
-            b = pasang(&b, pp, "daftar", Some(palet.join(",")));
+            let mentah = self::nilai(&asal, pp, "daftar").unwrap_or_default();
+            let hemat = palet_hemat(&mentah, &palet, &dna);
+            b = pasang(&b, pp, "daftar", Some(hemat));
         }
         let ketat = d["strict"] == json!(true);
         if (nilai(&b, pp, "ketat").as_deref() == Some("1")) != ketat {
@@ -479,7 +520,7 @@ pub fn susun(nama: &str, d: &Value) -> Result<Susunan, String> {
             Some(k) => {
                 let isi = tabel::tanpa_komentar(&k).to_string();
                 let mut w: Vec<&str> = isi.split_whitespace().collect();
-                if w.get(1) == Some(&baru) {
+                if nama_baris(&dna.baris(&k)) == baru {
                     k
                 } else {
                     w[1] = baru;
@@ -525,7 +566,7 @@ pub fn susun(nama: &str, d: &Value) -> Result<Susunan, String> {
                 if tetap {
                     o.push(b.clone())
                 } else {
-                    o.extend(pindah_frame(b, &peta))
+                    o.extend(pindah_frame(b, &peta, &dna))
                 }
             }
             continue;

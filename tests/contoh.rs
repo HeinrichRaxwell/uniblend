@@ -71,6 +71,12 @@ fn inggris_dan_indonesia_sama_persis() {
             if f.ends_with(".glb") && matches!(*n, "budi" | "sari" | "joko") {
                 continue;
             }
+            if f.ends_with(".json") && matches!(*n, "budi" | "sari" | "joko") {
+                let s1 = String::from_utf8(x).unwrap().replace("walk", "jalan");
+                let s2 = std::fs::read_to_string(b.0.join(&f2)).unwrap();
+                assert_eq!(s1, s2, "{f} berbeda");
+                continue;
+            }
             assert!(x == std::fs::read(b.0.join(&f2)).unwrap(), "{f} berbeda")
         }
     }

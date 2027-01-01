@@ -4,6 +4,7 @@ use crate::bangun::{self, CONTOH, Laporan};
 use crate::lukis;
 use crate::proyek::Proyek;
 use crate::pustaka;
+use crate::tabel;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -123,12 +124,13 @@ fn jenis_hasil(nama: &str) -> Option<&'static str> {
 }
 
 fn laporan(nama: &str, resep: String, l: Result<Laporan, String>) -> Value {
+    let jenis = tabel::macam(&resep).nama();
     match l {
         Ok(l) => {
-            json!({"name": nama, "kind": pustaka::jenis(&resep), "recipe": resep, "ok": true, "summary": l.ringkas, "warnings": l.peringatan, "files": l.file, "frames": l.frames})
+            json!({"name": nama, "recipe": resep, "kind": jenis, "ok": true, "summary": l.ringkas, "warnings": l.peringatan, "files": l.file, "frames": l.frames, "sheetFrames": l.frame_lembar})
         }
         Err(e) => {
-            json!({"name": nama, "kind": pustaka::jenis(&resep), "recipe": resep, "ok": false, "error": e, "files": []})
+            json!({"name": nama, "recipe": resep, "kind": jenis, "ok": false, "error": e, "files": []})
         }
     }
 }
@@ -184,7 +186,7 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
         ("GET", "/api/examples") => json_balas(json!(
             CONTOH
                 .iter()
-                .map(|c| json!({"name": c.0, "about": c.1, "recipe": c.2, "kind": pustaka::jenis(c.2)}))
+                .map(|c| json!({"name": c.0, "about": c.1, "recipe": c.2, "kind": tabel::macam(c.2).nama()}))
                 .collect::<Vec<_>>()
         )),
         ("GET", "/api/asset") => {
@@ -293,7 +295,7 @@ fn simpan_gambar(proyek: &Proyek, nama: &str, b: &Value) -> Balasan {
             },
         );
     }
-    let hasil = lukis::susun(nama, b).and_then(|s| {
+    let hasil = lukis::susun(nama, b, &proyek.root).and_then(|s| {
         let l = proyek.simpan_lukisan(nama, &s)?;
         let tepi = if b["smooth"] == json!(true) {
             lukis::buka(&s.resep, &proyek.root)?["outlineCels"].take()
