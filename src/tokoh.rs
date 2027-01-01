@@ -626,7 +626,7 @@ fn dari_bentuk(bentuk: &[Bentuk], bagian: &mut [Bagian]) -> Result<(), String> {
             Kaki
         } else if t.1 <= 2 * kb[1] + 2 && bentuk[i].luas * 4 >= bentuk[badan].luas {
             Kepala
-        } else if bentuk[i].panjang() * 2 >= kb[3] - kb[1] + 1
+        } else if bentuk[i].panjang() * 2 > kb[3] - kb[1]
             && bentuk[i].tegak()
             && k[1] >= kb[1] - 2
             && bentuk[i].luas * 2 < bentuk[badan].luas

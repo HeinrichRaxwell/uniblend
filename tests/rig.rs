@@ -163,9 +163,7 @@ fn urutan_dan_gambar_pengganti() {
 
 #[test]
 fn rig_tanpa_gerak_tidak_mengubah_gambar() {
-    let polos = contoh("kesatria")
-        .replace("size=32 ", "size=32 ")
-        .to_string();
+    let polos = contoh("kesatria").to_string();
     let bersendi = polos
         .replace("layer badan ", "layer badan joint=16,24 ")
         .replace("layer kepala ", "layer kepala parent=badan joint=16,15 ");

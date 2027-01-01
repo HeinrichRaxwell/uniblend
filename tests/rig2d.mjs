@@ -103,6 +103,9 @@ try {
       await kirim('/api/build', { name: 'satu', recipe: satu });
       const s = await buka('satu'), u = await kirim('/api/rig2d', { ...bungkus(s), action: aksi });
       if (!u.anims || !u.anims.length || u.tags[0].name !== aksi) throw new Error(JSON.stringify(u).slice(0, 300));
+      // lukisan tangan yang belum tersimpan memberi gerak yang sama dengan bentuk resep
+      const t = await kirim('/api/rig2d', { ...bungkus({ ...s, name: 'belum', layers: s.layers.map(l => ({ ...l, hand: true })) }), action: aksi });
+      if (JSON.stringify(t.anims) !== JSON.stringify(u.anims)) { salah++; console.log(`BEDA gerak lukisan ${aksi}`); }
       continue;
     }
     const beda = bandingkan(d, await ambilPng(nama));
