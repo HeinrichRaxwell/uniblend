@@ -14,6 +14,19 @@ Membuat aset game dari resep teks pendek: benda 3D, karakter kartun, sprite 2D, 
 
 Ikon, tombol, dan tile 2D (`art`), efek suara (`sfx`), gerak lari, lompat, dan pukul untuk karakter, serta animasi banyak engsel untuk hewan dan robot. Gambar 2D juga punya layer, palet, dan tag animasi, dan keluar sebagai `.png`, `.aseprite`, dan `.json`. Contohnya: `hati`, `tombol`, `rumput`, `koin_putar`, `slime`, `koin`, `lompat`, `ledakan`, `robot`.
 
+## Tileset
+
+```text
+tileset padang size=16 variations=4 seed=3
+base tanah color=#a9764a texture=dirt
+terrain rumput color=#5fa844 texture=grass edge=grass depth=4 shade=2
+```
+
+Dari satu atau dua bahan jadi 47 ubin yang semuanya bersambung (`tiles=16` untuk jalan atau pagar selebar satu petak). Contohnya: `padang`, `tebing` (platformer, dengan `cap`), `jalan`. Pakai `from=nama` sebagai ganti `color=`/`texture=` untuk mengisi dengan aset `art` berukuran sama di folder yang sama, termasuk lukisan tangannya; frame berikutnya jadi variasi. Buat ulang tileset setelah aset itu berubah.
+
+- **Godot 4**: taruh `nama.tres` dan `nama.png` di satu folder (jalur gambarnya relatif), pakai `.tres` sebagai TileSet, lalu lukis dengan terrain-nya. Ubin `base` tidak punya terrain: taruh sebagai ubin biasa. Belum ada bentuk tabrakan.
+- **Mesin lain**: di `nama.json`, jumlahkan `bits` tetangga yang terisi (n=1, ne=2, e=4, se=8, s=16, sw=32, w=64, nw=128). `index[jumlah]` adalah nomor ubin; kolom = nomor % `columns`, baris = nomor / `columns`. Tambah `variation_step` × k untuk variasi ke-k. `base` adalah ubin dasar, atau null.
+
 ## Pasang
 
 Butuh Rust 1.95 atau lebih baru.

@@ -35,6 +35,10 @@ palette colors=#rrggbb,#rrggbb strict=0|1 : strict menolak warna di luar palet
 tag nama frames=dari,sampai direction=forward|reverse|pingpong ms=   art ms=100 = lama frame, atau satu angka per frame: ms=100,80,200
 layer nama file=aset.tangan.aseprite : lukisan tangan user dari studio. Jangan hapus atau isi bentuk; taruh bentuk di layer lain
 Hasil: .png (lembar mendatar), .aseprite (layer, palet, tag; bisa dibuka di Aseprite), .json
+TILESET (file sendiri): tile yang otomatis bersambung. Hasil .png, .json (index per tetangga), .tres (terrain Godot 4), _peta.png
+tileset nama size=8..64 tiles=47|16 variations=1..8 seed= (16 = jalan/pagar selebar satu petak)
+terrain nama color=#rrggbb texture=flat|grass|dirt|sand|stone|brick|water detail=0..1 edge=grass|stone|soft|straight depth= rim= shade= round=
+base nama color= texture= : di bawah terrain, opsional   cap nama color= depth= : tudung di sisi atas, untuk platformer. Ganti color/texture dengan from=nama_art (ukuran sama, mend=1 menjahit pinggir)
 EFEK SUARA (file sendiri)
 sfx nama
 tone wave=square|sine|saw|triangle|noise freq=300,900 (meluncur) time= vol=0..1 start= decay=
