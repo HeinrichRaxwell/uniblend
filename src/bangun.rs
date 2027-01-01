@@ -323,6 +323,9 @@ pub fn bangun_dari(
             "nama '{nama}' hanya boleh a-z, 0-9, dan _, paling panjang 64"
         ));
     }
+    if nama == "gaya" && crate::gaya::milik_proyek(folder) {
+        return Err("nama 'gaya' dipakai gaya proyek (gaya.json). Pakai nama lain".into());
+    }
     std::fs::create_dir_all(folder)
         .map_err(|e| format!("tidak bisa membuat {}: {e}", folder.display()))?;
     let s = Sementara::baru(folder)?;

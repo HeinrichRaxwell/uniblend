@@ -79,6 +79,8 @@ function kartu() {
   p.hidden = !dipilih.size;
   p.replaceChildren(el('span', { textContent: `${dipilih.size} dipilih` }),
     el('button', { className: 'btn', textContent: 'Salin ke folder ekspor', onclick: coba(async () => { const r = await api('/api/export', { names: [...dipilih], to: 'ekspor' }); dipilih.clear(); kartu(); kabar(`${r.files.length} file disalin ke ${r.to}`); }) }),
+    el('button', { className: 'btn', textContent: 'Jadikan acuan gaya', title: 'Aset baru akan dibandingkan dengan gaya gambar-gambar ini', hidden: ![...dipilih].every(n => semua.some(a => a.name === n && a.kind === 'art')),
+      onclick: coba(async () => { await api('/api/style', { names: [...dipilih] }); const n = dipilih.size; dipilih.clear(); kartu(); kabar(`Gaya proyek dipelajari dari ${n} gambar`); }) }),
     el('button', { className: 'btn', textContent: 'Hapus', onclick: coba(() => buang([...dipilih])) }),
     el('button', { className: 'btn', textContent: 'Batal', onclick: () => { dipilih.clear(); kartu(); } }));
 }

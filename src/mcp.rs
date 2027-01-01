@@ -66,6 +66,12 @@ impl Server {
                     "lihat" => self.lihat(a),
                     "contoh" => contoh(a),
                     "ekspor" => self.ekspor(a),
+                    "periksa" => wajib(a, "nama")
+                        .and_then(|n| self.proyek.periksa(n))
+                        .map(|t| vec![teks(crate::kritik::ringkas(&t))]),
+                    "gaya" => daftar(a, "nama")
+                        .and_then(|n| self.proyek.pelajari_gaya(&n))
+                        .map(|g| vec![teks(g.ringkas())]),
                     n => {
                         return Some(
                             json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":format!("alat '{n}' tidak ada")}}),
@@ -109,6 +115,11 @@ impl Server {
     }
 
     fn lihat(&self, a: &Value) -> Result<Vec<Value>, String> {
+        if a["teks"] == json!(true) {
+            let kecil = a["kecil"].as_u64().unwrap_or(1) as usize;
+            let o = crate::mata::Opsi::baca(a["kotak"].as_str(), kecil)?;
+            return Ok(vec![teks(self.proyek.teks(wajib(a, "nama")?, &o)?)]);
+        }
         let resep = self.proyek.baca(wajib(a, "nama")?)?;
         if a["gambar"] != json!(true) {
             let l = bangun::cek_dari(wajib(a, "nama")?, &resep, &self.proyek.root)?;
@@ -202,8 +213,8 @@ fn alat() -> Value {
         ),
         alat(
             "lihat",
-            "Resep dan ukuran aset. gambar=true memberi PNG kecil (dari='grid' memberi 4 sudut sekaligus).",
-            json!({"nama":s("aset"),"gambar":b("minta gambar (memakan token)"),"dari":{"type":"string","enum":["depan","samping","belakang","atas","putar","grid"]}}),
+            "Resep dan ukuran aset. gambar=true memberi PNG kecil (dari='grid' memberi 4 sudut sekaligus). teks=true memberi piksel art sebagai teks: baris kolom:isi, misalnya 14 5:2a8b.",
+            json!({"nama":s("aset"),"teks":b("art sebagai teks"),"kotak":s("x,y,lebar,tinggi, untuk teks"),"kecil":{"type":"integer","description":"1 sel = sekian piksel, untuk teks"},"gambar":b("minta gambar (memakan token)"),"dari":{"type":"string","enum":["depan","samping","belakang","atas","putar","grid"]}}),
             &["nama"]
         ),
         alat(
@@ -217,6 +228,18 @@ fn alat() -> Value {
             "Buat ulang aset ke folder lain di dalam proyek, misalnya Assets/Aset di Unity.",
             json!({"nama":l("aset"),"ke":s("folder relatif terhadap --root")}),
             &["nama", "ke"]
+        ),
+        alat(
+            "periksa",
+            "Kritik terukur untuk art: letak masalah dan perbaikannya. Pakai setelah buat atau ubah.",
+            json!({"nama":s("aset")}),
+            &["nama"]
+        ),
+        alat(
+            "gaya",
+            "Pelajari gaya proyek dari art yang disetujui user. Sesudahnya 'periksa' juga menilai kecocokan gaya.",
+            json!({"nama":l("aset yang disetujui")}),
+            &["nama"]
         ),
     ])
 }

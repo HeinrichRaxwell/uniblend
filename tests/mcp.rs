@@ -64,7 +64,7 @@ fn alur_lengkap() {
     );
     assert_eq!(r.len(), 13, "pemberitahuan tidak dibalas");
     assert_eq!(r[0]["result"]["protocolVersion"], "2025-06-18");
-    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 5);
+    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 7);
     assert!(teks(&r[2]).starts_with("OK"), "{}", r[2]);
     assert!(galat(&r[3]) && teks(&r[3]).contains("sudah ada"));
     assert!(teks(&r[4]).contains("2.00x1.00x1.00"), "{}", r[4]);
@@ -85,6 +85,42 @@ fn alur_lengkap() {
     assert!(galat(&r[10]));
     assert!(teks(&r[11]).contains("hinge"));
     assert_eq!(r[12]["error"]["code"], -32601);
+
+    let bola = "art bola size=32 outline=#000000\ncircle color=#3050c0 at=16.5,16.5 radius=10\n";
+    let setuju = bola
+        .replace("#000000", "#101840")
+        .replace("16.5,16.5", "16,16");
+    let r = kirim(
+        &root,
+        &[
+            panggil(1, "buat", json!({"nama":"bola","resep":bola})),
+            panggil(2, "buat", json!({"nama":"setuju","resep":setuju})),
+            panggil(3, "periksa", json!({"nama":"bola"})),
+            panggil(4, "gaya", json!({"nama":["setuju"]})),
+            panggil(5, "periksa", json!({"nama":"bola"})),
+            panggil(6, "lihat", json!({"nama":"bola","teks":true})),
+            panggil(
+                7,
+                "lihat",
+                json!({"nama":"bola","teks":true,"kotak":"0,0,8,x"}),
+            ),
+            panggil(8, "periksa", json!({"nama":"kotak"})),
+            panggil(9, "gaya", json!({"nama":[]})),
+            panggil(10, "buat", json!({"nama":"gaya","resep":bola})),
+        ],
+    );
+    assert!(teks(&r[2]).contains("tonjol f1 16,6 1x1"), "{}", r[2]);
+    assert!(!teks(&r[2]).contains("gaya_garis"));
+    assert!(teks(&r[3]).starts_with("OK gaya dari 1 aset"), "{}", r[3]);
+    assert!(teks(&r[4]).contains("gaya_garis") && teks(&r[4]).contains("outline=#"));
+    assert!(
+        teks(&r[5]).starts_with("32x32\na#3050c0 b#000000\n"),
+        "{}",
+        r[5]
+    );
+    for r in &r[6..] {
+        assert!(galat(r), "{r}");
+    }
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(std::env::temp_dir(), root.join("keluar")).unwrap();

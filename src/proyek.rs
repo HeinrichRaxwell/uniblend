@@ -1,6 +1,8 @@
 //! Folder proyek: tempat resep dan hasilnya. Dipakai server MCP dan studio,
 //! jadi aturan nama dan batas folder hanya ditulis di sini.
 use crate::bangun::{self, Laporan};
+use crate::gaya::Gaya;
+use crate::kritik::{self, Temuan};
 use std::path::{Component, Path, PathBuf};
 
 pub struct Proyek {
@@ -110,6 +112,28 @@ impl Proyek {
         }
         let tampil = tujuan.strip_prefix(&self.root).unwrap_or(&tujuan);
         Ok((tampil.display().to_string(), file))
+    }
+
+    /// kritik terukur untuk gambar 2D; ikut menilai gaya kalau proyek punya `gaya.json`
+    pub fn periksa(&self, nama: &str) -> Result<Vec<Temuan>, String> {
+        let resep = self.baca(nama)?;
+        kritik::periksa(&resep, &self.root, Gaya::muat(&self.root)?.as_ref())
+    }
+
+    /// pelajari gaya dari aset yang sudah disetujui, lalu simpan di `gaya.json`
+    pub fn pelajari_gaya(&self, nama: &[String]) -> Result<Gaya, String> {
+        let aset = nama
+            .iter()
+            .map(|n| Ok((n.clone(), self.baca(n)?, self.root.as_path())))
+            .collect::<Result<Vec<_>, String>>()?;
+        let g = crate::gaya::belajar(&aset)?;
+        g.simpan(&self.root)?;
+        Ok(g)
+    }
+
+    /// gambar 2D sebagai teks
+    pub fn teks(&self, nama: &str, o: &crate::mata::Opsi) -> Result<String, String> {
+        crate::mata::teks(&self.baca(nama)?, &self.root, o)
     }
 
     /// folder di dalam proyek; `..`, jalur mutlak, dan symlink yang keluar ditolak

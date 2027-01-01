@@ -38,6 +38,7 @@ palette colors=#rrggbb,#rrggbb strict=0|1 : strict menolak warna di luar palet
 tag nama frames=dari,sampai direction=forward|reverse|pingpong ms=   art ms=100 = lama frame, atau satu angka per frame: ms=100,80,200
 layer nama file=aset.tangan.aseprite : lukisan tangan user dari studio. Jangan hapus atau isi bentuk; taruh bentuk di layer lain
 Hasil: .png (lembar mendatar), .aseprite (layer, palet, tag; bisa dibuka di Aseprite), .json
+Setelah buat atau ubah art, panggil periksa: letak masalah (fFRAME x,y LxT [layer]) dan perbaikannya. lihat teks=true: `14 5:2a8b.` = baris 14 mulai kolom 5, dua a, delapan b, satu kosong
 TILESET (file sendiri): tile yang otomatis bersambung. Hasil .png, .json (index per tetangga), .tres (terrain Godot 4), _peta.png
 tileset nama size=8..64 tiles=47|16 variations=1..8 seed= (16 = jalan/pagar selebar satu petak)
 terrain nama color=#rrggbb texture=flat|grass|dirt|sand|stone|brick|water detail=0..1 edge=grass|stone|soft|straight depth= rim= shade= round=

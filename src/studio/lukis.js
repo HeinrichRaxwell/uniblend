@@ -110,7 +110,7 @@ function Lukis(pakai) {
   let z = 1, ox = 0, oy = 0, pasDulu = true, diatur = false; // diatur: pengguna sudah memperbesar atau menggeser sendiri
   let urung = [], ulang = [];
   let kotor = false, menyimpan = null, tunda = 0, putar = 0, putarTag = null, konflik = false, urutan = 0, idBaru = 1;
-  let tembolok = [], terjadwal = false, tirus = 1;
+  let tembolok = [], terjadwal = false, tirus = 1, sorot = null, tundaPeriksa = 0;
 
   const layer = () => doc.layers.find(l => l.id === aktif) || doc.layers[doc.layers.length - 1];
   const indeks = () => doc.layers.indexOf(layer());
@@ -232,6 +232,12 @@ function Lukis(pakai) {
       }
       ctx.setLineDash([]);
     }
+    if (sorot && sorot.frame === f) {
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 4 * tirus; const t = 3 * tirus;
+      ctx.strokeRect(ox + sorot.x * z - t, oy + sorot.y * z - t, sorot.w * z + 2 * t, sorot.h * z + 2 * t);
+      ctx.strokeStyle = warnaTema('--aksen'); ctx.lineWidth = 2 * tirus; ctx.strokeRect(ox + sorot.x * z - t, oy + sorot.y * z - t, sorot.w * z + 2 * t, sorot.h * z + 2 * t);
+      ctx.lineWidth = 1;
+    }
     if (tikus && !geserTampilan && alat !== 'pilih') {
       const s = ['pensil', 'hapus', 'bayang', 'garis'].includes(alat) ? ukuran : 1, o = s >> 1;
       ctx.strokeStyle = '#000'; ctx.strokeRect(ox + (tikus[0] - o) * z - 0.5, oy + (tikus[1] - o) * z - 0.5, s * z + 1, s * z + 1);
@@ -270,7 +276,7 @@ function Lukis(pakai) {
   }
   const ubahLapis = (id, baru, catatan) => ubah({ layers: doc.layers.map(l => l.id === id ? { ...l, ...baru } : l) }, catatan);
   function berubah() {
-    kotor = true; urutan++;
+    kotor = true; urutan++; sorot = null;
     pakai.simpanan('Belum tersimpan');
     clearTimeout(tunda);
     if (!konflik) tunda = setTimeout(simpan, 700);
@@ -309,7 +315,7 @@ function Lukis(pakai) {
         versi = r.version;
         if (u === urutan) { kotor = false; pakai.simpanan('Tersimpan'); }
         else tunda = setTimeout(simpan, 300);
-        pakai.tersimpan(r);
+        pakai.tersimpan(r); jadwalPeriksa();
         if (d.smooth && r.outlineCels) {
           const t = await Promise.all(r.outlineCels.map(bongkar));
           if (doc === d) { doc = { ...doc, outlineCels: t }; segar(); if (!putar) garisWaktu(); }
@@ -364,7 +370,7 @@ function Lukis(pakai) {
     f = Math.min(f, d.ms.length - 1);
     const tangan = d.layers.filter(l => l.hand);
     aktif = (d.layers.find(l => l.name === nama) || tangan[tangan.length - 1] || d.layers[d.layers.length - 1]).id;
-    berhenti(); pita(); panel(); segar();
+    berhenti(); pita(); panel(); segar(); jadwalPeriksa();
     pakai.simpanan('Tersimpan');
   }
   async function buka(nama) { pasangDoc(await ambil(nama), true); }
@@ -387,6 +393,30 @@ function Lukis(pakai) {
     d.versi = r.version;
     pasangDoc(d, true);
     pakai.tersimpan(r);
+  }
+
+  // ---- kritik terukur dari mesin; gambar besar hanya diperiksa kalau diminta
+  function jadwalPeriksa() {
+    clearTimeout(tundaPeriksa); sorot = null;
+    if (doc.width * doc.height * doc.ms.length <= 262144) tundaPeriksa = setTimeout(periksa, 500);
+    else $('temuan').replaceChildren(buat('li', {}, buat('button', { className: 'btn', textContent: 'Periksa sekarang', onclick: periksa })));
+  }
+  async function periksa() {
+    const d = doc, v = versi;
+    if (!d) return;
+    try {
+      const l = await pakai.api('/api/critique?name=' + encodeURIComponent(d.name));
+      if (!doc || doc.name !== d.name || versi !== v || kotor) return;
+      const tingkat = { high: 'Perlu diperbaiki', medium: 'Sebaiknya diperbaiki', low: 'Saran' };
+      $('temuan').replaceChildren(...(l.length ? l.map(t => buat('li', { className: t.severity }, buat('button', { tekan: false, onclick: e => {
+        const nyala = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+        $('temuan').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', false)); e.currentTarget.setAttribute('aria-pressed', nyala);
+        sorot = nyala && t.frame ? { ...t, frame: t.frame - 1 } : null;
+        if (sorot) { berhenti(); keFrame(sorot.frame); }
+        segar();
+      } }, buat('small', { textContent: tingkat[t.severity] + (t.frame && d.ms.length > 1 ? `, frame ${t.frame}` : '') }), t.message, t.fix ? buat('em', { textContent: t.fix }) : null)))
+        : [buat('li', { className: 'redup', textContent: 'Tidak ada masalah teknis yang terdeteksi.' })]));
+    } catch (e) { $('temuan').replaceChildren(buat('li', { className: 'redup', textContent: 'Belum bisa diperiksa: ' + e.message })); }
   }
 
   // ---- perubahan dari luar (AI agent, editor teks)
@@ -1020,6 +1050,6 @@ function Lukis(pakai) {
     buka, baru, muatUlang, undo, redo, simpan,
     nama: () => doc && doc.name,
     gantiTema() { papanCatur = null; segar(); },
-    tutup() { clearTimeout(tunda); clearTimeout(putar); putar = 0; doc = null; kotor = false; konflik = false; },
+    tutup() { clearTimeout(tunda); clearTimeout(tundaPeriksa); sorot = null; clearTimeout(putar); putar = 0; doc = null; kotor = false; konflik = false; },
   };
 }

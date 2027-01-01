@@ -149,6 +149,8 @@ body[data-mode=dua]:not(.resep) #panel2d { display:flex; } body[data-mode=dua]:n
 #lapisan .mini { width:28px; height:28px; display:grid; place-items:center; background:var(--meja); border-radius:4px; flex:none; }
 #lapisan small { color:var(--redup); } #lapisan input { flex:1; margin:3px 0; } #lapisan .ikon { width:16px; height:16px; }
 .sifat { display:grid; grid-template-columns:auto minmax(0,1fr) 5ch; gap:6px 12px; align-items:center; margin-top:12px; color:var(--redup); } .sifat span { text-align:right; font-variant-numeric:tabular-nums; } .sifat select { grid-column:2/4; color:var(--teks); }
+#temuan { display:grid; gap:2px; margin:0 -8px; } #temuan button:not(.btn) { display:block; width:100%; text-align:left; background:none; border:0; border-radius:6px; padding:7px 8px; line-height:1.4; font-size:13px; } #temuan button:not(.btn):hover { background:var(--naik); } #temuan button[aria-pressed=true] { background:var(--naik2); }
+#temuan small { display:block; color:var(--redup); } #temuan .high small { color:var(--bahaya); } #temuan em { display:block; font-style:normal; color:var(--redup); margin-top:2px; } #temuan li.redup { padding:0 8px; color:var(--redup); font-size:13px; } #temuan .btn { margin:0 8px; }
 textarea { flex:1; resize:none; line-height:1.6; padding:12px; white-space:pre; background:var(--naik); min-height:180px; }
 #status { margin-top:auto; color:var(--redup); font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; } #status.bad { color:var(--bahaya); font-size:13px; }
 
