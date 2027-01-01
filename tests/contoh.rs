@@ -435,3 +435,52 @@ fn pixel_art_yang_ditolak() {
         &["terlalu berat"],
     );
 }
+
+fn piksel(p: &std::path::Path) -> Vec<u8> {
+    let f = std::io::BufReader::new(std::fs::File::open(p).unwrap());
+    let mut r = png::Decoder::new(f).read_info().unwrap();
+    let mut o = vec![0; r.output_buffer_size().unwrap()];
+    r.next_frame(&mut o).unwrap();
+    o
+}
+
+/// `asli.tangan.aseprite` (indexed, dengan tilemap) dan `asli.png` ditulis oleh kode Aseprite sendiri
+#[test]
+fn lukisan_dari_aseprite_asli() {
+    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+    let d = Folder::baru("asli");
+    let resep = "art a size=32\nlayer Layer_1 file=asli.tangan.aseprite\n";
+    bangun::bangun_dari("a", resep, &d.0, &data).unwrap();
+    assert_eq!(piksel(&d.0.join("a.png")), piksel(&data.join("asli.png")));
+
+    let ubin = "art b size=32\nlayer GroundTiles file=asli.tangan.aseprite\n";
+    bangun::bangun_dari("b", ubin, &d.0, &data).unwrap();
+    let p = piksel(&d.0.join("b.png"));
+    let pekat: Vec<usize> = (0..32 * 32).filter(|i| p[i * 4 + 3] > 0).collect();
+    assert_eq!(pekat.len(), 64, "satu ubin 8x8");
+    assert!(pekat.iter().all(|i| i % 32 < 8 && i / 32 < 8));
+}
+
+#[test]
+fn lukisan_yang_ditolak() {
+    for f in [
+        "../x.tangan.aseprite",
+        "C:/x.tangan.aseprite",
+        "x.aseprite",
+        "x.png",
+    ] {
+        ditolak(&format!("art a\nlayer x file={f}\n"), &["harus berbentuk"]);
+    }
+    ditolak(
+        "art a\nlayer x file=tidak_ada.tangan.aseprite\n",
+        &["tidak ada"],
+    );
+    ditolak(
+        "art a\nlayer x file=x.tangan.aseprite\nrect color=#000000\n",
+        &["baris 3", "layer lain"],
+    );
+    ditolak(
+        "art a frames=3 ms=100,200\nrect color=#000000\n",
+        &["ms berisi 2"],
+    );
+}

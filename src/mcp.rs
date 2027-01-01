@@ -111,10 +111,15 @@ impl Server {
     fn lihat(&self, a: &Value) -> Result<Vec<Value>, String> {
         let resep = self.proyek.baca(wajib(a, "nama")?)?;
         if a["gambar"] != json!(true) {
-            let l = bangun::cek(wajib(a, "nama")?, &resep)?;
+            let l = bangun::cek_dari(wajib(a, "nama")?, &resep, &self.proyek.root)?;
             return Ok(vec![teks(resep), laporan(&l)]);
         }
-        let png = bangun::gambar(&resep, a["dari"].as_str().unwrap_or("putar"), 256)?;
+        let png = bangun::gambar(
+            &resep,
+            a["dari"].as_str().unwrap_or("putar"),
+            256,
+            &self.proyek.root,
+        )?;
         Ok(vec![
             json!({"type":"image","data":base64(&png),"mimeType":"image/png"}),
         ])
@@ -216,7 +221,7 @@ fn alat() -> Value {
     ])
 }
 
-fn base64(d: &[u8]) -> String {
+pub(crate) fn base64(d: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut o = String::with_capacity(d.len().div_ceil(3) * 4);
     for c in d.chunks(3) {

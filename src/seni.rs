@@ -1,13 +1,14 @@
 //! Gambar 2D langsung dari bentuk: ikon, tombol, tile, dan animasi frame demi frame,
 //! dengan layer, palet, dan tag animasi. Koordinat piksel, (0,0) di kiri atas.
 //! Masukannya sudah diperiksa `tabel`.
+use crate::ase::Berkas;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
 const MAKS_KERJA: usize = 60_000_000;
 /// piksel semua layer di semua frame
-const MAKS_PIKSEL: usize = 8_388_608;
-const MAKS_LAPIS: usize = 16;
+pub const MAKS_PIKSEL: usize = 8_388_608;
+pub const MAKS_LAPIS: usize = 16;
 const MAKS_TAG: usize = 16;
 const MAKS_PALET: usize = 256;
 
@@ -43,6 +44,8 @@ pub struct Layer {
     pub pekat: u8,
     pub campur: Campur,
     pub tampak: bool,
+    /// lukisan tangan dari file, bukan bentuk di resep
+    pub tangan: bool,
     /// RGBA satu layer, per frame
     pub cel: Vec<Vec<u8>>,
 }
@@ -55,16 +58,13 @@ pub struct Tag {
     pub arah: u8,
 }
 pub struct Gambar {
-    pub w: usize,
-    pub h: usize,
     pub n: usize,
     /// lembar mendatar, semua layer tampak sudah digabung
     pub piksel: Vec<u8>,
-    pub lapis: Vec<Layer>,
-    /// milidetik per frame
-    pub durasi: Vec<u16>,
-    pub tag: Vec<Tag>,
-    pub palet: Vec<[u8; 3]>,
+    /// ukuran, layer, durasi, palet, dan tag
+    pub isi: Berkas,
+    /// palet ditulis di resep, bukan dikumpulkan dari warna yang dipakai
+    pub palet_resep: bool,
     /// banyak warna berbeda di hasil
     pub warna: usize,
     /// piksel tanpa tetangga sama sekali
@@ -120,7 +120,11 @@ struct Atur {
     pekat: u8,
     campur: Campur,
     tampak: bool,
+    berkas: Option<String>,
 }
+
+/// pengambil file lukisan tangan dari namanya
+pub type Muat<'a> = dyn Fn(&str) -> Result<Berkas, String> + 'a;
 
 fn angka(s: &str) -> Vec<f64> {
     s.split(',').filter_map(|x| x.parse().ok()).collect()
@@ -388,14 +392,16 @@ fn tumpuk(bawah: &mut [u8], atas: &[u8], pekat: u8, campur: Campur) {
     }
 }
 
-pub fn gambar(teks: &str) -> Result<Gambar, String> {
+/// `pisah_tepi`: garis tepi selalu jadi layer sendiri, untuk editor
+pub fn gambar(teks: &str, muat: &Muat, pisah_tepi: bool) -> Result<Gambar, String> {
     let (mut w, mut h, mut jumlah, mut tepi, mut halus) = (64usize, 64usize, 1usize, None, false);
-    let mut ms = 100u16;
+    let mut ms = vec![100u16];
     let mut lapis = vec![Atur {
         nama: "dasar".into(),
         pekat: 255,
         campur: Campur::Normal,
         tampak: true,
+        berkas: None,
     }];
     let mut operasi: Vec<Operasi> = vec![];
     let mut tag: Vec<Tag> = vec![];
@@ -428,7 +434,7 @@ pub fn gambar(teks: &str) -> Result<Gambar, String> {
                 let s = n("s", "64,64");
                 (w, h) = (s[0] as usize, *s.get(1).unwrap_or(&s[0]) as usize);
                 jumlah = n("frame", "1")[0] as usize;
-                ms = n("ms", "100")[0] as u16;
+                ms = n("ms", "100").iter().map(|x| *x as u16).collect();
                 tepi = k.get("tepi").and_then(|s| warna(s));
                 if let Some(c) = tepi {
                     dipakai.push((no + 1, c));
@@ -445,7 +451,7 @@ pub fn gambar(teks: &str) -> Result<Gambar, String> {
             }
             "lapis" => {
                 let nama = nama().ok_or_else(|| salah("layer butuh nama"))?;
-                if lapis.iter().any(|l| l.nama == nama) || nama == "tepi" {
+                if lapis[1..].iter().any(|l| l.nama == nama) || nama == "tepi" {
                     return Err(salah(&format!("nama layer '{nama}' sudah dipakai")));
                 }
                 lapis.push(Atur {
@@ -458,6 +464,7 @@ pub fn gambar(teks: &str) -> Result<Gambar, String> {
                         _ => Campur::Normal,
                     },
                     tampak: n("tampak", "1")[0] >= 1.,
+                    berkas: k.get("berkas").map(|s| s.to_string()),
                 });
                 continue;
             }
@@ -554,6 +561,12 @@ pub fn gambar(teks: &str) -> Result<Gambar, String> {
             }
             x => return Err(salah(&format!("perintah '{x}' tidak dikenal"))),
         };
+        if let Some(l) = lapis.last().filter(|l| l.berkas.is_some()) {
+            return Err(salah(&format!(
+                "layer '{}' berisi lukisan dari file. Taruh bentuk di layer lain",
+                l.nama
+            )));
+        }
         operasi.push(Operasi {
             isi,
             lapis: lapis.len() - 1,
@@ -562,8 +575,11 @@ pub fn gambar(teks: &str) -> Result<Gambar, String> {
                 .map_or(vec![], |s| angka(s).iter().map(|x| *x as usize).collect()),
         });
     }
-    if operasi.is_empty() {
+    if operasi.is_empty() && lapis.iter().all(|l| l.berkas.is_none()) {
         return Err("gambar belum punya bentuk".into());
+    }
+    if ms.len() > 1 && ms.len() != jumlah {
+        return Err(format!("ms berisi {} angka, frame ada {jumlah}", ms.len()));
     }
     if ketat {
         if palet.is_empty() {
@@ -591,6 +607,9 @@ pub fn gambar(teks: &str) -> Result<Gambar, String> {
         lapis.remove(0);
         1
     } else {
+        if lapis[1..].iter().any(|l| l.nama == "dasar") {
+            return Err("nama layer 'dasar' sudah dipakai bentuk di awal resep".into());
+        }
         0
     };
     operasi.iter_mut().for_each(|o| o.lapis -= geser);
@@ -634,14 +653,69 @@ pub fn gambar(teks: &str) -> Result<Gambar, String> {
         );
     }
 
+    let mut peringatan = vec![];
+    let mut berkas: BTreeMap<String, Berkas> = BTreeMap::new();
+    for b in lapis.iter().filter_map(|l| l.berkas.as_ref()) {
+        if !berkas.contains_key(b) {
+            let isi = muat(b)?;
+            if (isi.w, isi.h) != (w, h) {
+                peringatan.push(format!(
+                    "{b} berukuran {}x{}, gambar {w}x{h}: ditaruh dari kiri atas",
+                    isi.w, isi.h
+                ));
+            }
+            if isi.durasi.len() > jumlah {
+                peringatan.push(format!(
+                    "{b} punya {} frame, hanya {jumlah} yang dipakai",
+                    isi.durasi.len()
+                ));
+            }
+            berkas.insert(b.clone(), isi);
+        }
+    }
+
     let (bw, bh) = (w * sampel, h * sampel);
     // satu layer: garis tepi menyatu di layer itu. Lebih dari satu: layer sendiri di dasar
-    let tepi_terpisah = tepi.is_some() && lapis.len() > 1;
+    let tepi_terpisah = tepi.is_some()
+        && (pisah_tepi || lapis.len() > 1 || lapis.iter().any(|l| l.berkas.is_some()));
     let mut cel: Vec<Vec<Vec<u8>>> = lapis.iter().map(|_| vec![]).collect();
     let mut cel_tepi = vec![];
     for f in 0..jumlah {
         let mut gabungan = vec![false; if tepi_terpisah { bw * bh } else { 0 }];
         for (i, l) in lapis.iter().enumerate() {
+            if let Some(b) = &l.berkas {
+                let asal = &berkas[b];
+                let layer = asal.lapis.iter().find(|x| x.nama == l.nama);
+                let layer = layer.ok_or_else(|| format!("layer '{}' tidak ada di {b}", l.nama))?;
+                let mut c = vec![0u8; w * h * 4];
+                // frame yang belum dilukis tetap kosong
+                if let Some(s) = layer.cel.get(f) {
+                    let lebar = w.min(asal.w) * 4;
+                    for y in 0..h.min(asal.h) {
+                        c[y * w * 4..][..lebar].copy_from_slice(&s[y * asal.w * 4..][..lebar]);
+                    }
+                }
+                if tepi_terpisah && l.tampak {
+                    for (j, g) in gabungan.iter_mut().enumerate() {
+                        *g |= c[(j / bw / sampel * w + j % bw / sampel) * 4 + 3] > 0
+                    }
+                }
+                if ketat {
+                    let luar = c.as_chunks::<4>().0.iter();
+                    let luar = luar
+                        .filter(|p| p[3] > 0 && !palet.contains(&[p[0], p[1], p[2]]))
+                        .count();
+                    if luar > 0 {
+                        peringatan.push(format!(
+                            "layer '{}' frame {}: {luar} piksel di luar palet",
+                            l.nama,
+                            f + 1
+                        ));
+                    }
+                }
+                cel[i].push(c);
+                continue;
+            }
             let mut k: Kanvas = vec![None; bw * bh];
             for o in operasi
                 .iter()
@@ -680,6 +754,7 @@ pub fn gambar(teks: &str) -> Result<Gambar, String> {
             pekat: a.pekat,
             campur: a.campur,
             tampak: a.tampak,
+            tangan: a.berkas.is_some(),
             cel,
         })
         .collect();
@@ -691,6 +766,7 @@ pub fn gambar(teks: &str) -> Result<Gambar, String> {
                 pekat: 255,
                 campur: Campur::Normal,
                 tampak: true,
+                tangan: false,
                 cel: cel_tepi,
             },
         );
@@ -723,39 +799,46 @@ pub fn gambar(teks: &str) -> Result<Gambar, String> {
     }
     let warna = warna_hasil.len();
     // tanpa palet dari resep: isi dengan warna yang dipakai, kalau muat
+    let palet_resep = !palet.is_empty();
     if palet.is_empty() {
         let pakai: BTreeSet<[u8; 3]> = warna_hasil.iter().map(|c| [c[0], c[1], c[2]]).collect();
         if pakai.len() <= MAKS_PALET {
             palet = pakai.into_iter().collect();
         }
     }
-    let mut durasi = vec![ms; jumlah];
+    let mut durasi: Vec<u16> = (0..jumlah).map(|i| ms[i.min(ms.len() - 1)]).collect();
     for (dari, sampai, ms) in tag_ms {
         durasi[dari - 1..sampai].iter_mut().for_each(|d| *d = ms);
     }
     Ok(Gambar {
-        w,
-        h,
         n: jumlah,
         piksel,
-        lapis: jadi,
-        durasi,
-        tag,
-        palet,
+        isi: Berkas {
+            w,
+            h,
+            durasi,
+            palet,
+            lapis: jadi,
+            tag,
+            peringatan,
+        },
+        palet_resep,
         warna,
         yatim,
     })
 }
 
+pub const ARAH: [&str; 3] = ["forward", "reverse", "pingpong"];
+
 /// keterangan untuk mesin game: posisi dan durasi frame, tag, dan layer
 pub fn keterangan(g: &Gambar, png: &str) -> String {
-    let arah = ["forward", "reverse", "pingpong"];
+    let (jumlah, g) = (g.n, &g.isi);
     json!({
         "image": png,
         "width": g.w,
         "height": g.h,
-        "frames": (0..g.n).map(|f| json!({"x": f * g.w, "y": 0, "w": g.w, "h": g.h, "ms": g.durasi[f]})).collect::<Vec<_>>(),
-        "tags": g.tag.iter().map(|t| json!({"name": t.nama, "from": t.dari, "to": t.sampai, "direction": arah[t.arah as usize]})).collect::<Vec<_>>(),
+        "frames": (0..jumlah).map(|f| json!({"x": f * g.w, "y": 0, "w": g.w, "h": g.h, "ms": g.durasi[f]})).collect::<Vec<_>>(),
+        "tags": g.tag.iter().map(|t| json!({"name": t.nama, "from": t.dari, "to": t.sampai, "direction": ARAH[t.arah as usize]})).collect::<Vec<_>>(),
         "layers": g.lapis.iter().map(|l| json!({"name": l.nama, "opacity": l.pekat, "blend": l.campur.nama(), "visible": l.tampak})).collect::<Vec<_>>(),
     })
     .to_string()

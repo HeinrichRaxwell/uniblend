@@ -50,8 +50,30 @@ fn aman<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     })
 }
 
+/// akhiran file lukisan tangan. Bertitik, jadi tidak mungkin tertimpa hasil aset lain
+pub const TANGAN: &str = ".tangan.aseprite";
+const MAKS_LUKISAN: u64 = 32 << 20;
+
+/// isi mentah file lukisan tangan di folder resep
+pub fn lukisan_mentah(sumber: &Path, berkas: &str) -> Result<Vec<u8>, String> {
+    if !berkas.strip_suffix(TANGAN).is_some_and(nama_sah) {
+        return Err(format!("file '{berkas}' harus berbentuk nama{TANGAN}"));
+    }
+    let p = sumber.join(berkas);
+    let m = p
+        .symlink_metadata()
+        .map_err(|_| format!("file lukisan {berkas} tidak ada di folder resep"))?;
+    if !m.is_file() || m.len() > MAKS_LUKISAN {
+        return Err(format!("{berkas} bukan file biasa atau terlalu besar"));
+    }
+    std::fs::read(&p).map_err(|e| format!("{berkas}: {e}"))
+}
+pub fn lukisan(sumber: &Path, berkas: &str) -> Result<crate::ase::Berkas, String> {
+    crate::ase::baca(&lukisan_mentah(sumber, berkas)?).map_err(|e| format!("{berkas}: {e}"))
+}
+
 /// periksa dan hitung semua hasil di `folder`, tanpa memindahkan apa pun
-fn hasilkan(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> {
+fn hasilkan(nama: &str, teks: &str, folder: &Path, sumber: &Path) -> Result<Laporan, String> {
     let seragam = tabel::seragamkan(teks)?;
     let ke = |x: &str| {
         folder
@@ -74,10 +96,13 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> {
             l.ringkas = format!("OK efek {nama}: {detik:.2} detik, {} KB", wav.len() / 1024);
         }
         Macam::Gambar => {
-            let g = crate::seni::gambar(&seragam)?;
+            let g = crate::seni::gambar(&seragam, &|b| lukisan(sumber, b), false)?;
             let tulis = |x: &str, isi: &[u8]| std::fs::write(ke(x), isi).map_err(|e| e.to_string());
-            tulis(".png", &crate::seni::png(g.w * g.n, g.h, &g.piksel)?)?;
-            tulis(".aseprite", &crate::ase::tulis(&g)?)?;
+            tulis(
+                ".png",
+                &crate::seni::png(g.isi.w * g.n, g.isi.h, &g.piksel)?,
+            )?;
+            tulis(".aseprite", &crate::ase::tulis(&g.isi)?)?;
             tulis(
                 ".json",
                 crate::seni::keterangan(&g, &format!("{nama}.png")).as_bytes(),
@@ -85,16 +110,17 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> {
             l.frames = g.n;
             l.ringkas = format!(
                 "OK gambar {nama}: {}x{} piksel, {} frame, {} layer, {} warna",
-                g.w,
-                g.h,
+                g.isi.w,
+                g.isi.h,
                 g.n,
-                g.lapis.len(),
+                g.isi.lapis.len(),
                 g.warna
             );
             if g.yatim > 0 {
                 l.peringatan
                     .push(format!("{} piksel berdiri sendiri tanpa tetangga", g.yatim))
             }
+            l.peringatan.extend(g.isi.peringatan);
         }
         Macam::Orang => {
             let (_, s) = crate::orang::baca(&seragam)?;
@@ -201,12 +227,24 @@ fn benda(
 
 /// periksa tanpa menulis ke proyek
 pub fn cek(nama: &str, teks: &str) -> Result<Laporan, String> {
+    cek_dari(nama, teks, Path::new("."))
+}
+/// `sumber`: folder resep, tempat file lukisan tangan
+pub fn cek_dari(nama: &str, teks: &str, sumber: &Path) -> Result<Laporan, String> {
     let s = Sementara::baru(&std::env::temp_dir())?;
-    aman(|| hasilkan(nama, teks, &s.0))
+    aman(|| hasilkan(nama, teks, &s.0, sumber))
 }
 
 /// buat semua hasil di `folder`
 pub fn bangun(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> {
+    bangun_dari(nama, teks, folder, folder)
+}
+pub fn bangun_dari(
+    nama: &str,
+    teks: &str,
+    folder: &Path,
+    sumber: &Path,
+) -> Result<Laporan, String> {
     if !nama_sah(nama) {
         return Err(format!(
             "nama '{nama}' hanya boleh a-z, 0-9, dan _, paling panjang 64"
@@ -215,7 +253,7 @@ pub fn bangun(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> 
     std::fs::create_dir_all(folder)
         .map_err(|e| format!("tidak bisa membuat {}: {e}", folder.display()))?;
     let s = Sementara::baru(folder)?;
-    let l = aman(|| hasilkan(nama, teks, &s.0))?;
+    let l = aman(|| hasilkan(nama, teks, &s.0, sumber))?;
     for f in &l.file {
         std::fs::rename(s.0.join(f), folder.join(f))
             .map_err(|e| format!("tidak bisa menulis {f}: {e}"))?;
@@ -224,7 +262,7 @@ pub fn bangun(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> 
 }
 
 /// gambar PNG kecil untuk dilihat orang atau AI
-pub fn gambar(teks: &str, dari: &str, ukuran: usize) -> Result<Vec<u8>, String> {
+pub fn gambar(teks: &str, dari: &str, ukuran: usize, sumber: &Path) -> Result<Vec<u8>, String> {
     let kamera = match dari {
         "depan" => (0., 0.),
         "samping" => (90., 0.),
@@ -238,8 +276,8 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize) -> Result<Vec<u8>, String> 
     };
     let s = Sementara::baru(&std::env::temp_dir())?;
     if tabel::macam(teks) == Macam::Gambar {
-        let g = crate::seni::gambar(&tabel::seragamkan(teks)?)?;
-        return crate::seni::png(g.w * g.n, g.h, &g.piksel);
+        let g = crate::seni::gambar(&tabel::seragamkan(teks)?, &|b| lukisan(sumber, b), false)?;
+        return crate::seni::png(g.isi.w * g.n, g.isi.h, &g.piksel);
     }
     let ke = s.0.join("lihat.png");
     let ke_s = ke.to_string_lossy().into_owned();

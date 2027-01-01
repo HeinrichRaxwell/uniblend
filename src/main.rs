@@ -53,6 +53,10 @@ fn baca(p: &str) -> Result<(String, String), Gagal> {
         .collect();
     Ok((nama, t))
 }
+/// folder resep, tempat file lukisan tangan
+fn asal(p: &str) -> &Path {
+    Path::new(p).parent().unwrap_or(Path::new("."))
+}
 fn gagal(e: String) -> Gagal {
     (
         1,
@@ -127,11 +131,17 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
     let satu = |a: &[String]| a.first().cloned().ok_or((2, BANTUAN.to_string()));
     match perintah.as_str() {
         "buat" | "cek" => {
-            let (nama, t) = baca(&satu(&a)?)?;
+            let p = satu(&a)?;
+            let (nama, t) = baca(&p)?;
             let l = if perintah == "cek" {
-                bangun::cek(&nama, &t)
+                bangun::cek_dari(&nama, &t, asal(&p))
             } else {
-                bangun::bangun(&nama, &t, &PathBuf::from(ke.unwrap_or_else(|| ".".into())))
+                bangun::bangun_dari(
+                    &nama,
+                    &t,
+                    &PathBuf::from(ke.unwrap_or_else(|| ".".into())),
+                    asal(&p),
+                )
             }
             .map_err(gagal)?;
             if rinci {
@@ -148,9 +158,11 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
             }
         }
         "lihat" => {
-            let (_, t) = baca(&satu(&a)?)?;
+            let p = satu(&a)?;
+            let (_, t) = baca(&p)?;
             let ke = png.ok_or((2, "lihat butuh --png FILE".to_string()))?;
-            let g = bangun::gambar(&t, dari.as_deref().unwrap_or("putar"), 384).map_err(gagal)?;
+            let g = bangun::gambar(&t, dari.as_deref().unwrap_or("putar"), 384, asal(&p))
+                .map_err(gagal)?;
             std::fs::write(&ke, g).map_err(|e| (4, format!("{ke}: {e}")))?;
             println!("OK {ke}");
         }
@@ -161,7 +173,7 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
                 return Err((2, "ubah butuh NAMA.KUNCI=NILAI".into()));
             }
             let baru = uniblend::ubah::ubah(&t, &a[1..], "", &[]).map_err(gagal)?;
-            let l = bangun::cek(&nama, &baru).map_err(gagal)?;
+            let l = bangun::cek_dari(&nama, &baru, asal(&p)).map_err(gagal)?;
             std::fs::write(&p, baru).map_err(|e| (4, format!("{p}: {e}")))?;
             println!("{}", l.ringkas);
         }

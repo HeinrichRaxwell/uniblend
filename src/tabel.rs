@@ -392,7 +392,7 @@ static GAMBAR: &[Perintah] = &[
             k("frame", "frames", B(1., 32.)),
             k("tepi", "outline", Warna),
             k("halus", "smooth", B(0., 1.)),
-            k("ms", "ms", B(10., 10_000.)),
+            k("ms", "ms", D(1, 32, 10., 10_000.)),
         ],
     },
     Perintah {
@@ -414,6 +414,7 @@ static GAMBAR: &[Perintah] = &[
                 Pilih(&["normal", "multiply", "screen", "add"]),
             ),
             k("tampak", "visible", B(0., 1.)),
+            k("berkas", "file", N),
         ],
     },
     Perintah {
@@ -561,7 +562,7 @@ pub fn tanpa_komentar(baris: &str) -> &str {
     }
     baris
 }
-fn warna_sah(s: &str) -> bool {
+pub fn warna_sah(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 

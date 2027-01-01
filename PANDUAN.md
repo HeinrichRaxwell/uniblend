@@ -32,7 +32,8 @@ pixel color= p=x,y;x,y : titik satu per satu     fill color= at=x,y : ember cat 
 dither color= color2= at= size=w,h density=0..1 pattern=bayer|random seed=
 layer nama opacity=0..1 blend=normal|multiply|screen|add visible=0|1 : bentuk sesudahnya masuk layer ini
 palette colors=#rrggbb,#rrggbb strict=0|1 : strict menolak warna di luar palet
-tag nama frames=dari,sampai direction=forward|reverse|pingpong ms=   art ms=100 = lama tiap frame
+tag nama frames=dari,sampai direction=forward|reverse|pingpong ms=   art ms=100 = lama frame, atau satu angka per frame: ms=100,80,200
+layer nama file=aset.tangan.aseprite : lukisan tangan user dari studio. Jangan hapus atau isi bentuk; taruh bentuk di layer lain
 Hasil: .png (lembar mendatar), .aseprite (layer, palet, tag; bisa dibuka di Aseprite), .json
 EFEK SUARA (file sendiri)
 sfx nama
