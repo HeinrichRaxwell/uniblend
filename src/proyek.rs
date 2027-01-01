@@ -3,10 +3,13 @@
 use crate::bangun::{self, Laporan};
 use crate::gaya::Gaya;
 use crate::kritik::{self, Temuan};
+use crate::mesin::{Ekspor, MANIFES, Target};
 use std::path::{Component, Path, PathBuf};
 
 pub struct Proyek {
     pub root: PathBuf,
+    /// dasar tujuan ekspor; sama dengan `root` kecuali pengguna memilih folder lain saat menjalankan
+    pub tujuan: PathBuf,
 }
 
 impl Proyek {
@@ -15,7 +18,25 @@ impl Proyek {
         let root = root
             .canonicalize()
             .map_err(|e| format!("--root {}: {e}", root.display()))?;
-        Ok(Proyek { root })
+        Ok(Proyek {
+            tujuan: root.clone(),
+            root,
+        })
+    }
+
+    /// Ekspor ke folder lain, misalnya proyek Godot. Hanya dari baris perintah, jadi
+    /// AI agent dan halaman studio tidak bisa memilih folder luar sendiri.
+    pub fn ekspor_ke(mut self, folder: Option<&str>) -> Result<Self, String> {
+        if let Some(f) = folder {
+            let p = Path::new(f)
+                .canonicalize()
+                .map_err(|e| format!("--ekspor-ke {f}: {e}"))?;
+            if !p.is_dir() {
+                return Err(format!("--ekspor-ke {f} bukan folder"));
+            }
+            self.tujuan = p
+        }
+        Ok(self)
     }
 
     /// nama aset yang punya resep di folder proyek, urut abjad
@@ -96,11 +117,22 @@ impl Proyek {
     }
 
     /// buat ulang beberapa aset ke folder lain di dalam proyek
-    pub fn ekspor(&self, nama: &[String], ke: &str) -> Result<(String, Vec<String>), String> {
+    pub fn ekspor(&self, nama: &[String], ke: &str, target: Target) -> Result<Ekspor, String> {
         if nama.is_empty() {
             return Err("'nama' belum ada".into());
         }
+        if target == Target::Godot {
+            return crate::mesin::ekspor(self, nama, ke);
+        }
+        if self.tujuan != self.root {
+            // ekspor mentah menimpa tanpa bertanya, jadi tidak untuk folder di luar proyek
+            return Err("folder --ekspor-ke hanya untuk target godot".into());
+        }
         let tujuan = self.di_dalam(ke)?;
+        // satu-satunya nama yang hasilnya bisa menimpa manifes ekspor mesin
+        if nama.iter().any(|n| n == "uniblend") && crate::mesin::punya_manifes(&tujuan) {
+            return Err(format!("aset 'uniblend' akan menimpa {MANIFES} di '{ke}'"));
+        }
         // semua dibaca dulu, supaya tidak ada yang tersalin setengah
         let resep = nama
             .iter()
@@ -111,7 +143,12 @@ impl Proyek {
             file.extend(bangun::bangun_dari(n, &r, &tujuan, &self.root)?.file)
         }
         let tampil = tujuan.strip_prefix(&self.root).unwrap_or(&tujuan);
-        Ok((tampil.display().to_string(), file))
+        Ok(Ekspor {
+            ke: tampil.display().to_string(),
+            ditulis: file.clone(),
+            file,
+            ..Default::default()
+        })
     }
 
     /// kritik terukur untuk gambar 2D; ikut menilai gaya kalau proyek punya `gaya.json`
@@ -137,15 +174,15 @@ impl Proyek {
     }
 
     /// folder di dalam proyek; `..`, jalur mutlak, dan symlink yang keluar ditolak
-    fn di_dalam(&self, rel: &str) -> Result<PathBuf, String> {
+    pub(crate) fn di_dalam(&self, rel: &str) -> Result<PathBuf, String> {
         let p = Path::new(rel);
-        let keluar = || format!("'{rel}' di luar folder proyek {}", self.root.display());
+        let keluar = || format!("'{rel}' di luar folder proyek {}", self.tujuan.display());
         if p.components()
             .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
         {
             return Err(keluar());
         }
-        let penuh = self.root.join(p);
+        let penuh = self.tujuan.join(p);
         let mut ada = penuh.as_path();
         while ada.symlink_metadata().is_err() {
             ada = ada.parent().ok_or_else(keluar)?
@@ -153,7 +190,7 @@ impl Proyek {
         if !ada
             .canonicalize()
             .map_err(|_| keluar())?
-            .starts_with(&self.root)
+            .starts_with(&self.tujuan)
         {
             return Err(keluar());
         }

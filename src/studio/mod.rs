@@ -2,6 +2,7 @@
 //! Server HTTP kecil yang hanya mendengarkan di 127.0.0.1.
 use crate::bangun::{self, CONTOH, Laporan};
 use crate::lukis;
+use crate::mesin::Target;
 use crate::proyek::Proyek;
 use crate::pustaka;
 use crate::tabel;
@@ -189,6 +190,10 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
             }
         }
         ("GET", "/api/folder") => json_balas(json!(proyek.root.display().to_string())),
+        ("GET", "/api/export") => json_balas(json!({
+            "base": proyek.tujuan.display().to_string(),
+            "outside": proyek.tujuan != proyek.root,
+        })),
         ("GET", "/api/library") => json_balas(proyek.pustaka()),
         ("GET", "/api/assets") => json_balas(json!(proyek.daftar())),
         ("GET", "/api/examples") => json_balas(json!(
@@ -278,8 +283,17 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                     Some(l) => l.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
                     None => vec![nama],
                 };
-                return match proyek.ekspor(&banyak, &teks("to")) {
-                    Ok((ke, file)) => json_balas(json!({"ok": true, "to": ke, "files": file})),
+                let hasil = Target::baca(&teks("target"))
+                    .and_then(|t| proyek.ekspor(&banyak, &teks("to"), t));
+                return match hasil {
+                    Ok(e) => json_balas(json!({
+                        "ok": true,
+                        "to": e.ke,
+                        "files": e.file,
+                        "written": e.ditulis,
+                        "removed": e.dihapus,
+                        "notes": e.catatan,
+                    })),
                     Err(e) => galat(400, &e),
                 };
             }
@@ -366,11 +380,16 @@ fn sambungan(mut aliran: TcpStream, proyek: &Mutex<Proyek>, port: u16) {
 impl Studio {
     /// port 0 = pilih port kosong
     pub fn baru(root: &Path, port: u16) -> Result<Self, String> {
+        Studio::dengan_tujuan(root, port, None)
+    }
+
+    /// `ekspor_ke`: folder ekspor di luar proyek, pilihan pengguna di baris perintah
+    pub fn dengan_tujuan(root: &Path, port: u16, ekspor_ke: Option<&str>) -> Result<Self, String> {
         let soket = TcpListener::bind(("127.0.0.1", port))
             .map_err(|e| format!("port {port} tidak bisa dipakai: {e}. Coba --port lain"))?;
         Ok(Studio {
             soket,
-            proyek: Arc::new(Mutex::new(Proyek::buka(root)?)),
+            proyek: Arc::new(Mutex::new(Proyek::buka(root)?.ekspor_ke(ekspor_ke)?)),
         })
     }
 

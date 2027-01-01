@@ -352,7 +352,7 @@ fn game_dna_lewat_mcp() {
     })
     .collect();
     let mut o = vec![];
-    uniblend::mcp::Server::baru(&d.0)
+    uniblend::mcp::Server::baru(&d.0, None)
         .unwrap()
         .jalan(pesan.as_bytes(), &mut o)
         .unwrap();

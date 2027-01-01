@@ -1,4 +1,4 @@
-use super::keluar::{susunan, tetangga};
+use super::keluar::{poligon, susunan, tetangga};
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -197,6 +197,62 @@ fn tres_dan_json_cocok_dengan_atlas() {
         }
     }
     assert!(h.tres.contains("path=\"a.png\""));
+}
+
+/// aturan genap-ganjil
+fn di_dalam(p: &[(f64, f64)], x: f64, y: f64) -> bool {
+    let mut o = false;
+    for i in 0..p.len() {
+        let (a, b) = (p[i], p[(i + 1) % p.len()]);
+        if (a.1 > y) != (b.1 > y) && x < a.0 + (y - a.1) / (b.1 - a.1) * (b.0 - a.0) {
+            o = !o
+        }
+    }
+    o
+}
+
+#[test]
+fn tabrakan_mengikuti_medan_dan_menyambung() {
+    let u = buat(
+        "tileset a size=16 variations=4 seed=5\nterrain b color=#8a6a55 edge=stone depth=2 round=3\ncap c color=#63b04a depth=6\n",
+    );
+    let tepi = u.padat().expect("bertudung tanpa dasar = padat");
+    let d = Dunia::baru(28, 8);
+    let isi = |m: u8| -> Vec<bool> {
+        let p = poligon(ringkas(m, false), 16, tepi);
+        (0..256)
+            .map(|i| di_dalam(&p, (i % 16) as f64 - 7.5, (i / 16) as f64 - 7.5))
+            .collect()
+    };
+    let (mut beda, mut luas) = (0, 0);
+    for (y, x) in (0..d.n - 1).flat_map(|y| (0..d.n - 1).map(move |x| (y, x))) {
+        if !d.ada(x, y) {
+            continue;
+        }
+        let a = isi(d.m(x, y));
+        let t = u.topeng(ringkas(d.m(x, y), false), d.v(x, y, &u));
+        beda += (0..256)
+            .filter(|i| a[*i as usize] != t.di(i % 16, i / 16))
+            .count();
+        luas += 256;
+        if d.ada(x + 1, y) {
+            let b = isi(d.m(x + 1, y));
+            assert!((0..16).all(|i| a[i * 16 + 15] == b[i * 16]), "{x},{y}")
+        }
+        if d.ada(x, y + 1) {
+            let b = isi(d.m(x, y + 1));
+            assert!((0..16).all(|i| a[240 + i] == b[i]), "{x},{y}")
+        }
+    }
+    assert!(beda * 100 < luas * 6, "beda {beda} dari {luas} piksel");
+    let (dengan, tanpa) = (tres(&u, true), tres(&u, false));
+    assert_eq!(
+        dengan.matches("/physics_layer_0/polygon_0/points").count(),
+        47 * 4
+    );
+    assert!(!tanpa.contains("physics_layer"));
+    // tampak atas bisa diinjak
+    assert!(resep(16, "grass", 1, "").padat().is_none());
 }
 
 #[test]

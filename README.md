@@ -61,8 +61,12 @@ terrain rumput color=#5fa844 texture=grass edge=grass depth=4 shade=2
 
 Use `from=name` instead of `color=`/`texture=` to fill with an `art` asset of the same size from the same folder, including its hand-painted layers; extra frames become variations. Rebuild the tileset after changing that asset. `tiles=16` looks only at the four sides and is meant for paths and fences one cell wide. `cap` adds a top layer for platformers.
 
-- **Godot 4**: copy `name.tres` and `name.png` into the same folder (the image path is relative), use the `.tres` as the TileSet and paint with its terrain. The `base` tile has no terrain: place it as a normal tile. No collision shapes are included.
+- **Godot 4**: copy `name.tres` and `name.png` into the same folder (the image path is relative), use the `.tres` as the TileSet and paint with its terrain. The `base` tile has no terrain: place it as a normal tile. No collision shapes are included; the Godot export below adds them to platformer tilesets.
 - **Other engines**: in `name.json`, add up the `bits` of the filled neighbours (n=1, ne=2, e=4, se=8, s=16, sw=32, w=64, nw=128). `index[mask]` is the tile; column = index % `columns`, row = index / `columns`. Add `variation_step` × k for variation k. `base` is the base tile, or null.
+
+## Godot folder elsewhere
+
+`uniblend studio --root my_assets --ekspor-ke D:/games/my_game` lets Godot exports go into that game folder. Only the command line can set it, so an AI agent cannot pick an outside folder by itself.
 
 ## Command line
 
@@ -96,6 +100,29 @@ claude mcp add uniblend -- uniblend mcp --root .
 ```
 
 For other agents that support MCP, run the command `uniblend` with the arguments `mcp --root /path/to/your/project`.
+
+## Using assets in Godot 4
+
+```bash
+uniblend ekspor my-game --ke assets/art --target godot          # every recipe in my-game
+uniblend ekspor my-game slime peti --ke assets/art --target godot
+```
+
+`--ke` is relative to the recipe folder and must stay inside it, so keep the recipes in the Godot project (or above it). Each asset becomes a folder, `assets/art/slime/`:
+
+| Asset | Files | Ready to use |
+|---|---|---|
+| `art`, `vfx`, `cel2d` | `.tscn`, `.tres`, `.png` | `AnimatedSprite2D` with one animation per tag (`default` without tags), frame durations, loop, reverse and pingpong |
+| 3D object, character | `.glb`; with `sprite` lines also `_sprite.tscn`, `_sprite.tres` and PNGs | looping clips loop, `collider=mesh` becomes a static body, sprites use their normal map. No `_lod` files: Godot makes its own |
+| `tileset` | `.tscn`, `.tres`, `.png` | `TileMapLayer` with terrain. Tilesets with `cap` and no `base` also get flat collision |
+| `song` | `.wav`, loop points included; with `stems=yes` also `.tres` | `AudioStreamSynchronized`: calm at 0 dB, combat and boss at -60 dB. Each is a full mix, so crossfade them, do not add them up |
+| `sfx` | `.tres`, `.wav` | `AudioStreamRandomizer` with slight pitch variation |
+
+- Filter: nearest for `art` and sprites rendered from 3D, linear for `smooth=1`, `vfx` and `cel2d`.
+- Origin: at the feet for `art` with tags, `cel2d` and sprites from 3D; at the centre for other `art`, `vfx` and cameras looking down more than 60 degrees.
+- Loop: everything loops except one-shot names (attack, jump, hit, die, open, serang, lompat, buka, ...) and `vfx` `burst` and `slash`. A 3D clip must also end in its starting pose.
+- Export again after changing a recipe. Only changed files are written, files the asset no longer has are removed, and uids stay the same, so your scenes keep working. `uniblend.json` keeps track: commit it, do not edit it. A `.tscn` you edited is never overwritten; an edited `.tres` is, once its asset changes. To customise, instance or inherit the scene instead of editing it.
+- Files Godot creates (`.import`, textures extracted from a GLB) are never touched, also when their source is removed.
 
 ## Using assets in Unity
 

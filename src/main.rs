@@ -3,6 +3,8 @@ use std::process::{Command, Stdio};
 use uniblend::bangun::{self, CONTOH, PANDUAN};
 use uniblend::gaya::Gaya;
 use uniblend::kritik;
+use uniblend::mesin::Target;
+use uniblend::proyek::Proyek;
 use uniblend::studio::Studio;
 
 const BANTUAN: &str = "uniblend - aset game dari resep teks
@@ -15,8 +17,11 @@ const BANTUAN: &str = "uniblend - aset game dari resep teks
   uniblend periksa <file.resep>                        kritik terukur untuk art
   uniblend gaya <file.resep>...                        pelajari gaya proyek dari art yang disetujui
   uniblend ubah <file.resep> NAMA.KUNCI=NILAI...       ganti nilai
+  uniblend ekspor <folder> [ASET...] --ke FOLDER [--target mentah|godot]
+                                                       salin aset (bawaan: semua) ke FOLDER di dalam <folder>
   uniblend contoh [NAMA]                               daftar contoh, atau isinya
   uniblend studio [--root FOLDER] [--port 7878]        buka studio di browser
+  --ekspor-ke FOLDER di ekspor, studio, atau mcp: dasar tujuan ekspor Godot di luar folder aset
   uniblend panduan                                     bahasa resep
   uniblend mcp --root FOLDER                           server untuk AI agent
 ";
@@ -129,6 +134,8 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
     a.retain(|x| x != "--rinci");
     let kotak = opsi(&mut a, "--kotak")?;
     let kecil = opsi(&mut a, "--kecil")?;
+    let target = opsi(&mut a, "--target")?;
+    let luar = opsi(&mut a, "--ekspor-ke")?;
     let teks = a.iter().any(|x| x == "--teks");
     a.retain(|x| x != "--teks");
     if let Some(x) = a
@@ -220,6 +227,26 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
             std::fs::write(&p, baru).map_err(|e| (4, format!("{p}: {e}")))?;
             println!("{}", l.ringkas);
         }
+        "ekspor" => {
+            let folder = PathBuf::from(satu(&a)?);
+            let ke = ke.ok_or((2, "ekspor butuh --ke FOLDER".to_string()))?;
+            let target = Target::baca(target.as_deref().unwrap_or("")).map_err(|e| (2, e))?;
+            if !folder.is_dir() {
+                return Err((4, format!("folder {} tidak ada", folder.display())));
+            }
+            let p = Proyek::buka(&folder)
+                .and_then(|p| p.ekspor_ke(luar.as_deref()))
+                .map_err(|e| (4, e))?;
+            let nama = if a.len() > 1 {
+                a[1..].to_vec()
+            } else {
+                p.daftar()
+            };
+            if nama.is_empty() {
+                return Err((1, format!("GAGAL tidak ada resep di {}", folder.display())));
+            }
+            println!("{}", p.ekspor(&nama, &ke, target).map_err(gagal)?.ringkas());
+        }
         "contoh" => match a.first() {
             None => {
                 for c in CONTOH {
@@ -241,13 +268,15 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
                 .map_or(Ok(7878), |p| p.parse())
                 .map_err(|_| (2, "--port harus angka 0 sampai 65535".to_string()))?;
             let root = root.unwrap_or_else(|| ".".into());
-            let s = Studio::baru(Path::new(&root), port).map_err(|e| (4, e))?;
+            let s = Studio::dengan_tujuan(Path::new(&root), port, luar.as_deref())
+                .map_err(|e| (4, e))?;
             println!("Studio di http://{} (Ctrl+C untuk berhenti)", s.alamat());
             s.jalan();
         }
         "mcp" => {
             let root = root.ok_or((2, "mcp butuh --root FOLDER".to_string()))?;
-            let s = uniblend::mcp::Server::baru(Path::new(&root)).map_err(|e| (4, e))?;
+            let s = uniblend::mcp::Server::baru(Path::new(&root), luar.as_deref())
+                .map_err(|e| (4, e))?;
             s.jalan(std::io::stdin().lock(), std::io::stdout().lock())
                 .map_err(|e| (4, e.to_string()))?;
         }

@@ -102,8 +102,13 @@
   <h2>Ekspor</h2>
   <p>Unduh satu file:</p>
   <div id="files"></div>
-  <form id="formEkspor"><label for="to">Atau salin semuanya ke folder di dalam proyek:</label>
-    <div class="row"><input id="to" value="ekspor" required><button class="btn">Salin</button></div></form>
+  <form id="formEkspor">
+    <fieldset><legend>Atau salin ke proyek game:</legend>
+      <label class="centang"><input type="radio" name="target" value="godot" checked> <span>Siap pakai di Godot 4<small>Animasi, scene, filter, dan loop sudah diatur. Aman diekspor ulang.</small></span></label>
+      <label class="centang" id="targetMentah"><input type="radio" name="target" value="mentah"> <span>File mentah<small>Untuk mesin lain</small></span></label>
+    </fieldset>
+    <div class="row"><input id="to" value="ekspor" required aria-label="Folder tujuan"><button class="btn utama">Ekspor</button></div>
+    <p id="dasarEkspor"></p></form>
 </div>
 
 <dialog id="dialogBaru" aria-labelledby="judulBaru"><form>

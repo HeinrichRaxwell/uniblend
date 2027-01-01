@@ -163,6 +163,19 @@ fn alur_studio_dan_penjagaannya() {
         400
     );
 
+    let gd = |target: &str| {
+        let isi = json!({"name":"kotak","to":"gd","target":target});
+        post(p, "/api/export", isi)
+    };
+    let (st, r) = gd("godot");
+    assert!(st == 200 && r["files"] == json!(["kotak/kotak.glb"]), "{r}");
+    let (_, r) = gd("godot");
+    assert!(
+        r["files"] == json!(["kotak/kotak.glb"]) && r["written"] == json!([]),
+        "{r}"
+    );
+    assert_eq!(gd("unity").0, 400);
+
     // kritik dan gaya
     let bola = "art bola size=32\ncircle color=#3050c0 at=16.5,16.5 radius=10\n";
     post(p, "/api/build", json!({"name":"bola","recipe":bola}));

@@ -78,7 +78,7 @@ function kartu() {
   const p = $('pilihan');
   p.hidden = !dipilih.size;
   p.replaceChildren(el('span', { textContent: `${dipilih.size} dipilih` }),
-    el('button', { className: 'btn', textContent: 'Salin ke folder ekspor', onclick: coba(async () => { const r = await api('/api/export', { names: [...dipilih], to: 'ekspor' }); dipilih.clear(); kartu(); kabar(`${r.files.length} file disalin ke ${r.to}`); }) }),
+    el('button', { className: 'btn', textContent: 'Ekspor ke Godot', onclick: coba(async () => { await ekspor([...dipilih], $('to').value.trim() || 'ekspor', 'godot'); dipilih.clear(); kartu(); }) }),
     el('button', { className: 'btn', textContent: 'Jadikan acuan gaya', title: 'Aset baru akan dibandingkan dengan gaya gambar-gambar ini', hidden: ![...dipilih].every(n => semua.some(a => a.name === n && a.kind === 'art')),
       onclick: coba(async () => { await api('/api/style', { names: [...dipilih] }); const n = dipilih.size; dipilih.clear(); kartu(); kabar(`Gaya proyek dipelajari dari ${n} gambar`); }) }),
     el('button', { className: 'btn', textContent: 'Hapus', onclick: coba(() => buang([...dipilih])) }),
@@ -235,10 +235,15 @@ $('build').onclick = async () => {
 $('recipe').onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') $('build').click(); };
 $('undo').onclick = editor.undo; $('redo').onclick = editor.redo;
 $('lihatResep').onclick = async () => { const ya = !document.body.classList.contains('resep'); if (ya) await editor.simpan(); bukaResep(ya); };
+// sesudah ekspor: yang ditulis, yang dibiarkan, dan catatan kalau ada file yang pernah diubah orang
+async function ekspor(names, to, target) {
+  const r = await api('/api/export', { names, to, target });
+  kabar([`${r.written.length} file ditulis ke ${r.to}`, r.files.length > r.written.length ? `${r.files.length - r.written.length} sudah terbaru` : '', ...r.notes].filter(Boolean).join('. '));
+}
 $('formEkspor').onsubmit = coba(async e => {
   e.preventDefault(); await editor.simpan();
-  const r = await api('/api/export', { name: terbuka, to: $('to').value.trim() });
-  $('menuEkspor').hidePopover(); kabar(`${r.files.length} file disalin ke ${r.to}`);
+  await ekspor([terbuka], $('to').value.trim(), e.target.elements.target.value);
+  $('menuEkspor').hidePopover();
 });
 
 // ---- tileset: melukis peta percobaan, tiap petak memilih ubinnya sendiri dari tetangganya
@@ -349,5 +354,8 @@ setInterval(() => { if (!document.hidden && document.body.dataset.mode === 'pust
   $('contoh').replaceChildren(...contoh.map(c => el('li', { className: 'kartu' }, el('button', { className: 'buka', title: c.about, onclick: () => dialog({ judul: `Mulai dari ${c.name}`, tombol: 'Buat', nama: bebas(c.name), kerja: n => buatResep(n, c.recipe) }) },
     gambarSampul(c.kind, '/api/thumb?example=' + c.name), el('span', { className: 'nama', textContent: c.name })))));
   $('folder').textContent = 'Folder proyek: ' + (await api('/api/folder')).replace(/^\\\\\?\\/, '');
+  const x = await api('/api/export');
+  $('dasarEkspor').textContent = `Di dalam ${x.base.replace(/^\\\\\?\\/, '')}` + (x.outside ? '' : '. Untuk folder lain, jalankan studio dengan --ekspor-ke');
+  $('targetMentah').hidden = x.outside;
   await rute();
 })().catch(e => kabar(e.message));

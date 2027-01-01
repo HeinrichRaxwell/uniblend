@@ -165,8 +165,37 @@ pub fn peta_contoh(u: &Ubin) -> Result<Vec<u8>, String> {
     crate::seni::png(k.w, k.h, &k.p)
 }
 
-/// TileSet Godot 4. Gambarnya dirujuk relatif, jadi .tres dan .png cukup berada di satu folder
-fn tres(u: &Ubin) -> String {
+/// Bentuk tabrakan satu ubin, piksel dari tengah ubin. Garisnya lurus setebal rata-rata tepi dan sama
+/// di semua ubin, jadi lantai dan dinding menyambung rata walaupun gambar tepinya bergerigi.
+pub fn poligon(m: u8, s: i32, tepi: [i32; 4]) -> Vec<(f64, f64)> {
+    let kosong = |bit: usize| m >> bit & 1 == 0;
+    let t = |sisi: usize| {
+        if kosong(sisi * 2) { tepi[sisi] } else { 0 }
+    };
+    let (x0, y0, x1, y1) = (t(3), t(0), s - t(1), s - t(2));
+    let [n, e, b, w] = tepi;
+    let mut o = vec![];
+    // sudut dalam: dua sisinya terisi tapi sudutnya kosong, jadi ada takik selebar tepi
+    let mut sudut = |bit: usize, luar: (i32, i32), takik: [(i32, i32); 3]| {
+        let sisi = !kosong(bit - 1) && !kosong((bit + 1) % 8);
+        if sisi && kosong(bit) && takik[0] != takik[1] && takik[1] != takik[2] {
+            o.extend(takik)
+        } else {
+            o.push(luar)
+        }
+    };
+    sudut(7, (x0, y0), [(0, n), (w, n), (w, 0)]);
+    sudut(1, (x1, y0), [(s - e, 0), (s - e, n), (s, n)]);
+    sudut(3, (x1, y1), [(s, s - b), (s - e, s - b), (s - e, s)]);
+    sudut(5, (x0, y1), [(w, s), (w, s - b), (0, s - b)]);
+    let h = s as f64 / 2.;
+    o.iter().map(|p| (p.0 as f64 - h, p.1 as f64 - h)).collect()
+}
+
+/// TileSet Godot 4. Gambarnya dirujuk relatif, jadi .tres dan .png cukup berada di satu folder.
+/// `tabrakan`: beri medan padat bentuk tabrakan
+pub fn tres(u: &Ubin, tabrakan: bool) -> String {
+    let padat = u.padat().filter(|_| tabrakan);
     let (_, baris, daftar, dasar) = susunan(u.enam_belas);
     const SISI: [&str; 8] = [
         "top_side",
@@ -192,6 +221,17 @@ fn tres(u: &Ubin) -> String {
                     let _ = writeln!(o, "{d}/terrains_peering_bit/{n} = 0");
                 }
             }
+            if let Some(tepi) = padat {
+                let p: Vec<String> = poligon(m, s, tepi)
+                    .iter()
+                    .map(|p| format!("{}, {}", p.0, p.1))
+                    .collect();
+                let _ = writeln!(
+                    o,
+                    "{d}/physics_layer_0/polygon_0/points = PackedVector2Array({})",
+                    p.join(", ")
+                );
+            }
         }
         // ubin dasar sengaja tanpa terrain: ditaruh biasa, lalu medan dilukis di atasnya
         if u.punya_dasar() {
@@ -200,7 +240,12 @@ fn tres(u: &Ubin) -> String {
     }
     let _ = write!(
         o,
-        "\n[resource]\ntile_size = Vector2i({s}, {s})\nterrain_set_0/mode = {}\nterrain_set_0/terrain_0/name = \"{}\"\nterrain_set_0/terrain_0/color = Color({:.3}, {:.3}, {:.3}, 1)\nsources/0 = SubResource(\"1\")\n",
+        "\n[resource]\ntile_size = Vector2i({s}, {s})\n{}terrain_set_0/mode = {}\nterrain_set_0/terrain_0/name = \"{}\"\nterrain_set_0/terrain_0/color = Color({:.3}, {:.3}, {:.3}, 1)\nsources/0 = SubResource(\"1\")\n",
+        if padat.is_some() {
+            "physics_layer_0/collision_layer = 1\n"
+        } else {
+            ""
+        },
         if u.enam_belas { 2 } else { 0 },
         u.nama_medan,
         t[0],
@@ -260,7 +305,7 @@ pub fn hasilkan(u: &Ubin) -> Result<Hasil, String> {
     Ok(Hasil {
         png: crate::seni::png(k.w, k.h, &k.p)?,
         json: tabel(u),
-        tres: tres(u),
+        tres: tres(u, false),
         peta: peta_contoh(u)?,
         warna: warna.len(),
         banyak: daftar.len(),

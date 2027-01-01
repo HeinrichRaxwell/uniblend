@@ -75,7 +75,7 @@ pub fn lukisan(sumber: &Path, berkas: &str) -> Result<crate::ase::Berkas, String
 }
 
 /// tileset dari resep seragam; bahannya boleh aset 2D lain di folder resep
-fn tileset(seragam: &str, sumber: &Path) -> Result<crate::ubin::Ubin, String> {
+pub(crate) fn tileset(seragam: &str, sumber: &Path) -> Result<crate::ubin::Ubin, String> {
     crate::ubin::baca(seragam, &|aset| {
         if !nama_sah(aset) {
             return Err(format!("nama aset '{aset}' tidak sah"));
