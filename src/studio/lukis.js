@@ -84,7 +84,7 @@ async function bongkar(s) {
 
 // ---- gabungan layer, sama rumusnya dengan mesin di seni.rs. `cels` sejajar dengan d.layers
 function gabung(d, cels, celTepi, o, x0, y0, x1, y1) {
-  const w = d.width, L = d.layers.map((l, i) => ({ ...l, cel: cels[i] })).filter(l => l.visible && l.cel);
+  const w = d.width, L = urutRig(d.layers.map((l, i) => ({ ...l, cel: cels[i] })), cels.urutan).filter(l => l.visible && l.cel);
   const tepi = d.smooth && d.outline ? celTepi : null;
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     const i = (y * w + x) * 4;
@@ -119,7 +119,7 @@ function gabung(d, cels, celTepi, o, x0, y0, x1, y1) {
 const PALET_AWAL = ['#1d1b2a', '#3b3552', '#6b6a85', '#b9bccb', '#f6f2e6', '#5a2336', '#a63a3f', '#e2703a', '#f5b84b', '#fbe88a', '#1f4a43', '#3d8a4e', '#9acb58', '#24437a', '#3f86c4', '#8fd3e0'];
 const ALAT = [
   ['pensil', 'Pensil', 'B'], ['hapus', 'Penghapus', 'E'], ['ember', 'Isi warna', 'G'], ['pipet', 'Ambil warna', 'I'],
-  ['garis', 'Garis', 'L'], ['kotak', 'Kotak', 'R'], ['oval', 'Oval', 'O'], ['bayang', 'Bayangan', 'D'], ['pilih', 'Pilih dan pindah', 'M'],
+  ['garis', 'Garis', 'L'], ['kotak', 'Kotak', 'R'], ['oval', 'Oval', 'O'], ['bayang', 'Bayangan', 'D'], ['pilih', 'Pilih dan pindah', 'M'], ['rig', 'Rig: gerakkan tokoh', 'K'],
 ];
 const PETUNJUK = {
   pensil: 'Klik kanan menghapus. Shift menyambung garis dari titik terakhir.',
@@ -130,6 +130,7 @@ const PETUNJUK = {
   kotak: 'Shift membuat persegi.',
   oval: 'Shift membuat lingkaran.',
   bayang: 'Menggelapkan satu tingkat memakai warna palet. Klik kanan atau Shift menerangkan.',
+  rig: 'Tarik tangan, kaki, atau badan. Posenya menjadi kunci animasi.',
   pilih: 'Tarik untuk memilih, tarik lagi di dalamnya untuk memindah. Ctrl+C, Ctrl+V, Delete.',
 };
 
@@ -137,6 +138,12 @@ function Lukis(pakai) {
   const $ = id => document.getElementById(id);
   const buat = el;
   const kanvas = $('kanvas'), ctx = kanvas.getContext('2d');
+  // alat Rig ada di rig2d.js; ini pintunya ke dokumen dan undo editor
+  const rig = Rig2d({
+    kanvas, doc: () => doc, f: () => f, layer: () => layer(), aktif: () => alat === 'rig', tampilan: () => ({ z, ox, oy, tirus }), potret: () => potret(), api: pakai.api, bungkus: d => bungkus(d),
+    pasang(d) { doc = d; }, pilih(id) { aktif = id; lapisan(); opsi(); }, ubah: (d, c) => ubah(d, c), catat: p => catat(p), berubah: () => berubah(), segar: () => segar(), panel: () => panel(), opsi: () => opsi(),
+    pita: (...a) => pita(...a), lebarkan: d => lebarkan(d), rapikan: d => rapikan(d), keFrame: i => keFrame(i), mulai: t => mulai(t), berhenti() { if (putar) berhenti(); },
+  });
   let doc = null, versi = null, f = 0, aktif = 0;
   let alat = 'pensil', warna = '#f5b84b', ukuran = 1, isi = false, cerminX = false, cerminY = false;
   let bawang = false, ubin = false, kisi = true;
@@ -150,14 +157,14 @@ function Lukis(pakai) {
   const indeks = () => doc.layers.indexOf(layer());
 
   // ---- gabungan layer, disimpan per frame: [pose asli, sudah bergerak]
-  const adaGerak = () => doc.layers.some(l => l.move);
+  const adaGerak = () => doc.layers.some(l => l.move) || adaRig(doc);
   /// melukis selalu di pose asli; gerak tampil saat diputar, di gambar kecil, atau kalau diminta
-  const poseAsli = () => !putar && !lihatGerak;
+  const poseAsli = () => !putar && !lihatGerak && (alat !== 'rig' || rig.mengatur());
   const celTepi = (d, fr, asli) => { const t = asli ? d.outlineStill : d.outlineCels; return t && t[fr]; };
   function tanda(d, fr, asli) {
     const cels = celTampil(d, fr, true);
     return [d.outline, celTepi(d, fr, asli), d.width, d.height, ...d.layers.flatMap((l, i) => [cels[i], l.opacity, l.blend, l.visible]),
-      ...(asli ? [] : [d.tags, d.ms.length, ...d.layers.flatMap(l => [l.move, l.anchor])])];
+      ...(asli ? [] : [d.tags, d.ms.length, d.anims, ...d.layers.flatMap(l => [l.id, l.move, l.anchor, l.joint, l.tip, l.parent, l.bend, l.sole])])];
   }
   function rata(fr, rect, asli = poseAsli()) {
     asli = asli || !adaGerak();
@@ -232,6 +239,7 @@ function Lukis(pakai) {
     $('skala').textContent = Math.round(z / tirus * 100) + '%';
     $('pose').textContent = adaGerak() && poseAsli() ? 'Pose asli. Putar untuk melihat geraknya' : '';
     if (putar) return;
+    if (alat === 'rig') return void rig.gambar(ctx, warnaTema('--aksen'));
     const tumpu = layer().anchor;
     if (tumpu) {
       const x = ox + (tumpu[0] + 0.5) * z, y = oy + (tumpu[1] + 0.5) * z, r = 7 * tirus;
@@ -302,7 +310,7 @@ function Lukis(pakai) {
     segar();
   }
   function langkah(dari, ke) {
-    if (!dari.length || goresan) return;
+    if (!dari.length || goresan || rig.menarik()) return;
     ke.push(potret());
     ({ doc, f, aktif } = dari.pop());
     apung = null;
@@ -314,9 +322,9 @@ function Lukis(pakai) {
   async function bungkus(d) {
     return {
       name: d.name, version: versi, source: d.source, width: d.width, height: d.height, ms: d.ms, frameMap: d.frameMap,
-      outline: d.outline, smooth: d.smooth, palette: d.palette, paletteFixed: d.paletteFixed, strict: d.strict, tags: d.tags,
+      outline: d.outline, smooth: d.smooth, palette: d.palette, paletteFixed: d.paletteFixed, strict: d.strict, tags: d.tags, anims: kirimAnims(d),
       layers: await Promise.all(d.layers.map(async l => ({
-        name: l.name, opacity: l.opacity, blend: l.blend, visible: l.visible, move: l.move, anchor: l.anchor,
+        name: l.name, opacity: l.opacity, blend: l.blend, visible: l.visible, move: l.move, anchor: l.anchor, ...kolomRig(d, l),
         ...(l.hand ? { cels: await Promise.all(l.cels.map(kemas)) } : { from: l.from }),
       }))),
     };
@@ -325,7 +333,7 @@ function Lukis(pakai) {
     clearTimeout(tunda);
     if (menyimpan) await menyimpan;
     if (!doc || !kotor || konflik) return !konflik;
-    if (goresan) { tunda = setTimeout(simpan, 300); return false; }
+    if (goresan || rig.menarik()) { tunda = setTimeout(simpan, 300); return false; }
     const d = doc, u = urutan;
     menyimpan = (async () => {
       pakai.simpanan('Menyimpan');
@@ -362,7 +370,7 @@ function Lukis(pakai) {
 
   async function jadiDoc(j, nama) {
     const buka = l => Promise.all(l.map(bongkar));
-    return {
+    const d = {
       name: nama, source: j.recipe, width: j.width, height: j.height, ms: j.ms, frameMap: j.ms.map((_, i) => i),
       outline: j.outline || null, smooth: !!j.smooth, outlineCels: j.outlineCels ? await buka(j.outlineCels) : null, outlineStill: j.outlineStill ? await buka(j.outlineStill) : null,
       palette: j.palette, paletteFixed: !!j.paletteFixed, strict: !!j.strict, tags: j.tags,
@@ -370,6 +378,7 @@ function Lukis(pakai) {
         id: idBaru++, name: l.name, hand: l.hand, from: l.hand ? null : l.name, opacity: l.opacity, blend: l.blend, visible: l.visible, move: l.move || null, anchor: l.anchor || null, cels: await buka(l.cels),
       }))),
     };
+    return { ...d, ...terimaRig(d.layers, j.layers, j.anims) };
   }
   async function ambil(nama) {
     const j = await pakai.api('/api/art?name=' + encodeURIComponent(nama));
@@ -440,7 +449,7 @@ function Lukis(pakai) {
 
   // ---- perubahan dari luar (AI agent, editor teks)
   setInterval(async () => {
-    if (!doc || document.hidden || menyimpan || konflik || goresan || !pakai.terlihat()) return;
+    if (!doc || document.hidden || menyimpan || konflik || goresan || rig.menarik() || !pakai.terlihat()) return;
     const d = doc, v = versi;
     try {
       const kini = await pakai.api('/api/version?name=' + encodeURIComponent(d.name));
@@ -592,8 +601,8 @@ function Lukis(pakai) {
     return true;
   }
   /// lukisan yang bergerak disimpan sekali: melukis di frame mana pun mengubah lukisan yang tampil
-  const frameCel = (l = layer()) => l.hand ? sumberCel(gerakAktif(doc, l), l.cels, f) : f;
-  const miniTerkait = () => layer().move ? doc.ms.forEach((_, i) => gambarMini(i)) : gambarMini(f);
+  const frameCel = (l = layer()) => l.hand ? sumberCel(rentangCel(doc, l), l.cels, f) : f;
+  const miniTerkait = () => layer().move || ikutRig(doc, layer()) ? doc.ms.forEach((_, i) => gambarMini(i)) : gambarMini(f);
   function celBaru() {
     const c = layer().cels[frameCel()];
     return c ? c.slice() : new Uint8Array(doc.width * doc.height * 4);
@@ -725,6 +734,7 @@ function Lukis(pakai) {
     kanvas.setPointerCapture(e.pointerId);
     if (putar) berhenti();
     const [x, y, sx, sy] = posisi(e);
+    if (alat === 'rig' && e.button === 0 && !spasi && !pilihTumpu) return rig.turun(sx, sy, e);
     if (e.button === 1 || spasi) { geserTampilan = { sx, sy, ox, oy }; diatur = true; e.preventDefault(); return; }
     if (e.button !== 0 && e.button !== 2) return;
     if (pilihTumpu) {
@@ -750,6 +760,7 @@ function Lukis(pakai) {
     tikus = [x, y];
     $('posisi').textContent = x >= 0 && y >= 0 && x < doc.width && y < doc.height ? `${x}, ${y}` : '';
     if (geserTampilan) { ox = Math.round(geserTampilan.ox + sx - geserTampilan.sx); oy = Math.round(geserTampilan.oy + sy - geserTampilan.sy); return segar(); }
+    if (rig.menarik()) return rig.gerak(sx, sy, e);
     if (!goresan) return segar();
     if (goresan.alat === 'pipet') return pipet(x, y);
     if (goresan.alat === 'pilih') {
@@ -770,7 +781,7 @@ function Lukis(pakai) {
     for (const t of titikAntara.length ? titikAntara : [e]) { const [a, b] = posisi(t); gerakGoresan(a, b, e.shiftKey); }
   });
   function lepas() {
-    geserTampilan = null;
+    geserTampilan = null; rig.lepas();
     if (!goresan) return;
     if (goresan.alat === 'pipet') { goresan = null; return; }
     if (goresan.alat === 'pilih') {
@@ -787,7 +798,7 @@ function Lukis(pakai) {
   kanvas.addEventListener('wheel', e => { e.preventDefault(); if (doc) { const [, , x, y] = posisi(e); perbesar(-e.deltaY, x, y); } }, { passive: false });
 
   // ---- bilah alat dan pilihannya
-  function aturAlat(a) { if (a !== 'pilih') apung = null; alat = a; $('alat').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.alat === a)); opsi(); segar(); }
+  function aturAlat(a) { if (a !== 'pilih') apung = null; const lama = alat; alat = a; if (doc && lama !== a && [lama, a].includes('rig')) { rig.panel(); garisWaktu(); } $('alat').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.alat === a)); opsi(); segar(); }
   $('alat').replaceChildren(...ALAT.flatMap(([id, nama, tombol]) => {
     const b = tombolIkon(id, `${nama} (${tombol})\n${PETUNJUK[id]}`, () => aturAlat(id));
     b.dataset.alat = id;
@@ -801,7 +812,8 @@ function Lukis(pakai) {
       o.push(buat('label', {}, 'Ukuran', s, buat('output', { textContent: ukuran })));
     }
     if (['kotak', 'oval'].includes(alat)) o.push(saklar('isi', 'Terisi penuh', isi, () => { isi = !isi; opsi(); }));
-    if (alat === 'pilih') {
+    if (alat === 'rig') { if (doc) o.push(...rig.opsi()); }
+    else if (alat === 'pilih') {
       o.push(buat('span', { className: 'catat', textContent: pilih ? `${pilih.w} x ${pilih.h}` : 'Seluruh layer' }), buat('i'),
         tombolIkon('cerminX', 'Balik kiri-kanan', () => balik(false)), tombolIkon('cerminY', 'Balik atas-bawah', () => balik(true)),
         tombolIkon('salin', 'Salin (Ctrl+C)', () => { if (salin()) opsi(); }), tombolIkon('impor', 'Tempel (Ctrl+V)', tempel, { disabled: !papan }),
@@ -934,6 +946,7 @@ function Lukis(pakai) {
     $('pekat').value = Math.round(l.opacity * 100); $('nilaiPekat').textContent = Math.round(l.opacity * 100) + '%';
     $('campur').value = l.blend;
     $('pekat').disabled = $('campur').disabled = doc.strict;
+    if (alat === 'rig') rig.panel();
     gerakan();
   }
   let menggeser = false;
@@ -943,7 +956,7 @@ function Lukis(pakai) {
 
   // ---- gerak layer
   const celSama = (a, b) => a === b || (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]));
-  const tiapLukisan = (d, kerja) => ({ ...d, layers: d.layers.map(l => { const a = l.hand ? gerakAktif(d, l) : []; return a.length ? { ...l, cels: kerja(l.cels, a) } : l; }) });
+  const tiapLukisan = (d, kerja) => ({ ...d, layers: d.layers.map(l => { const a = l.hand ? rentangCel(d, l) : []; return a.length ? { ...l, cels: kerja(l.cels, a) } : l; }) });
   /// tiap frame memegang lukisannya sendiri, supaya aman sebelum frame atau geraknya diubah
   const lebarkan = d => tiapLukisan(d, (cels, a) => cels.map((_, i) => cels[sumberCel(a, cels, i)]));
   /// kebalikannya: lukisan yang sama cukup disimpan sekali. Gerak tanpa frame atau tag dibuang
@@ -953,7 +966,7 @@ function Lukis(pakai) {
       const sisa = d.ms.length > 1 ? bacaGerak(l.move).filter(g => !g.tag || d.tags.some(t => t.name === g.tag)) : [];
       return { ...l, move: tulisGerak(sisa), anchor: sisa.some(g => GERAK[g.ke].tumpu) ? l.anchor : null };
     });
-    return tiapLukisan({ ...d, layers }, (lama, a) => {
+    return tiapLukisan({ ...d, layers, anims: rapikanAnims(d) }, (lama, a) => {
       const cels = [...lama];
       for (let i = cels.length - 1; i >= 0; i--) {
         const c = cels[i];
@@ -1060,7 +1073,7 @@ function Lukis(pakai) {
     catat();
     f = ke;
     const d = lebarkan(doc);
-    ubah(rapikan({ ...d, ms: fungsi(d.ms, 100), frameMap: fungsi(d.frameMap, null), tags: tags || d.tags,
+    ubah(rapikan({ ...d, ms: fungsi(d.ms, 100), frameMap: fungsi(d.frameMap, null), tags: tags || d.tags, anims: geserAnims(d, tags || d.tags, fungsi(d.ms.map((_, i) => i), null)),
       outlineCels: d.outlineCels && fungsi(d.outlineCels, null), outlineStill: d.outlineStill && fungsi(d.outlineStill, null), layers: d.layers.map(l => ({ ...l, cels: fungsi(l.cels, null) })) }), false);
   }
   const sisipTag = i => doc.tags.map(t => ({ ...t, from: t.from >= i ? t.from + 1 : t.from, to: t.to >= i - 1 ? t.to + 1 : t.to }));
@@ -1081,7 +1094,7 @@ function Lukis(pakai) {
       susunFrame(a => { const b = [...a]; [b[i], b[j]] = [b[j], b[i]]; return b; }, null, j);
     },
   };
-  function keFrame(i) { f = (i + doc.ms.length) % doc.ms.length; apung = null; garisWaktu(); doc.layers.forEach(miniLapis); segar(); }
+  function keFrame(i) { f = (i + doc.ms.length) % doc.ms.length; apung = null; garisWaktu(); if (alat === 'rig') { rig.panel(); opsi(); } doc.layers.forEach(miniLapis); segar(); }
   function gambarMini(i) {
     const k = $('frame').children[i] && $('frame').children[i].querySelector('canvas');
     if (!k) return;
@@ -1147,14 +1160,14 @@ function Lukis(pakai) {
       q.sampai.setCustomValidity(sampai < dari ? 'Harus sama atau sesudah frame awal' : '');
       if (!e.target.reportValidity()) return;
       const b = { name: namaUnik(q.nama.value, lain), from: dari, to: sampai, direction: q.arah.value };
-      const s = lebarkan(doc), ganti = l => i < 0 || !l.move ? l : { ...l, move: tulisGerak(bacaGerak(l.move).map(g => g.tag === t.name ? { ...g, tag: b.name } : g)) };
+      const s = lebarkan({ ...doc, anims: (doc.anims || []).map(a => i >= 0 && a.tag === t.name ? { ...a, tag: b.name } : a) }), ganti = l => i < 0 || !l.move ? l : { ...l, move: tulisGerak(bacaGerak(l.move).map(g => g.tag === t.name ? { ...g, tag: b.name } : g)) };
       d.close(); ubah(rapikan({ ...s, layers: s.layers.map(ganti), tags: i < 0 ? [...doc.tags, b] : doc.tags.map((x, j) => j === i ? b : x) }));
     };
     q.sampai.oninput = q.dari.oninput = () => q.sampai.setCustomValidity('');
     d.showModal();
   }
 
-  function panel() { if (!putar) garisWaktu(); palet(); lapisan(); opsi(); tampilan(); $('ukuranGambar').textContent = `${doc.width} x ${doc.height}`; }
+  function panel() { rig.panel(); if (!putar) garisWaktu(); palet(); lapisan(); opsi(); tampilan(); $('ukuranGambar').textContent = `${doc.width} x ${doc.height}`; }
 
   // ---- tombol keyboard
   const sibuk = e => !doc || !pakai.terlihat() || e.target.closest('input,textarea,select,dialog') || document.querySelector('dialog[open]');
@@ -1162,6 +1175,7 @@ function Lukis(pakai) {
     if (sibuk(e)) return;
     const k = e.key.toLowerCase();
     let pakaiTombol = true;
+    if (alat === 'rig' && !e.ctrlKey && !e.metaKey && !e.altKey && rig.tombol(k)) return e.preventDefault();
     if (e.ctrlKey || e.metaKey) {
       if (k === 'z') e.shiftKey ? redo() : undo();
       else if (k === 'y') redo();
@@ -1198,6 +1212,6 @@ function Lukis(pakai) {
     buka, baru, muatUlang, undo, redo, simpan,
     nama: () => doc && doc.name,
     gantiTema() { papanCatur = null; segar(); },
-    tutup() { clearTimeout(tunda); clearTimeout(tundaPeriksa); sorot = null; clearTimeout(putar); putar = 0; doc = null; kotor = false; konflik = false; },
+    tutup() { rig.tutup(); clearTimeout(tunda); clearTimeout(tundaPeriksa); sorot = null; clearTimeout(putar); putar = 0; doc = null; kotor = false; konflik = false; },
   };
 }

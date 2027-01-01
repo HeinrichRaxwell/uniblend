@@ -73,6 +73,8 @@ pub struct Gambar {
     pub yatim: usize,
     /// ada layer yang digerakkan dengan move= atau rig
     pub bergerak: bool,
+    /// ada layer bersendi
+    pub bersendi: bool,
     /// z-index tiap layer per frame dari rig; kosong kalau urutannya tidak pernah berubah
     pub urutan: Vec<Vec<i16>>,
 }
@@ -1063,6 +1065,7 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
         urutan.iter().map(satu).collect()
     };
     Ok(Gambar {
+        bersendi: rig.is_some(),
         urutan,
         bergerak,
         n: jumlah,

@@ -96,6 +96,27 @@ Bentuknya `move=jenis,kekuatan,tunda@tag`, beberapa gerak dipisah `;` (paling ba
 
 Contoh lengkap: `kesatria` (diam dan jalan) dan `slime_lompat`.
 
+#### Rig: tarik tangan dan kakinya
+
+Gambar tiap bagian tubuh sekali di layernya sendiri, lalu satu perintah:
+
+```bash
+uniblend rig tokoh.resep diam jalan serang
+```
+
+Sendi ditebak dari nama layer (Indonesia atau Inggris) dan dari tempat layer saling menempel, lalu gerak diam, jalan, dan serang ditulis sebagai baris `anim` biasa. Ada juga `lari`, `lompat`, `sakit`, dan `tebak` untuk sendinya saja.
+
+```text
+layer paha_kanan parent=badan joint=28,29.5
+layer betis_kanan parent=paha_kanan joint=28,36.5 tip=28,43.5 bend=right sole=2
+anim jalan layer=betis_kanan type=reach 1:6,0 5:-6,0 7:0,-3 9:6,0
+anim serang layer=lengan ease=inout 1:0 2:-185 4:-70,0,0,2 9:0
+```
+
+Kunci berbentuk `frame:derajat,x,y,urutan@layer_lain`; yang sesudah derajat boleh dihilangkan. Dengan `type=reach` kuncinya letak telapak dalam piksel dan lututnya mengikuti, jadi kaki yang menapak tidak tergelincir. Nomor frame dihitung dari awal tag, dan satu frame sesudah yang terakhir adalah awal putaran berikutnya. Putaran tidak menambah warna dan lukisannya tidak berubah. Rig tidak bisa dipakai bersama `smooth=1`.
+
+Di studio, pilih alat Rig (K): **Pose** untuk menarik anggota badan, **Sendi** untuk membetulkan titik putar. Kuncinya tampil di bawah frame dan bisa digeser. Contoh: `pengelana` dan `rubah`.
+
 Kata kunci Indonesia (`mat`, `busur`, `engsel`, `orang`, ...) juga diterima. Bahasa lengkapnya: `uniblend panduan`.
 
 ## Musik dan efek suara

@@ -1045,3 +1045,88 @@ fn tambal(
     }
     o
 }
+
+#[cfg(test)]
+mod uji {
+    use super::*;
+
+    /// sidik yang sama dihitung `tests/rig2d.mjs` dari kode JavaScript, untuk semua sudut bulat
+    #[test]
+    fn sin_cos_sama_dengan_javascript() {
+        let sidik = (0..360)
+            .map(sin_cos)
+            .flat_map(|(s, c)| [s, c])
+            .fold(2166136261u32, |h, v| {
+                (h ^ v as i32 as u32).wrapping_mul(16777619)
+            });
+        assert_eq!(sidik, 942227677);
+    }
+
+    #[test]
+    fn kurva_mulai_dan_berakhir_tepat() {
+        for k in 0..KURVA.len() {
+            assert_eq!(lengkung(k, 0), 0, "{k}");
+            assert_eq!(lengkung(k, PENUH), PENUH, "{k}");
+            let mut lalu = 0;
+            for u in 0..=PENUH {
+                let v = lengkung(k, u);
+                // snap memang mundur sedikit di akhir ancang-ancangnya
+                assert!(v >= lalu || KURVA[k] == "snap", "{k} {u}");
+                lalu = v
+            }
+        }
+    }
+
+    #[test]
+    fn kunci_bolak_balik() {
+        for (t, capai) in [
+            ("3:20", false),
+            ("1:-5,0,2", false),
+            ("9:0,0,0,-3@kepal", false),
+            ("2:4,-1", true),
+            ("2:0,0,0,15", true),
+        ] {
+            let (k, g) = baca_kunci(t).unwrap();
+            assert_eq!(tulis_kunci(&k, g.as_deref(), capai), t);
+        }
+        for t in [
+            "0:1",
+            "1",
+            "1:",
+            "1:2.5",
+            "1:1,2,3,4,5",
+            "1:900",
+            "1:0@",
+            "34:0",
+        ] {
+            assert!(baca_kunci(t).is_err(), "{t}")
+        }
+        assert_eq!(tulis_titik(baca_titik("13.5,20").unwrap()), "13.5,20");
+        assert!(baca_titik("1.25,2").is_none());
+    }
+
+    /// batang setipis satu piksel tetap satu garis utuh di semua sudut
+    #[test]
+    fn garis_tipis_tidak_putus() {
+        let (w, h) = (40i64, 40i64);
+        for miring in [0, 1, 2] {
+            let mut c = vec![0u8; (w * h * 4) as usize];
+            for i in 0..15 {
+                let x = 20 + [0, i, i / 2][miring];
+                c[(((20 + i) * w + x) * 4) as usize..][..4].copy_from_slice(&[9, 9, 9, 255])
+            }
+            for putar in 0..360 {
+                let t = Taruh {
+                    putar,
+                    dari: (41, 41),
+                    ke: (41, 41),
+                };
+                let (_, n) = gumpal(&t.gambar(&c, w, h), w, h);
+                assert!(
+                    n.len() == 1 && n[0] >= 10,
+                    "miring {miring} sudut {putar}: {n:?}"
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,81 @@
+art pengelana size=64,48 outline=#1b1a2e frames=22 ms=170,170,170,170,170,170,100,100,100,100,100,100,100,100,90,150,50,50,130,90,90,90
+palette colors=#1b1a2e,#f4c095,#cf8a63,#5b3230,#8a4b38,#1f6168,#2f8f83,#68cba6,#34315a,#5f5c96,#553024,#9c6644,#8f2747,#d9414e,#8fa3bd,#e6eef5,#f0b545 strict=1
+layer syal parent=badan joint=30.5,19.5
+poly color=#d9414e p=26,18;32,18;31,21;24,22;17,25;13,24;17,20;22,19
+poly color=#8f2747 p=26,20;30,20;24,22;17,25;13,24;19,22
+layer lengan_belakang parent=badan joint=33.5,21.5
+rect color=#1f6168 at=32,20 size=3,7 radius=1
+layer lengan_bawah_belakang parent=lengan_belakang joint=33.5,26.5 tip=33.5,30.5 bend=left
+rect color=#1f6168 at=32,26 size=3,4
+rect color=#cf8a63 at=32,29 size=3,3
+layer paha_belakang parent=badan joint=32,29.5
+rect color=#34315a at=30,28 size=4,9
+layer betis_belakang parent=paha_belakang joint=32,36.5 tip=32,43.5 bend=right sole=2
+rect color=#34315a at=30,35 size=4,6
+rect color=#553024 at=30,40 size=4,3
+rect color=#553024 at=30,42 size=6,2
+layer paha_depan parent=badan joint=28,29.5
+rect color=#5f5c96 at=26,28 size=4,9
+rect color=#34315a at=26,28 size=1,9
+layer betis_depan parent=paha_depan joint=28,36.5 tip=28,43.5 bend=right sole=2
+rect color=#5f5c96 at=26,35 size=4,6
+rect color=#34315a at=26,35 size=1,6
+rect color=#9c6644 at=26,40 size=4,3
+rect color=#9c6644 at=26,42 size=6,2
+rect color=#553024 at=26,40 size=1,4
+layer badan joint=30,30.5
+rect color=#2f8f83 at=25,19 size=10,12 radius=1
+rect color=#1f6168 at=25,20 size=3,11
+rect color=#68cba6 at=32,21 size=2,5
+rect color=#553024 at=25,28 size=10,2
+rect color=#f0b545 at=31,28 size=2,2
+layer kepala parent=badan joint=30,19
+rect color=#f4c095 at=24,7 size=13,13 radius=4
+rect color=#cf8a63 at=26,17 size=9,2 radius=1
+poly color=#8a4b38 p=23,16;22,10;25,5;31,3;37,6;38,10;34,9;31,11;28,10;28,13;26,14;26,17
+poly color=#5b3230 p=23,16;22,10;24,8;25,13;26,14;26,17
+layer mata parent=kepala move=blink@diam
+rect color=#1b1a2e at=31,12 size=1,3
+rect color=#1b1a2e at=35,12 size=1,3
+layer syal_leher parent=badan
+rect color=#d9414e at=25,18 size=10,3 radius=1
+rect color=#8f2747 at=25,20 size=9,1
+layer pedang parent=lengan_bawah_depan joint=29,30
+line color=#8fa3bd p=29,31;42,18 width=2.4
+line color=#e6eef5 p=29,30;42,17 width=1
+line color=#f0b545 p=28,27;33,32 width=1.2
+layer lengan_depan parent=badan joint=28,21.5
+rect color=#2f8f83 at=26,20 size=4,7 radius=1
+rect color=#68cba6 at=27,20 size=2,3
+layer lengan_bawah_depan parent=lengan_depan joint=27.5,26.5 tip=27.5,30.5 bend=left
+rect color=#2f8f83 at=26,26 size=3,3
+rect color=#f4c095 at=26,29 size=3,3
+tag diam frames=1,6 ms=170
+anim diam layer=syal 1:-8 2:-5 4:8 5:5 7:-8
+anim diam layer=lengan_bawah_belakang ease=inout 1:-6 4:-12 7:-6
+anim diam layer=paha_belakang 1:0 3:0 4:0,0,-1 6:0,0,-1 7:0
+anim diam layer=paha_depan 1:0 3:0 4:0,0,-1 6:0,0,-1 7:0
+anim diam layer=badan 1:0 3:0 4:0,0,1 6:0,0,1 7:0
+anim diam layer=kepala 1:0,0,1 2:0 3:0 4:0,0,-1 5:0 6:0 7:0,0,1
+anim diam layer=lengan_bawah_depan ease=inout 1:-6 4:-12 7:-6
+tag jalan frames=7,14 ms=100
+anim jalan layer=syal 1:6 2:-1 3:-2 5:5 7:-1 9:6
+anim jalan layer=lengan_belakang ease=inout 1:-30 5:30 9:-30
+anim jalan layer=lengan_bawah_belakang 1:-26 2:-32 6:-8 9:-26
+anim jalan layer=betis_belakang type=reach 1:-7,0 2:-5,-3,0,30 3:-1,-3 4:3,-2,0,-15 5:5,0 9:-7,0
+anim jalan layer=betis_depan type=reach 1:7,0 5:-5,0 6:-3,-3,0,30 7:1,-3 8:5,-2,0,-15 9:7,0
+anim jalan layer=badan 1:0,0,2 3:0 4:0 5:0,0,1 6:0,0,1 7:0 8:0 9:0,0,2
+anim jalan layer=kepala 1:0,0,-1 2:0,0,1 3:0,0,1 5:0,0,-1 7:0,0,1 9:0,0,-1
+anim jalan layer=lengan_depan ease=inout 1:12 5:-12 9:12
+anim jalan layer=lengan_bawah_depan 1:-4 2:-2 6:-8 9:-4
+tag serang frames=15,22
+anim serang layer=syal 1:0 2:6 3:-5 7:-11 8:0 9:0
+anim serang layer=lengan_belakang ease=inout 1:0 2:-35 4:45 5:45 9:0
+anim serang layer=lengan_bawah_belakang ease=inout 1:0 2:-50 4:-30 5:-30 9:0
+anim serang layer=betis_belakang type=reach 1:0,0 2:0,0 3:3,-3 4:6,0 6:6,0 8:2,0 9:0,0
+anim serang layer=betis_depan type=reach 1:0,0
+anim serang layer=badan 1:0 2:-6,-2,1 3:4,2 4:10,4,1 5:10,4,1 8:0,1 9:0
+anim serang layer=kepala 1:0 2:6 3:-4 4:-10 5:-10 8:0 9:0
+anim serang layer=pedang 1:0 2:151 3:166 4:118 5:125 8:42 9:0
+anim serang layer=lengan_depan 1:0 2:-185 3:-130 4:-70 5:-45 8:-15 9:0
+anim serang layer=lengan_bawah_depan 1:0 2:-60 3:-50 4:-8 5:-15 8:-7 9:0

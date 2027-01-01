@@ -477,7 +477,7 @@ fn gerigi(b: &Bahasan, o: &mut Vec<Temuan>) {
         o.push(
             Temuan::baru(
                 "gerigi",
-                if semua > 1 {
+                if semua > 1 && !b.g.bersendi {
                     Berat::Sedang
                 } else {
                     Berat::Rendah
@@ -492,10 +492,14 @@ fn gerigi(b: &Bahasan, o: &mut Vec<Temuan>) {
                     h[3],
                     h[4]
                 ),
-                format!(
-                    "Ratakan jadi kira-kira {} piksel per anak tangga",
-                    (h.iter().sum::<i64>() + 2) / 5
-                ),
+                if b.g.bersendi {
+                    "Kalau ini dari putaran rig: gambar bagian itu lurus tegak atau mendatar, atau ubah sudutnya di anim".into()
+                } else {
+                    format!(
+                        "Ratakan jadi kira-kira {} piksel per anak tangga",
+                        (h.iter().sum::<i64>() + 2) / 5
+                    )
+                },
             )
             .di(f, &titik(x, y))
             .lapis(peta::lapis_di(&b.g, f, i)),

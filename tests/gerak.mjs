@@ -11,7 +11,7 @@ import zlib from 'node:zlib';
 
 const banyak = Number(process.argv[2] || 300), program = process.argv[3] || 'target/release/uniblend';
 const dunia = vm.createContext({ console });
-for (const f of ['gerak.js', 'lukis.js']) vm.runInContext(readFileSync(new URL(`../src/studio/${f}`, import.meta.url), 'utf8'), dunia);
+for (const f of ['putar.js', 'rig2d.js', 'gerak.js', 'lukis.js']) vm.runInContext(readFileSync(new URL(`../src/studio/${f}`, import.meta.url), 'utf8'), dunia);
 const { celTampil, gabung } = vm.runInContext('({ celTampil, gabung })', dunia);
 
 let benih = 20270101;

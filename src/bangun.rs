@@ -549,6 +549,16 @@ pub const CONTOH: &[(&str, &str, &str)] = &[
         include_str!("../contoh/kesatria.resep"),
     ),
     (
+        "pengelana",
+        "tokoh 48 piksel dengan rig: lengan dan kaki dua tulang, diam, jalan, dan serang",
+        include_str!("../contoh/pengelana.resep"),
+    ),
+    (
+        "rubah",
+        "hewan berkaki empat dengan rig, diam dan jalan, ekornya menyusul",
+        include_str!("../contoh/rubah.resep"),
+    ),
+    (
         "slime_lompat",
         "slime melompat dari satu gambar diam (move=hop)",
         include_str!("../contoh/slime_lompat.resep"),
