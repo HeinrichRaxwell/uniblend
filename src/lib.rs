@@ -21,6 +21,7 @@ mod oklab;
 mod peta;
 pub mod proyek;
 mod pustaka;
+pub mod putar;
 mod rangka;
 mod resep;
 mod seni;

@@ -22,6 +22,7 @@ const PENAMPIL: &str = include_str!("penampil.js");
 const APLIKASI: &str = include_str!("app.js");
 const GERAK: &str = include_str!("gerak.js");
 const EDITOR: &str = include_str!("lukis.js");
+const PUTAR: &str = include_str!("putar.js");
 const RANGKA: &str = include_str!("rangka.js");
 const SUARA: &str = include_str!("suara.js");
 const TANDA: &[u8] = include_bytes!("../../aset/uniblend.png");
@@ -176,6 +177,7 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
         ("GET", "/penampil.js") => balas(200, "text/javascript; charset=utf-8", PENAMPIL),
         ("GET", "/lukis.js") => balas(200, "text/javascript; charset=utf-8", EDITOR),
         ("GET", "/gerak.js") => balas(200, "text/javascript; charset=utf-8", GERAK),
+        ("GET", "/putar.js") => balas(200, "text/javascript; charset=utf-8", PUTAR),
         ("GET", "/rangka.js") => balas(200, "text/javascript; charset=utf-8", RANGKA),
         ("GET", "/suara.js") => balas(200, "text/javascript; charset=utf-8", SUARA),
         ("GET", "/ikon.js") => balas(200, "text/javascript; charset=utf-8", IKON),
