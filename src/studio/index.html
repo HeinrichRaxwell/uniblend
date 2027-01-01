@@ -49,7 +49,7 @@
       <div id="alat" class="apung" role="toolbar" aria-label="Alat" aria-orientation="vertical"></div>
       <div id="opsi" class="apung" role="group" aria-label="Pilihan alat"></div>
       <div id="tampilan" class="apung" role="group" aria-label="Tampilan"></div>
-      <div id="info"><span id="ukuranGambar"></span><span id="posisi"></span></div>
+      <div id="info"><span id="ukuranGambar"></span><span id="posisi"></span><span id="pose"></span></div>
     </div>
     <div id="view"><canvas id="gl" aria-label="Pratinjau 3D"></canvas><div id="klip" class="apung" role="group" aria-label="Animasi"></div><div id="extra"></div></div>
     <div id="dengar"><canvas id="ombak" aria-label="Bentuk gelombang"></canvas>
@@ -81,6 +81,7 @@
           <label for="pekat">Opacity</label><input type="range" id="pekat" min="0" max="100"><span id="nilaiPekat"></span>
           <label for="campur">Blend</label><select id="campur"><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="add">Add</option></select>
         </div>
+        <div id="gerak"></div>
       </section>
       <section>
         <h2>Pemeriksaan</h2>
@@ -130,6 +131,7 @@
 </form></dialog>
 <script src="/ikon.js"></script>
 <script src="/penampil.js"></script>
+<script src="/gerak.js"></script>
 <script src="/lukis.js"></script>
 <script src="/app.js"></script>
 </body>

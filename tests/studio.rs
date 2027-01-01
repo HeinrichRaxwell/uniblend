@@ -124,6 +124,7 @@ fn alur_studio_dan_penjagaannya() {
         "/app.js",
         "/penampil.js",
         "/lukis.js",
+        "/gerak.js",
         "/gaya.css",
         "/ikon.js",
         "/api/examples",
@@ -277,5 +278,49 @@ fn pustaka_mengelola_aset_tanpa_menghapus_permanen() {
         200
     );
     assert!(root.join("keluar/b.png").exists() && root.join("keluar/c.png").exists());
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn gerak_layer_lewat_editor() {
+    let root = std::env::temp_dir().join(format!("uniblend-gerak-studio-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let s = Studio::baru(&root, 0).unwrap();
+    let p = s.alamat().port();
+    std::thread::spawn(move || s.jalan());
+    let resep = "art a size=8 frames=4 # kecil\nrect color=#00ff00 at=2,4 size=3,3\n";
+    post(p, "/api/build", json!({"name":"a","recipe":resep}));
+    let buka = || -> Value { serde_json::from_slice(&get(p, "/api/art?name=a").1).unwrap() };
+    let mut d = buka();
+    (d["name"], d["source"]) = (json!("a"), json!(resep));
+    d["frameMap"] = json!([0, 1, 2, 3]);
+    d["layers"][0]["from"] = json!("dasar");
+    d["layers"][0]["move"] = json!("float,2");
+    let tangan =
+        json!({"name":"poles","move":"sway,1","anchor":[3,7],"cels":[cel(8, 8, 9),null,null,null]});
+    d["layers"].as_array_mut().unwrap().push(tangan);
+    let (st, r) = post(p, "/api/art", d.clone());
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(
+        r["recipe"],
+        json!(
+            "art a size=8 frames=4 # kecil\nlayer dasar move=float,2\nrect color=#00ff00 at=2,4 size=3,3\nlayer poles move=sway,1 anchor=3,7 file=a.tangan.aseprite\n"
+        )
+    );
+    // yang dibuka kembali tetap pose asli
+    let b = buka();
+    assert_eq!(b["layers"][1]["move"], json!("sway,1"));
+    assert_eq!(b["layers"][1]["anchor"], json!([3, 7]));
+    assert!(b["layers"][1]["cels"][0].is_string() && b["layers"][1]["cels"][1].is_null());
+    assert_eq!(b["layers"][0]["cels"][0], b["layers"][0]["cels"][2]);
+    // gerak tidak bisa dipakai untuk menyelipkan baris atau kunci lain
+    d["version"] = r["version"].clone();
+    for jahat in ["hop@a\nrect", "hop@a b=1", "hop@a#", "jahat", ""] {
+        d["layers"][1]["move"] = json!(jahat);
+        assert_eq!(post(p, "/api/art", d.clone()).0, 422, "{jahat:?}");
+    }
+    d["layers"][1]["move"] = Value::Null;
+    d["layers"][1]["anchor"] = json!([3, 9000]);
+    assert_eq!(post(p, "/api/art", d).0, 422);
     std::fs::remove_dir_all(&root).unwrap();
 }

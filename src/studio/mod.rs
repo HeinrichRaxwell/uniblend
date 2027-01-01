@@ -15,6 +15,7 @@ use std::time::Duration;
 const HALAMAN: &str = include_str!("index.html");
 const PENAMPIL: &str = include_str!("penampil.js");
 const APLIKASI: &str = include_str!("app.js");
+const GERAK: &str = include_str!("gerak.js");
 const EDITOR: &str = include_str!("lukis.js");
 const IKON: &str = include_str!("ikon.js");
 const GAYA: &str = include_str!("gaya.css");
@@ -164,6 +165,7 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
         ("GET", "/app.js") => balas(200, "text/javascript; charset=utf-8", APLIKASI),
         ("GET", "/penampil.js") => balas(200, "text/javascript; charset=utf-8", PENAMPIL),
         ("GET", "/lukis.js") => balas(200, "text/javascript; charset=utf-8", EDITOR),
+        ("GET", "/gerak.js") => balas(200, "text/javascript; charset=utf-8", GERAK),
         ("GET", "/ikon.js") => balas(200, "text/javascript; charset=utf-8", IKON),
         ("GET", "/gaya.css") => balas(200, "text/css; charset=utf-8", GAYA),
         ("GET", "/api/art") => {
@@ -320,14 +322,15 @@ fn simpan_gambar(proyek: &Proyek, nama: &str, b: &Value) -> Balasan {
     let hasil = lukis::susun(nama, b, &proyek.root).and_then(|s| {
         let l = proyek.simpan_lukisan(nama, &s)?;
         let tepi = if b["smooth"] == json!(true) {
-            lukis::buka(&s.resep, &proyek.root)?["outlineCels"].take()
+            let mut d = lukis::buka(&s.resep, &proyek.root)?;
+            [d["outlineCels"].take(), d["outlineStill"].take()]
         } else {
-            Value::Null
+            [Value::Null, Value::Null]
         };
         Ok((s, l, tepi))
     });
     match hasil {
-        Ok((s, l, tepi)) => json_balas(json!({
+        Ok((s, l, [tepi, tepi_diam])) => json_balas(json!({
             "ok": true,
             "version": lukis::versi(&s.resep, &proyek.root),
             "recipe": s.resep,
@@ -335,6 +338,7 @@ fn simpan_gambar(proyek: &Proyek, nama: &str, b: &Value) -> Balasan {
             "warnings": l.peringatan,
             "files": l.file,
             "outlineCels": tepi,
+            "outlineStill": tepi_diam,
         })),
         Err(e) => galat(422, &e),
     }
