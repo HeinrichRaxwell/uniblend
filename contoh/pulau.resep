@@ -1,0 +1,24 @@
+# bahan dari satu baris texture, volume dari shade=; keduanya bisa ditumpuk
+art pulau size=64 light=-.5,-.65
+layer batu shade=auto
+poly color=#9c9ab2 p=6,38;58,38;53,46;46,50;40,58;34,62;27,57;20,51;10,46
+texture kind=stone seed=4
+layer tanah shade=auto,cast
+poly color=#9a6a42 p=4,33;60,33;58,40;49,42;43,40;36,44;27,42;20,45;12,41;5,40
+layer batang shade=auto,cast
+poly color=#8a5a36 p=35,15;41,15;41,29;45,35;31,35;35,29
+texture kind=wood
+layer daun shade=auto,cast
+circle color=#4f9e46 at=38,11 radius=12,9.4
+circle color=#4f9e46 at=28,17 radius=9,7.4
+circle color=#4f9e46 at=48,17 radius=9,7.4
+texture kind=leaves seed=3
+layer rumput shade=0,cast
+texture kind=grass color=#68ab45 p=5.5,34.5;30,35;58.5,34.5 width=6 seed=2
+layer peti shade=auto,cast
+rect color=#a8683a at=10,24 size=14,9
+rect color=#a8683a at=10,20 size=14,5 radius=2
+rect color=#8a93a8 at=10,24 size=14,1
+rect color=#8a93a8 at=12,20 size=2,13
+rect color=#8a93a8 at=20,20 size=2,13
+rect color=#e6b43c at=16,23 size=2,3

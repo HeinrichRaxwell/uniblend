@@ -119,7 +119,7 @@ function gabung(d, cels, celTepi, o, x0, y0, x1, y1) {
 const PALET_AWAL = ['#1d1b2a', '#3b3552', '#6b6a85', '#b9bccb', '#f6f2e6', '#5a2336', '#a63a3f', '#e2703a', '#f5b84b', '#fbe88a', '#1f4a43', '#3d8a4e', '#9acb58', '#24437a', '#3f86c4', '#8fd3e0'];
 const ALAT = [
   ['pensil', 'Pensil', 'B'], ['hapus', 'Penghapus', 'E'], ['ember', 'Isi warna', 'G'], ['pipet', 'Ambil warna', 'I'],
-  ['garis', 'Garis', 'L'], ['kotak', 'Kotak', 'R'], ['oval', 'Oval', 'O'], ['bayang', 'Bayangan', 'D'], ['pilih', 'Pilih dan pindah', 'M'],
+  ['garis', 'Garis', 'L'], ['kotak', 'Kotak', 'R'], ['oval', 'Oval', 'O'], ['bayang', 'Bayangan', 'D'], ['bahan', 'Kuas bahan', 'T'], ['pilih', 'Pilih dan pindah', 'M'],
 ];
 const PETUNJUK = {
   pensil: 'Klik kanan menghapus. Shift menyambung garis dari titik terakhir.',
@@ -130,6 +130,7 @@ const PETUNJUK = {
   kotak: 'Shift membuat persegi.',
   oval: 'Shift membuat lingkaran.',
   bayang: 'Menggelapkan satu tingkat memakai warna palet. Klik kanan atau Shift menerangkan.',
+  bahan: 'Rumput, kayu, batu, dan lainnya. Polanya mengikuti arah sapuan dan cahaya. Shift mengisi daerah.',
   pilih: 'Tarik untuk memilih, tarik lagi di dalamnya untuk memindah. Ctrl+C, Ctrl+V, Delete.',
 };
 
@@ -149,6 +150,21 @@ function Lukis(pakai) {
   const layer = () => doc.layers.find(l => l.id === aktif) || doc.layers[doc.layers.length - 1];
   const indeks = () => doc.layers.indexOf(layer());
 
+  // ---- bayangan otomatis, kuas bahan, dan perapian ada di kuas.js
+  const kuas = Kuas({
+    api: pakai.api, kabar: pakai.kabar, doc: () => doc, f: () => f, layer, frameCel: () => frameCel(), celBaru: () => celBaru(), taruhCel: c => taruhCel(c), potret: () => potret(),
+    warna: () => warna, ukuran: () => ukuran, pilih: () => pilih, cermin: () => ({ x: cerminX, y: cerminY }), ubin: () => ubin, sedangGores: () => goresan && goresan.cel,
+    boleh: (x, y) => !pilih || (x >= pilih.x && y >= pilih.y && x < pilih.x + pilih.w && y < pilih.y + pilih.h),
+    ubahLapis: (id, b, c) => ubahLapis(id, b, c), ubahLapisDiam: (id, b, c) => ubahDiam({ layers: doc.layers.map(l => l.id === id ? { ...l, ...b } : l) }, c), ubahDoc: (b, c) => ubahDiam(b, c),
+    ganti: (id, b) => ubah(rapikan({ ...doc, layers: doc.layers.map(l => l.id === id ? { ...l, ...b } : l) })),
+    simpanGoresan(sebelum) { catat(sebelum); berubah(); miniTerkait(); }, batal(sebelum) { doc = sebelum.doc; segar(); }, selesai() { goresan = null; segar(); },
+    datang(fr) { if (!doc) return; if (fr === f) segar(); if (fr < doc.ms.length && !putar) gambarMini(fr); }, miniSemua: () => doc.ms.forEach((_, i) => gambarMini(i)),
+    segar: () => segar(), pita: (...a) => pita(...a), opsi: () => opsi(), pilihWarna: h => pilihWarna(h), masukPalet: l => masukPalet(l), bolehLukis: () => bolehLukis(),
+  });
+  const celTampil = (d, fr, diam) => globalThis.celTampil(kuas.terang(d, fr), fr, diam);
+  /// perubahan yang datang beruntun selama digeser: panelnya tidak disusun ulang
+  function ubahDiam(baru, catatan) { if (catatan) catat(); doc = { ...doc, ...baru }; berubah(); }
+
   // ---- gabungan layer, disimpan per frame: [pose asli, sudah bergerak]
   const adaGerak = () => doc.layers.some(l => l.move);
   /// melukis selalu di pose asli; gerak tampil saat diputar, di gambar kecil, atau kalau diminta
@@ -161,6 +177,7 @@ function Lukis(pakai) {
   }
   function rata(fr, rect, asli = poseAsli()) {
     asli = asli || !adaGerak();
+    if (rect && goresan && goresan.cel) kuas.berubahDiTempat(goresan.cel);
     const t = tanda(doc, fr, asli), simpanan = tembolok[asli ? 0 : 1];
     let e = simpanan[fr];
     const sama = e && e.t.length === t.length && e.t.every((v, i) => v === t[i]);
@@ -251,6 +268,7 @@ function Lukis(pakai) {
       }
       ctx.setLineDash([]);
     }
+    kuas.gambar(ctx, z, ox, oy, tirus, warnaTema('--aksen'));
     if (sorot && sorot.frame === f) {
       ctx.strokeStyle = '#000'; ctx.lineWidth = 4 * tirus; const t = 3 * tirus;
       ctx.strokeRect(ox + sorot.x * z - t, oy + sorot.y * z - t, sorot.w * z + 2 * t, sorot.h * z + 2 * t);
@@ -258,7 +276,7 @@ function Lukis(pakai) {
       ctx.lineWidth = 1;
     }
     if (tikus && !geserTampilan && alat !== 'pilih') {
-      const s = ['pensil', 'hapus', 'bayang', 'garis'].includes(alat) ? ukuran : 1, o = s >> 1;
+      const s = ['pensil', 'hapus', 'bayang', 'garis', 'bahan'].includes(alat) ? ukuran : 1, o = s >> 1;
       ctx.strokeStyle = '#000'; ctx.strokeRect(ox + (tikus[0] - o) * z - 0.5, oy + (tikus[1] - o) * z - 0.5, s * z + 1, s * z + 1);
       ctx.strokeStyle = '#fff'; ctx.strokeRect(ox + (tikus[0] - o) * z + 0.5, oy + (tikus[1] - o) * z + 0.5, s * z - 1, s * z - 1);
     }
@@ -302,6 +320,7 @@ function Lukis(pakai) {
     segar();
   }
   function langkah(dari, ke) {
+    kuas.batalRapi();
     if (!dari.length || goresan) return;
     ke.push(potret());
     ({ doc, f, aktif } = dari.pop());
@@ -314,9 +333,9 @@ function Lukis(pakai) {
   async function bungkus(d) {
     return {
       name: d.name, version: versi, source: d.source, width: d.width, height: d.height, ms: d.ms, frameMap: d.frameMap,
-      outline: d.outline, smooth: d.smooth, palette: d.palette, paletteFixed: d.paletteFixed, strict: d.strict, tags: d.tags,
+      outline: d.outline, smooth: d.smooth, palette: d.palette, paletteFixed: d.paletteFixed, strict: d.strict, tags: d.tags, light: d.light || null,
       layers: await Promise.all(d.layers.map(async l => ({
-        name: l.name, opacity: l.opacity, blend: l.blend, visible: l.visible, move: l.move, anchor: l.anchor,
+        name: l.name, opacity: l.opacity, blend: l.blend, visible: l.visible, move: l.move, anchor: l.anchor, shade: l.shade || null,
         ...(l.hand ? { cels: await Promise.all(l.cels.map(kemas)) } : { from: l.from }),
       }))),
     };
@@ -365,9 +384,9 @@ function Lukis(pakai) {
     return {
       name: nama, source: j.recipe, width: j.width, height: j.height, ms: j.ms, frameMap: j.ms.map((_, i) => i),
       outline: j.outline || null, smooth: !!j.smooth, outlineCels: j.outlineCels ? await buka(j.outlineCels) : null, outlineStill: j.outlineStill ? await buka(j.outlineStill) : null,
-      palette: j.palette, paletteFixed: !!j.paletteFixed, strict: !!j.strict, tags: j.tags,
+      palette: j.palette, paletteFixed: !!j.paletteFixed, strict: !!j.strict, tags: j.tags, light: j.light || null,
       layers: await Promise.all(j.layers.map(async l => ({
-        id: idBaru++, name: l.name, hand: l.hand, from: l.hand ? null : l.name, opacity: l.opacity, blend: l.blend, visible: l.visible, move: l.move || null, anchor: l.anchor || null, cels: await buka(l.cels),
+        id: idBaru++, name: l.name, hand: l.hand, from: l.hand ? null : l.name, opacity: l.opacity, blend: l.blend, visible: l.visible, move: l.move || null, anchor: l.anchor || null, shade: l.shade || null, cels: await buka(l.cels),
       }))),
     };
   }
@@ -385,7 +404,7 @@ function Lukis(pakai) {
       if (!d.palette.includes(warna)) warna = d.palette[Math.min(2, d.palette.length - 1)] || warna;
     }
     const nama = !baru && doc && doc.layers.some(l => l.id === aktif) ? layer().name : null;
-    doc = d; apung = null; kotor = false; konflik = false; tembolok = [[], []]; lihatGerak = pilihTumpu = false; titikAkhir = null;
+    doc = d; apung = null; kotor = false; konflik = false; tembolok = [[], []]; kuas.lupa(); lihatGerak = pilihTumpu = false; titikAkhir = null;
     f = Math.min(f, d.ms.length - 1);
     const tangan = d.layers.filter(l => l.hand);
     aktif = (d.layers.find(l => l.name === nama) || tangan[tangan.length - 1] || d.layers[d.layers.length - 1]).id;
@@ -639,7 +658,9 @@ function Lukis(pakai) {
     g.px = x; g.py = y; segar();
   }
   function akhiriGoresan() {
-    const g = goresan; goresan = null;
+    const g = goresan;
+    if (kuas.garis.nyala() && g.mentah && g.mentah.length > 2 && ['pensil', 'hapus'].includes(g.alat)) { g.cel.set(g.dasar); for (const [x, y] of kuas.garis.jalur(g.mentah)) titik(x, y); rata(f, g.rect); }
+    goresan = null;
     if (g.cel.every((v, i) => v === g.dasar[i])) { doc = g.sebelum.doc; segar(); return; }
     titikAkhir = [g.px, g.py];
     catat(g.sebelum);
@@ -724,6 +745,7 @@ function Lukis(pakai) {
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     kanvas.setPointerCapture(e.pointerId);
     if (putar) berhenti();
+    kuas.batalRapi();
     const [x, y, sx, sy] = posisi(e);
     if (e.button === 1 || spasi) { geserTampilan = { sx, sy, ox, oy }; diatur = true; e.preventDefault(); return; }
     if (e.button !== 0 && e.button !== 2) return;
@@ -742,7 +764,10 @@ function Lukis(pakai) {
       if (!di) { pilih = null; apung = null; }
       segar(); return;
     }
-    if (bolehLukis()) mulaiGoresan(x, y, e.button === 2, e.shiftKey);
+    if (!bolehLukis()) return;
+    if (alat === 'bahan' && e.button === 0) { goresan = { alat }; kuas.mulai(x, y, (sx - ox) / z, (sy - oy) / z, e.shiftKey); return; }
+    mulaiGoresan(x, y, e.button === 2, e.shiftKey);
+    goresan.mentah = [[(sx - ox) / z, (sy - oy) / z]];
   });
   kanvas.addEventListener('pointermove', e => {
     if (!doc) return;
@@ -767,7 +792,13 @@ function Lukis(pakai) {
       return segar();
     }
     const titikAntara = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-    for (const t of titikAntara.length ? titikAntara : [e]) { const [a, b] = posisi(t); gerakGoresan(a, b, e.shiftKey); }
+    for (const t of titikAntara.length ? titikAntara : [e]) {
+      const [a, b, c, d] = posisi(t), halus = [(c - ox) / z, (d - oy) / z];
+      if (kuas.menyapu()) { kuas.gerak(...halus); continue; }
+      if (goresan.mentah) goresan.mentah.push(halus);
+      gerakGoresan(a, b, e.shiftKey);
+    }
+    if (kuas.menyapu()) segar();
   });
   function lepas() {
     geserTampilan = null;
@@ -778,6 +809,7 @@ function Lukis(pakai) {
       if (g.pindah && g.jalan) { catat(g.sebelum); berubah(); miniTerkait(); }
       opsi(); return segar();
     }
+    if (kuas.menyapu()) return kuas.lepas();
     akhiriGoresan();
   }
   kanvas.addEventListener('pointerup', lepas);
@@ -796,10 +828,12 @@ function Lukis(pakai) {
   const saklar = (i, tip, nyala, klik) => tombolIkon(i, tip, klik, { tekan: nyala });
   function opsi() {
     const o = [], garis = () => o.length && o.push(buat('i'));
-    if (['pensil', 'hapus', 'bayang', 'garis'].includes(alat)) {
+    if (alat === 'bahan') o.push(...kuas.pilihan(), buat('i'));
+    if (['pensil', 'hapus', 'bayang', 'garis', 'bahan'].includes(alat)) {
       const s = buat('input', { type: 'range', min: 1, max: 16, value: ukuran, id: 'ukuran', oninput: () => { aturUkuran(Number(s.value)); $('ukuran').focus(); } });
       o.push(buat('label', {}, 'Ukuran', s, buat('output', { textContent: ukuran })));
     }
+    if (['pensil', 'hapus'].includes(alat)) o.push(saklar('rapi', 'Garis rapi\nGoresan dihaluskan dan anak tangganya diratakan saat dilepas', kuas.garis.nyala(), () => { kuas.garis.tukar(); opsi(); }));
     if (['kotak', 'oval'].includes(alat)) o.push(saklar('isi', 'Terisi penuh', isi, () => { isi = !isi; opsi(); }));
     if (alat === 'pilih') {
       o.push(buat('span', { className: 'catat', textContent: pilih ? `${pilih.w} x ${pilih.h}` : 'Seluruh layer' }), buat('i'),
@@ -843,6 +877,7 @@ function Lukis(pakai) {
       tombolIkon('bayang', 'Buat gradasi\nTambah bayangan dan cahaya dari warna ini', () => masukPalet(gradasi(warna)), { id: 'gradasi', disabled: doc.strict }),
       ada ? tombolIkon('buang', 'Hapus dari palet', buangWarna, { disabled: doc.palette.length < 2 })
         : tombolIkon('tambah', 'Tambah ke palet', () => masukPalet([warna]), { disabled: doc.strict }));
+    kuas.usul();
     $('ketat').checked = doc.strict;
     $('pakaiTepi').checked = !!doc.outline;
     $('warnaTepi').value = doc.outline || '#1d1b2a'; $('warnaTepi').disabled = !doc.outline;
@@ -934,7 +969,7 @@ function Lukis(pakai) {
     $('pekat').value = Math.round(l.opacity * 100); $('nilaiPekat').textContent = Math.round(l.opacity * 100) + '%';
     $('campur').value = l.blend;
     $('pekat').disabled = $('campur').disabled = doc.strict;
-    gerakan();
+    gerakan(); kuas.panel();
   }
   let menggeser = false;
   $('pekat').oninput = e => { ubahLapis(layer().id, { opacity: e.target.value / 100 }, !menggeser); menggeser = true; };
@@ -1192,12 +1227,13 @@ function Lukis(pakai) {
   addEventListener('keyup', e => { if (e.key === ' ') spasi = false; });
   addEventListener('blur', () => { spasi = false; });
   addEventListener('beforeunload', e => { if (kotor) e.preventDefault(); });
+  $('rapikan').onclick = () => kuas.rapikanLukisan();
   aturAlat('pensil');
 
   return {
     buka, baru, muatUlang, undo, redo, simpan,
     nama: () => doc && doc.name,
-    gantiTema() { papanCatur = null; segar(); },
-    tutup() { clearTimeout(tunda); clearTimeout(tundaPeriksa); sorot = null; clearTimeout(putar); putar = 0; doc = null; kotor = false; konflik = false; },
+    gantiTema() { papanCatur = null; if (doc) kuas.panel(); segar(); },
+    tutup() { kuas.lupa(); clearTimeout(tunda); clearTimeout(tundaPeriksa); sorot = null; clearTimeout(putar); putar = 0; doc = null; kotor = false; konflik = false; },
   };
 }

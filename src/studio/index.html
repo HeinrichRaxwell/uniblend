@@ -75,6 +75,7 @@
         <h2>Warna</h2>
         <div class="warna"><input type="color" id="warna" aria-label="Pilih warna"><input id="kode" aria-label="Kode warna" maxlength="7" spellcheck="false"><span id="aksiWarna"></span></div>
         <div id="swatch"></div>
+        <div id="usul"></div>
         <label class="centang"><input type="checkbox" id="ketat"> Kunci palet</label>
         <label class="centang"><input type="checkbox" id="pakaiTepi"> Garis tepi otomatis <input type="color" id="warnaTepi" aria-label="Warna garis tepi"></label>
       </section>
@@ -88,7 +89,11 @@
         <div id="gerak"></div>
       </section>
       <section>
-        <h2>Pemeriksaan</h2>
+        <h2>Cahaya dan bayangan</h2>
+        <div id="teduh"></div>
+      </section>
+      <section>
+        <div class="judul"><h2>Pemeriksaan</h2><button class="btn" id="rapikan" title="Membuang titik lepas dan meratakan tepi bergerigi di layer ini, dengan pratinjau dulu">Rapikan</button></div>
         <ul id="temuan"></ul>
       </section>
     </div>
@@ -144,6 +149,7 @@
 <script src="/penampil.js"></script>
 <script src="/putar.js"></script>
 <script src="/gerak.js"></script>
+<script src="/kuas.js"></script>
 <script src="/lukis.js"></script>
 <script src="/suara.js"></script>
 <script src="/rangka.js"></script>

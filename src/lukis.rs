@@ -18,7 +18,7 @@ fn hex(c: &[u8; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
 }
 
-fn kemas(px: &[u8]) -> Result<Value, String> {
+pub(crate) fn kemas(px: &[u8]) -> Result<Value, String> {
     if px.iter().all(|b| *b == 0) {
         return Ok(Value::Null);
     }
@@ -151,6 +151,7 @@ pub fn buka(resep: &str, sumber: &Path) -> Result<Value, String> {
             let mut o = lapis_json(l)?;
             o["move"] = json!(ambil("gerak"));
             o["anchor"] = json!(ambil("tumpu").map(|s| titik_tumpu(&s)));
+            o["shade"] = json!(ambil("bayang"));
             Ok(o)
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -161,6 +162,9 @@ pub fn buka(resep: &str, sumber: &Path) -> Result<Value, String> {
         "height": g.isi.h,
         "ms": g.isi.durasi,
         "outline": atur("gambar", "tepi"),
+        "light": atur("gambar", "cahaya").map(|s| {
+            s.split(',').filter_map(|x| x.parse::<f64>().ok()).collect::<Vec<_>>()
+        }),
         "outlineCels": tepi_jadi,
         "outlineStill": tepi_diam,
         "smooth": atur("gambar", "halus").as_deref() == Some("1"),
@@ -506,6 +510,21 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
     if nilai(&u.kepala, p, "tepi").map(|s| s.to_ascii_lowercase()) != tepi {
         u.kepala = pasang(&u.kepala, p, "tepi", tepi);
     }
+    if let Some(c) = d.get("light") {
+        let angka = |s: &str| -> Vec<f64> { s.split(',').filter_map(|x| x.parse().ok()).collect() };
+        let baru: Option<Vec<f64>> = c.as_array().map(|l| {
+            let l = l.iter().filter_map(Value::as_f64);
+            l.map(|x| (x.clamp(-1., 1.) * 100.).round() / 100.)
+                .collect()
+        });
+        if baru.as_ref().is_some_and(|b| b.len() != 2) {
+            return Err("'light' harus dua angka".into());
+        }
+        if nilai(&u.kepala, p, "cahaya").map(|s| angka(&s)) != baru {
+            let s = baru.map(|b| format!("{},{}", b[0], b[1]));
+            u.kepala = pasang(&u.kepala, p, "cahaya", s);
+        }
+    }
 
     let mut o = u.awal;
     o.push(u.kepala);
@@ -641,6 +660,15 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
             let s = tumpu.as_ref().map(|t| format!("{},{}", t[0], t[1]));
             kepala = pasang(&kepala, plapis, "tumpu", s);
         }
+        if let Some(v) = l.get("shade") {
+            let s = v.as_str();
+            if let Some(s) = s {
+                crate::cahaya::baca(s).map_err(|e| format!("layer '{baru}': {e}"))?;
+            }
+            if nilai(&kepala, plapis, "bayang").as_deref() != s {
+                kepala = pasang(&kepala, plapis, "bayang", s.map(String::from));
+            }
+        }
         if bentuk.is_some() {
             let blok = asal.ok_or("layer bentuk tidak ada")?;
             let bawaan = blok.kepala.is_none()
@@ -650,7 +678,8 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
                 && tampak
                 && campur == "normal"
                 && gerak.is_none()
-                && tumpu.is_none();
+                && tumpu.is_none()
+                && !l["shade"].is_string();
             if !bawaan {
                 o.push(kepala)
             }

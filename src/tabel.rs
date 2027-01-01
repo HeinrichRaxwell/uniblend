@@ -50,6 +50,8 @@ pub enum Jenis {
     Pilih(&'static [&'static str]),
     /// gerak layer: jenis,kekuatan,tunda@tag;...
     Gerak,
+    /// bayangan otomatis: nada,kekuatan,efek,...
+    Teduh,
 }
 use Jenis::*;
 
@@ -454,6 +456,7 @@ static GAMBAR: &[Perintah] = &[
             k("tepi", "outline", Warna),
             k("halus", "smooth", B(0., 1.)),
             k("ms", "ms", D(1, 32, 10., 10_000.)),
+            k("cahaya", "light", D(2, 2, -1., 1.)),
         ],
     },
     Perintah {
@@ -478,6 +481,7 @@ static GAMBAR: &[Perintah] = &[
             k("berkas", "file", N),
             k("gerak", "move", Gerak),
             k("tumpu", "anchor", D(2, 2, 0., 511.)),
+            k("bayang", "shade", Teduh),
         ],
     },
     Perintah {
@@ -513,6 +517,22 @@ static GAMBAR: &[Perintah] = &[
             k("s", "size", D(1, 2, 1., 1024.)),
             k("peluang", "density", A(0., 1.)),
             k("pola", "pattern", Pilih(&["bayer", "random"])),
+            k("seed", "seed", B(0., 1e9)),
+            FRAME,
+        ],
+    },
+    Perintah {
+        id: "tekstur",
+        en: "texture",
+        kunci: &[
+            w("jenis", "kind", Pilih(crate::bahan2d::BAHAN)),
+            k("warna", "color", Warna),
+            k("di", "at", PIKSEL),
+            k("s", "size", D(1, 2, 1., 1024.)),
+            k("p", "p", Titik),
+            k("l", "width", A(1., 64.)),
+            k("sudut", "angle", A(-360., 360.)),
+            k("skala", "scale", A(0.5, 4.)),
             k("seed", "seed", B(0., 1e9)),
             FRAME,
         ],
@@ -1039,6 +1059,9 @@ fn periksa(j: Jenis, v: &str) -> Result<(), String> {
         }
         Gerak => {
             crate::gerak::baca(v)?;
+        }
+        Teduh => {
+            crate::cahaya::baca(v)?;
         }
         Pilih(l) => {
             if !l.contains(&v) {

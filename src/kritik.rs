@@ -379,7 +379,7 @@ fn tonjol(b: &Bahasan, o: &mut Vec<Temuan>) {
 }
 
 /// Tepi luar setiap bentuk sebagai langkah: (arah 0 timur 1 selatan 2 barat 3 utara, panjang, x, y)
-fn kontur(w: usize, h: usize, isi: &[bool]) -> Vec<Vec<(u8, usize, usize, usize)>> {
+pub(crate) fn kontur(w: usize, h: usize, isi: &[bool]) -> Vec<Vec<(u8, usize, usize, usize)>> {
     let ada = |x: i64, y: i64| {
         x >= 0 && y >= 0 && x < w as i64 && y < h as i64 && isi[y as usize * w + x as usize]
     };

@@ -22,6 +22,7 @@ const PENAMPIL: &str = include_str!("penampil.js");
 const APLIKASI: &str = include_str!("app.js");
 const GERAK: &str = include_str!("gerak.js");
 const EDITOR: &str = include_str!("lukis.js");
+const KUAS: &str = include_str!("kuas.js");
 const PUTAR: &str = include_str!("putar.js");
 const RANGKA: &str = include_str!("rangka.js");
 const SUARA: &str = include_str!("suara.js");
@@ -107,7 +108,7 @@ fn baca(aliran: &mut impl Read) -> Option<Permintaan> {
         }
     }
     let batas = match p.jalur.as_str() {
-        "/api/art" | "/api/import" => MAKS_GAMBAR,
+        "/api/art" | "/api/import" | "/api/paint" => MAKS_GAMBAR,
         _ => MAKS_BADAN,
     };
     if panjang > batas {
@@ -176,6 +177,7 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
         ("GET", "/app.js") => balas(200, "text/javascript; charset=utf-8", APLIKASI),
         ("GET", "/penampil.js") => balas(200, "text/javascript; charset=utf-8", PENAMPIL),
         ("GET", "/lukis.js") => balas(200, "text/javascript; charset=utf-8", EDITOR),
+        ("GET", "/kuas.js") => balas(200, "text/javascript; charset=utf-8", KUAS),
         ("GET", "/gerak.js") => balas(200, "text/javascript; charset=utf-8", GERAK),
         ("GET", "/putar.js") => balas(200, "text/javascript; charset=utf-8", PUTAR),
         ("GET", "/rangka.js") => balas(200, "text/javascript; charset=utf-8", RANGKA),
@@ -253,7 +255,7 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                 _ => galat(404, "tidak ada"),
             }
         }
-        ("POST", "/api/build" | "/api/export" | "/api/art" | "/api/sound" | "/api/rig" | "/api/compose" | "/api/import" | "/api/manage" | "/api/style") => {
+        ("POST", "/api/build" | "/api/export" | "/api/art" | "/api/sound" | "/api/rig" | "/api/compose" | "/api/import" | "/api/manage" | "/api/style" | "/api/paint") => {
             // formulir dari situs lain tidak bisa mengirim JSON tanpa izin CORS
             if !p.jenis.starts_with("application/json") {
                 return galat(415, "harus application/json");
@@ -274,6 +276,11 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                     Ok(d) => json_balas(d),
                     Err(e) => galat(400, &e),
                 };
+            }
+            if jalur == "/api/paint" {
+                // hanya menghitung dari kiriman, jadi proyek dilepas
+                drop(proyek);
+                return crate::kuas::minta(&b).map_or_else(|e| galat(422, &e), json_balas);
             }
             if jalur == "/api/style" {
                 let daftar: Option<Vec<String>> = b["names"]

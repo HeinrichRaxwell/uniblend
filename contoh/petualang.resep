@@ -1,0 +1,25 @@
+# semua bentuk berwarna polos; volume, bayangan, dan kilaunya dari shade=
+art petualang size=48 frames=4 ms=220 light=-.5,-.65
+layer tongkat shade=auto move=breathe,1
+line color=#8a5a36 p=38.5,13;38.5,45 width=2
+circle color=#5ec8d8 at=39,10.5 radius=3.8
+layer kaki shade=auto
+rect color=#4a4f74 at=17,35 size=6,8
+rect color=#4a4f74 at=25,35 size=6,8
+rect color=#6e4630 at=15,41 size=8,5 radius=1.5
+rect color=#6e4630 at=25,41 size=8,5 radius=1.5
+layer badan shade=auto move=breathe,1
+poly color=#3f8f6b p=17,22;31,22;34,39;28,38;24,40;20,38;14,39
+rect color=#7a4a2c at=16,31 size=16,2.5
+rect color=#e0aa3e at=22,31 size=4,2.5
+layer lengan shade=auto,cast move=breathe,1
+poly color=#3f8f6b p=17,23;19,26;14,35;9,32;13,24
+poly color=#3f8f6b p=31,23;35,24;41,29;39,34;32,30
+circle color=#f0b78c at=11.5,34.5 radius=2.7
+circle color=#f0b78c at=38.5,31.5 radius=2.7
+layer kepala shade=auto,cast move=breathe,1
+circle color=#f0b78c at=24,15.5 radius=8.7,7.6
+poly color=#c2553a p=14,17;14,9;19,4;27,3;33,7;34.5,17;31.5,13;28,11;21,13;17,12;16,18
+layer mata move=blink;breathe,1
+rect color=#33263d at=20,15 size=2,3
+rect color=#33263d at=27,15 size=2,3
