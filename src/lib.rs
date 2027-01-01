@@ -4,12 +4,17 @@
 mod ase;
 pub mod bangun;
 mod efek;
+pub mod gaya;
 pub mod geo;
 mod keluar;
+pub mod kritik;
 mod lagu;
 mod lukis;
+pub mod mata;
 pub mod mcp;
+mod oklab;
 mod orang;
+mod peta;
 pub mod proyek;
 mod resep;
 mod seni;
