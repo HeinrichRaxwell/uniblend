@@ -660,6 +660,62 @@ static EFEK: &[Perintah] = &[
         ],
     },
 ];
+static UBIN: &[Perintah] = &[
+    Perintah {
+        id: "ubin",
+        en: "tileset",
+        kunci: &[
+            k("s", "size", B(8., 64.)),
+            k("isi", "tiles", Pilih(&["47", "16"])),
+            k("variasi", "variations", B(1., 8.)),
+            k("seed", "seed", B(0., 1e9)),
+        ],
+    },
+    Perintah {
+        id: "dasar",
+        en: "base",
+        kunci: &[WARNA_UBIN, TEKSTUR, RINCI, DARI, JAHIT],
+    },
+    Perintah {
+        id: "medan",
+        en: "terrain",
+        kunci: &[
+            WARNA_UBIN,
+            TEKSTUR,
+            RINCI,
+            DARI,
+            JAHIT,
+            TEPI,
+            k("dalam", "depth", B(0., 21.)),
+            k("kilau", "rim", B(0., 4.)),
+            k("bayang", "shade", B(0., 8.)),
+            k("bulat", "round", B(0., 32.)),
+        ],
+    },
+    Perintah {
+        id: "tudung",
+        en: "cap",
+        kunci: &[
+            WARNA_UBIN,
+            TEKSTUR,
+            RINCI,
+            DARI,
+            JAHIT,
+            TEPI,
+            k("dalam", "depth", B(1., 32.)),
+        ],
+    },
+];
+const WARNA_UBIN: Kunci = k("warna", "color", Palet);
+const TEKSTUR: Kunci = k("tekstur", "texture", Pilih(crate::ubin::TEKSTUR));
+const RINCI: Kunci = k("rinci", "detail", A(0., 1.));
+const DARI: Kunci = k("dari", "from", N);
+const JAHIT: Kunci = k("jahit", "mend", B(0., 1.));
+const TEPI: Kunci = k(
+    "tepi",
+    "edge",
+    Pilih(&["grass", "stone", "soft", "straight"]),
+);
 
 static VFX: &[Perintah] = &[Perintah {
     id: "vfx",
@@ -753,6 +809,7 @@ pub enum Macam {
     Efek,
     Vfx,
     Cel2d,
+    Ubin,
 }
 
 impl Macam {
@@ -766,6 +823,7 @@ impl Macam {
             Macam::Efek => "sfx",
             Macam::Vfx => "vfx",
             Macam::Cel2d => "cel2d",
+            Macam::Ubin => "tileset",
         }
     }
 }
@@ -779,6 +837,7 @@ pub fn daftar_perintah(m: Macam) -> &'static [Perintah] {
         Macam::Efek => EFEK,
         Macam::Vfx => VFX,
         Macam::Cel2d => CEL2D,
+        Macam::Ubin => UBIN,
     }
 }
 
@@ -817,6 +876,7 @@ pub fn macam(teks: &str) -> Macam {
         Some("efek" | "sfx") => Macam::Efek,
         Some("vfx") => Macam::Vfx,
         Some("cel2d") => Macam::Cel2d,
+        Some("ubin" | "tileset") => Macam::Ubin,
         _ => Macam::Benda,
     }
 }

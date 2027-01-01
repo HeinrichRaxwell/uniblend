@@ -45,10 +45,24 @@ What you paint is kept in `name.tangan.aseprite` and appears in the recipe as on
 | 2D icon, button, tile, pixel art animation with layers, palette and tags | `art` | PNG, `.aseprite`, JSON | `hati`, `tombol`, `rumput`, `koin_putar`, `slime` |
 | 2D visual effect flipbook | `vfx` | PNG, JSON | |
 | Smooth inked 2D sprite animation | `cel2d` | PNG, JSON | |
+| Tileset: 47 or 16 tiles that join seamlessly, from one or two materials | `tileset` | PNG atlas, JSON, Godot 4 `.tres`, sample map PNG | `padang`, `tebing`, `jalan` |
 | Sound effect | `sfx` | WAV | `koin`, `lompat`, `ledakan` |
 | Music loop | `song` | WAV | `tema` |
 
 Colors and numbers shared by a whole project go in `game.dna` (`palette wall=#555d6b`) and are used in any recipe as `$wall`.
+
+## Tilesets
+
+```text
+tileset padang size=16 variations=4 seed=3
+base tanah color=#a9764a texture=dirt
+terrain rumput color=#5fa844 texture=grass edge=grass depth=4 shade=2
+```
+
+Use `from=name` instead of `color=`/`texture=` to fill with an `art` asset of the same size from the same folder, including its hand-painted layers; extra frames become variations. Rebuild the tileset after changing that asset. `tiles=16` looks only at the four sides and is meant for paths and fences one cell wide. `cap` adds a top layer for platformers.
+
+- **Godot 4**: copy `name.tres` and `name.png` into the same folder (the image path is relative), use the `.tres` as the TileSet and paint with its terrain. The `base` tile has no terrain: place it as a normal tile. No collision shapes are included.
+- **Other engines**: in `name.json`, add up the `bits` of the filled neighbours (n=1, ne=2, e=4, se=8, s=16, sw=32, w=64, nw=128). `index[mask]` is the tile; column = index % `columns`, row = index / `columns`. Add `variation_step` × k for variation k. `base` is the base tile, or null.
 
 ## Command line
 

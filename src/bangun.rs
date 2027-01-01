@@ -74,6 +74,30 @@ pub fn lukisan(sumber: &Path, berkas: &str) -> Result<crate::ase::Berkas, String
     crate::ase::baca(&lukisan_mentah(sumber, berkas)?).map_err(|e| format!("{berkas}: {e}"))
 }
 
+/// tileset dari resep seragam; bahannya boleh aset 2D lain di folder resep
+fn tileset(seragam: &str, sumber: &Path) -> Result<crate::ubin::Ubin, String> {
+    crate::ubin::baca(seragam, &|aset| {
+        if !nama_sah(aset) {
+            return Err(format!("nama aset '{aset}' tidak sah"));
+        }
+        let p = sumber.join(format!("{aset}.resep"));
+        let m = p
+            .symlink_metadata()
+            .map_err(|_| format!("aset '{aset}' tidak ada di folder resep"))?;
+        if !m.is_file() || m.len() > tabel::MAKS_BYTE as u64 {
+            return Err(format!("{aset}.resep bukan file biasa atau terlalu besar"));
+        }
+        let teks = std::fs::read_to_string(&p).map_err(|e| format!("{aset}.resep: {e}"))?;
+        if tabel::macam(&teks) != Macam::Gambar {
+            return Err(format!("aset '{aset}' bukan gambar 2D (art)"));
+        }
+        crate::dna::terapkan(&teks, sumber)
+            .and_then(|t| tabel::seragamkan(&t))
+            .and_then(|t| crate::seni::gambar(&t, &|b| lukisan(sumber, b), false))
+            .map_err(|e| format!("aset '{aset}': {e}"))
+    })
+}
+
 /// periksa dan hitung semua hasil di `folder`, tanpa memindahkan apa pun
 fn hasilkan(nama: &str, teks: &str, folder: &Path, sumber: &Path) -> Result<Laporan, String> {
     let seragam = tabel::seragamkan(&crate::dna::terapkan(teks, sumber)?)?;
@@ -137,6 +161,24 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path, sumber: &Path) -> Result<Lapo
         Macam::Cel2d => {
             (l.ringkas, l.frame_lembar) =
                 crate::sprite2d::buat(&seragam, nama, &ke(".png"), &ke(".json"))?
+        }
+        Macam::Ubin => {
+            let mut u = tileset(&seragam, sumber)?;
+            u.nama = nama.into();
+            let h = crate::ubin::hasilkan(&u)?;
+            let tulis = |x: &str, isi: &[u8]| std::fs::write(ke(x), isi).map_err(|e| e.to_string());
+            tulis(".png", &h.png)?;
+            tulis(".json", h.json.as_bytes())?;
+            tulis(".tres", h.tres.as_bytes())?;
+            tulis("_peta.png", &h.peta)?;
+            l.ringkas = format!(
+                "OK tileset {nama}: {} ubin x {} variasi, {s}x{s} piksel, {} warna",
+                h.banyak,
+                u.variasi,
+                h.warna,
+                s = u.s
+            );
+            l.peringatan.append(&mut u.peringatan);
         }
         Macam::Orang => {
             let (_, s) = crate::orang::baca(&seragam)?;
@@ -321,6 +363,7 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize, sumber: &Path) -> Result<Ve
             let g = crate::seni::gambar(&seragam, &|b| lukisan(sumber, b), false)?;
             crate::seni::png(g.isi.w * g.n, g.isi.h, &g.piksel)
         }
+        Macam::Ubin => crate::ubin::peta_contoh(&tileset(&seragam, sumber)?),
         Macam::Vfx => {
             crate::vfx::buat(&seragam, "vfx", &ke, &json)?;
             baca_hasil(&ke)
@@ -525,6 +568,21 @@ pub const CONTOH: &[(&str, &str, &str)] = &[
         "jamur",
         "sprite halus bergaris tinta",
         include_str!("../contoh/jamur.resep"),
+    ),
+    (
+        "padang",
+        "tileset rumput di atas tanah, 47 ubin, siap untuk Godot",
+        include_str!("../contoh/padang.resep"),
+    ),
+    (
+        "tebing",
+        "tileset platformer: batu dengan tudung rumput",
+        include_str!("../contoh/tebing.resep"),
+    ),
+    (
+        "jalan",
+        "tileset jalan setapak 16 ubin",
+        include_str!("../contoh/jalan.resep"),
     ),
 ];
 

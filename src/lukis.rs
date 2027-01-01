@@ -73,6 +73,19 @@ pub fn versi(resep: &str, sumber: &Path) -> String {
     for b in berkas_lukisan(&jadi) {
         bangun::lukisan_mentah(sumber, &b).ok().hash(&mut h);
     }
+    // tileset berubah juga kalau aset bahannya berubah
+    if tabel::macam(resep) == Macam::Ubin {
+        let bahan = jadi
+            .split_whitespace()
+            .filter_map(|t| t.strip_prefix("from=").or(t.strip_prefix("dari=")))
+            .filter(|n| bangun::nama_sah(n));
+        for n in bahan {
+            let isi = std::fs::read_to_string(sumber.join(format!("{n}.resep"))).ok();
+            isi.filter(|r| tabel::macam(r) == Macam::Gambar)
+                .map(|r| versi(&r, sumber))
+                .hash(&mut h);
+        }
+    }
     format!("{:016x}", h.finish())
 }
 

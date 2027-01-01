@@ -161,6 +161,9 @@ body[data-mode=suara] #dengar { display:grid; align-content:center; justify-item
 #sprite { display:none; } body[data-mode=lembar] #sprite { position:absolute; inset:0; display:grid; place-items:center; }
 #sprite figure { margin:0; } #sprite canvas { max-width:80vw; }
 
+#petak { display:none; } body[data-mode=petak] #petak { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:14px; padding:24px; }
+#petaUji { width:min(100%,calc((100vh - 180px)*26/16)); image-rendering:pixelated; border-radius:4px; touch-action:none; cursor:cell; } #petak p { color:var(--redup); font-size:13px; }
+
 /* menu, dialog, kabar */
 [popover] { border:0; background:var(--naik); color:var(--teks); border-radius:var(--r); box-shadow:var(--bayang); padding:6px; margin:0; inset:auto; }
 #menu button { display:flex; align-items:center; gap:10px; width:100%; min-width:170px; background:none; border:0; border-radius:5px; padding:7px 10px; text-align:left; } #menu button:hover, #menu button:focus-visible { background:var(--naik2); } #menu .ikon { color:var(--redup); width:16px; }

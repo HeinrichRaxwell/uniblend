@@ -20,4 +20,5 @@ pub mod studio;
 pub mod tabel;
 mod tekstur;
 pub mod ubah;
+mod ubin;
 mod vfx;

@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const JENIS = { art: 'Gambar', object: 'Objek 3D', character: 'Karakter', song: 'Musik', sfx: 'Efek suara', vfx: 'Efek visual', cel2d: 'Sprite halus' };
+const JENIS = { art: 'Gambar', object: 'Objek 3D', character: 'Karakter', song: 'Musik', sfx: 'Efek suara', vfx: 'Efek visual', cel2d: 'Sprite halus', tileset: 'Tileset' };
 const MULAI = {
   object: 'mat kayu #9a6236 roughness=.75\nbox kotak kayu size=1,1,1 at=0,.5,0 bevel=.06\n',
   character: 'character tokoh hair=messy\ncolor skin=#d99a6c hair=#2a1c17 shirt=#3f7f6b pants=#35507c shoes=#f2eee6\nmotion idle walk run jump\n',
@@ -8,8 +8,9 @@ const MULAI = {
   sfx: 'sfx bunyi\ntone wave=square freq=520,880 time=.12 vol=.5 decay=4\n',
 };
 Object.assign(MULAI, {
+  tileset: 'tileset padang size=16 variations=4 seed=3\nbase tanah color=#a9764a texture=dirt\nterrain rumput color=#5fa844 texture=grass edge=grass depth=4 shade=2\n',
   vfx: 'vfx ledakan style=burst color=#f2803c core=#fff3c4 frames=10 size=96\n',
-  cel2d: 'cel2d jamur size=128 frames=8 fps=10 outline=#2a1626 thickness=2.6\ncapsule batang #f0dcc0 p=50,62,50,84 r=11,14 shade=#c9a98c\noval topi #c8413f at=50,46 r=32,22 shade=#8a2340 bob=2,0\noval bintik_a #f7e6cf at=38,42 r=6,5 no_outline=1 bob=2,0\noval bintik_b #f7e6cf at=60,36 r=5,4 no_outline=1 bob=2,0\noval mata_a #2a1626 at=45,70 r=2,3.4 no_outline=1\noval mata_b #2a1626 at=56,70 r=2,3.4 no_outline=1\n',
+  cel2d: 'cel2d jamur size=128 frames=8 fps=10 outline=#2a1626 thickness=2.6\ncapsule batang #f0dcc0 p=50,62,50,84 r=11,14 shade=#c9a98c\noval topi #c8413f at=50,46 r=32,22 shade=#8a2340 bob=2,0\noval bintik_a #f7e6cf at=38,42 r=6,5 no_outline=1 bob=2,0\noval bintik_b #f7e6cf at=60,36 r=5,4 no_outline=1 bob=2,0\noval mata_a #2a1626 at=45,75 r=2,3.4 no_outline=1\noval mata_b #2a1626 at=56,75 r=2,3.4 no_outline=1\n',
 });
 const penampil = Penampil($('gl'));
 let terbuka = null, sprite = [], semua = [], contoh = [], saring = '', dipilih = new Set();
@@ -56,7 +57,7 @@ function lalu(d) {
 function gambarSampul(jenis, url) {
   const s = el('span', { className: 'sampul' });
   if (['song', 'sfx'].includes(jenis)) s.append(ikon(jenis));
-  else s.append(el('img', { src: url, alt: '', loading: 'lazy', className: ['art', 'vfx'].includes(jenis) ? 'piksel' : '', onerror: e => e.target.replaceWith(ikon(jenis)) }));
+  else s.append(el('img', { src: url, alt: '', loading: 'lazy', className: ['art', 'vfx', 'tileset'].includes(jenis) ? 'piksel' : '', onerror: e => e.target.replaceWith(ikon(jenis)) }));
   return s;
 }
 function kartu() {
@@ -214,6 +215,7 @@ async function tampilkan(a, tetap) {
     mode('lembar');
     return $('sprite').replaceChildren(lembar(url(a.name + '.png'), '', 384, a.sheetFrames));
   }
+  if (a.kind === 'tileset') { mode('petak'); return petak(a, url, tetap); }
   mode('model');
   $('extra').replaceChildren(...a.files.filter(f => f.endsWith('.png') && !f.endsWith('_normal.png')).map(f => lembar(url(f), f)));
   if (!penampil) return status('Browser ini tidak mendukung WebGL2, jadi pratinjau 3D tidak tampil.', true);
@@ -236,6 +238,47 @@ $('formEkspor').onsubmit = coba(async e => {
   const r = await api('/api/export', { name: terbuka, to: $('to').value.trim() });
   $('menuEkspor').hidePopover(); kabar(`${r.files.length} file disalin ke ${r.to}`);
 });
+
+// ---- tileset: melukis peta percobaan, tiap petak memilih ubinnya sendiri dari tetangganya
+let peta = null;
+async function petak(a, url, tetap) {
+  const img = new Image(); img.src = url(a.name + '.png');
+  const [k] = await Promise.all([fetch(url(a.name + '.json')).then(r => r.json()), img.decode()]);
+  const w = 26, h = 16, isi = tetap && peta ? peta.isi : new Uint8Array(w * h);
+  // bentuk awal: satu pulau dengan kolam, supaya semua jenis tepi langsung terlihat
+  if (!(tetap && peta)) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const d = ((x - 12.5) / 9) ** 2 + ((y - 7.5) / 5.4) ** 2, l = ((x - 15) / 3) ** 2 + ((y - 7.5) / 1.8) ** 2;
+    isi[y * w + x] = k.index && new Set(k.index).size < 20 ? Number((y === 7 && x > 2 && x < 23) || (x === 8 && y > 2 && y < 13) || (x === 17 && y > 6 && y < 14)) : Number(d < 1 && l > 1);
+  }
+  peta = { k, img, w, h, isi };
+  gambarPeta();
+}
+function gambarPeta() {
+  const { k, img, w, h, isi } = peta, t = k.tile, c = $('petaUji'), x = c.getContext('2d'), b = k.bits;
+  c.width = w * t; c.height = h * t;
+  const ada = (i, j) => i >= 0 && j >= 0 && i < w && j < h && isi[j * w + i];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    let m = 0;
+    for (const [n, dx, dy] of [['n', 0, -1], ['ne', 1, -1], ['e', 1, 0], ['se', 1, 1], ['s', 0, 1], ['sw', -1, 1], ['w', -1, 0], ['nw', -1, -1]]) if (ada(i + dx, j + dy)) m |= b[n];
+    const dasar = ada(i, j) ? k.index[m] : k.base;
+    if (dasar === null || dasar === undefined) continue;
+    const no = dasar + (Math.imul(i * 73856093 ^ j * 19349663, 2654435761) >>> 16) % k.variations * k.variation_step;
+    x.drawImage(img, no % k.columns * t, Math.floor(no / k.columns) * t, t, t, i * t, j * t, t, t);
+  }
+}
+{
+  const c = $('petaUji');
+  let nilai = null;
+  const isiPetak = e => {
+    const r = c.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * peta.w), y = Math.floor((e.clientY - r.top) / r.height * peta.h);
+    if (x < 0 || y < 0 || x >= peta.w || y >= peta.h || peta.isi[y * peta.w + x] === nilai) return;
+    peta.isi[y * peta.w + x] = nilai; gambarPeta();
+  };
+  c.onpointerdown = e => { if (!peta) return; c.setPointerCapture(e.pointerId); nilai = e.button === 2 ? 0 : 1; isiPetak(e); };
+  c.onpointermove = e => { if (nilai !== null) isiPetak(e); };
+  c.onpointerup = c.onpointercancel = () => { nilai = null; };
+  c.oncontextmenu = e => e.preventDefault();
+}
 
 // ---- suara
 let puncak = [];
