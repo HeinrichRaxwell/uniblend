@@ -9,7 +9,7 @@ mod keluar;
 
 pub use bahan::TEKSTUR;
 use bahan::{Bahan, Motif, Rgb, acak};
-pub use keluar::{hasilkan, peta_contoh};
+pub use keluar::{hasilkan, peta_contoh, tres};
 use std::collections::BTreeMap;
 
 /// urutan bit tetangga, searah jarum jam dari utara
@@ -345,6 +345,17 @@ impl Ubin {
     }
     pub fn punya_tudung(&self) -> bool {
         self.tudung.is_some()
+    }
+    /// Tebal tepi rata-rata per sisi (atas, kanan, bawah, kiri) kalau medannya benda padat, yaitu
+    /// tampak samping: bertudung dan tanpa dasar. Medan tampak atas bisa diinjak, jadi tidak padat.
+    pub fn padat(&self) -> Option<[i32; 4]> {
+        (self.punya_tudung() && !self.punya_dasar()).then(|| {
+            std::array::from_fn(|sisi| {
+                let mut l: Vec<f64> = self.lebar[sisi].iter().flatten().copied().collect();
+                l.sort_by(f64::total_cmp);
+                l[l.len() / 2].round() as i32
+            })
+        })
     }
     /// RGBA satu ubin medan
     pub fn ubin(&self, m: u8, v: usize) -> Vec<[u8; 4]> {
