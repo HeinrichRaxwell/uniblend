@@ -162,6 +162,26 @@ fn alur_studio_dan_penjagaannya() {
         400
     );
 
+    // kritik dan gaya
+    let bola = "art bola size=32\ncircle color=#3050c0 at=16.5,16.5 radius=10\n";
+    post(p, "/api/build", json!({"name":"bola","recipe":bola}));
+    let (st, b) = get(p, "/api/critique?name=bola");
+    let t: Value = serde_json::from_slice(&b).unwrap();
+    let t = t.as_array().unwrap().iter().find(|t| t["code"] == "tonjol");
+    let t = t.expect("tonjol");
+    assert_eq!(
+        (st, &t["severity"], &t["frame"]),
+        (200, &json!("medium"), &json!(1))
+    );
+    assert!(t["fix"].as_str().unwrap().contains("radius=") && t["w"] == json!(1));
+    assert_eq!(get(p, "/api/critique?name=kotak").0, 422, "bukan art");
+    assert_eq!(get(p, "/api/critique?name=../x").0, 404);
+    let (st, r) = post(p, "/api/style", json!({"names":["bola"]}));
+    assert!(st == 200 && r["style"]["aset"] == json!(["bola"]), "{r}");
+    assert!(root.join("gaya.json").exists());
+    assert_eq!(post(p, "/api/style", json!({"names":"bola"})).0, 400);
+    assert_eq!(post(p, "/api/style", json!({"names":["tidak_ada"]})).0, 422);
+
     // penjagaan: host asing, asal asing, bukan JSON, jalur keluar folder
     assert_eq!(
         minta(p, "GET / HTTP/1.1\r\nHost: jahat.example", b"").0,
@@ -171,6 +191,8 @@ fn alur_studio_dan_penjagaannya() {
         "POST /api/build HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nContent-Type: application/json\r\nOrigin: http://jahat.example"
     );
     assert_eq!(minta(p, &asing, b"{}").0, 403);
+    let gaya = asing.replace("/api/build", "/api/style");
+    assert_eq!(minta(p, &gaya, b"{}").0, 403);
     let formulir =
         format!("POST /api/build HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nContent-Type: text/plain");
     assert_eq!(minta(p, &formulir, b"{}").0, 415);

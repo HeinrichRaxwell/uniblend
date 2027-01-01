@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use uniblend::bangun::{self, CONTOH, PANDUAN};
+use uniblend::gaya::Gaya;
+use uniblend::kritik;
 use uniblend::studio::Studio;
 
 const BANTUAN: &str = "uniblend - aset game dari resep teks
@@ -9,6 +11,9 @@ const BANTUAN: &str = "uniblend - aset game dari resep teks
   uniblend buat <file.resep> [--ke FOLDER] [--rinci]   buat semua hasil
   uniblend cek <file.resep>                            periksa saja, tanpa menulis
   uniblend lihat <file.resep> --png FILE [--dari depan|samping|atas|putar]
+  uniblend lihat <file.resep> --teks [--kotak X,Y,L,T] [--kecil N]   piksel art sebagai teks
+  uniblend periksa <file.resep>                        kritik terukur untuk art
+  uniblend gaya <file.resep>...                        pelajari gaya proyek dari art yang disetujui
   uniblend ubah <file.resep> NAMA.KUNCI=NILAI...       ganti nilai
   uniblend contoh [NAMA]                               daftar contoh, atau isinya
   uniblend studio [--root FOLDER] [--port 7878]        buka studio di browser
@@ -122,6 +127,10 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
     let port = opsi(&mut a, "--port")?;
     let rinci = a.iter().any(|x| x == "--rinci");
     a.retain(|x| x != "--rinci");
+    let kotak = opsi(&mut a, "--kotak")?;
+    let kecil = opsi(&mut a, "--kecil")?;
+    let teks = a.iter().any(|x| x == "--teks");
+    a.retain(|x| x != "--teks");
     if let Some(x) = a
         .iter()
         .find(|x| x.starts_with("--") && !matches!(x.as_str(), "--help" | "--version"))
@@ -160,11 +169,45 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
         "lihat" => {
             let p = satu(&a)?;
             let (_, t) = baca(&p)?;
-            let ke = png.ok_or((2, "lihat butuh --png FILE".to_string()))?;
+            if teks {
+                let kecil = kecil
+                    .map_or(Ok(1), |k| k.parse())
+                    .map_err(|_| (2, "--kecil harus angka 1 sampai 16".to_string()))?;
+                let o = uniblend::mata::Opsi::baca(kotak.as_deref(), kecil).map_err(|e| (2, e))?;
+                println!("{}", uniblend::mata::teks(&t, asal(&p), &o).map_err(gagal)?);
+                return Ok(());
+            }
+            let ke = png.ok_or((2, "lihat butuh --png FILE atau --teks".to_string()))?;
             let g = bangun::gambar(&t, dari.as_deref().unwrap_or("putar"), 384, asal(&p))
                 .map_err(gagal)?;
             std::fs::write(&ke, g).map_err(|e| (4, format!("{ke}: {e}")))?;
             println!("OK {ke}");
+        }
+        "periksa" => {
+            let p = satu(&a)?;
+            let (_, t) = baca(&p)?;
+            let gaya = Gaya::muat(asal(&p)).map_err(gagal)?;
+            let hasil = kritik::periksa(&t, asal(&p), gaya.as_ref()).map_err(gagal)?;
+            println!("{}", kritik::ringkas(&hasil));
+        }
+        "gaya" => {
+            let folder = asal(&satu(&a)?).to_path_buf();
+            if a.iter().any(|p| asal(p) != folder) {
+                return Err((2, "semua resep harus di satu folder".into()));
+            }
+            let aset = a
+                .iter()
+                .map(|p| baca(p).map(|(n, t)| (n, t, folder.as_path())))
+                .collect::<Result<Vec<_>, Gagal>>()?;
+            let g = uniblend::gaya::belajar(&aset).map_err(gagal)?;
+            let di = if folder.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                &folder
+            };
+            g.simpan(di).map_err(|e| (4, e))?;
+            println!("{}", g.ringkas());
+            println!("file: {}", di.join(uniblend::gaya::BERKAS).display());
         }
         "ubah" => {
             let p = satu(&a)?;

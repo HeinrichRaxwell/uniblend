@@ -156,6 +156,14 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
             Ok(r) => json_balas(json!(lukis::versi(&r, &proyek.root))),
             Err(e) => galat(404, &e),
         },
+        ("GET", "/api/critique") => {
+            let nama = tanya.strip_prefix("name=").unwrap_or("");
+            match proyek.baca(nama).map(|_| proyek.periksa(nama)) {
+                Ok(Ok(t)) => json_balas(t.iter().map(|t| t.json()).collect()),
+                Ok(Err(e)) => galat(422, &e),
+                Err(e) => galat(404, &e),
+            }
+        }
         ("GET", "/api/folder") => json_balas(json!(proyek.root.display().to_string())),
         ("GET", "/api/assets") => json_balas(json!(proyek.daftar())),
         ("GET", "/api/examples") => json_balas(json!(
@@ -186,7 +194,7 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                 _ => galat(404, "tidak ada"),
             }
         }
-        ("POST", "/api/build" | "/api/export" | "/api/art" | "/api/import") => {
+        ("POST", "/api/build" | "/api/export" | "/api/art" | "/api/import" | "/api/style") => {
             // formulir dari situs lain tidak bisa mengirim JSON tanpa izin CORS
             if !p.jenis.starts_with("application/json") {
                 return galat(415, "harus application/json");
@@ -206,6 +214,20 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                 return match lukis::dari_base64(&teks("data")).and_then(|d| lukis::impor(&d)) {
                     Ok(d) => json_balas(d),
                     Err(e) => galat(400, &e),
+                };
+            }
+            if jalur == "/api/style" {
+                let daftar: Option<Vec<String>> = b["names"]
+                    .as_array()
+                    .and_then(|l| l.iter().map(|n| n.as_str().map(String::from)).collect());
+                let Some(daftar) = daftar else {
+                    return galat(400, "'names' harus daftar teks");
+                };
+                return match proyek.pelajari_gaya(&daftar) {
+                    Ok(g) => {
+                        json_balas(json!({"ok": true, "summary": g.ringkas(), "style": g.json()}))
+                    }
+                    Err(e) => galat(422, &e),
                 };
             }
             if jalur == "/api/art" {
