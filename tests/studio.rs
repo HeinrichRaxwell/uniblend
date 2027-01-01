@@ -125,6 +125,7 @@ fn alur_studio_dan_penjagaannya() {
         "/penampil.js",
         "/lukis.js",
         "/gerak.js",
+        "/suara.js",
         "/gaya.css",
         "/ikon.js",
         "/api/examples",
@@ -208,6 +209,11 @@ fn alur_studio_dan_penjagaannya() {
     assert_eq!(minta(p, &asing, b"{}").0, 403);
     let gaya = asing.replace("/api/build", "/api/style");
     assert_eq!(minta(p, &gaya, b"{}").0, 403);
+    for j in ["/api/sound", "/api/compose"] {
+        assert_eq!(minta(p, &asing.replace("/api/build", j), b"{}").0, 403);
+        let teks = format!("POST {j} HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nContent-Type: text/plain");
+        assert_eq!(minta(p, &teks, b"{}").0, 415);
+    }
     let formulir =
         format!("POST /api/build HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nContent-Type: text/plain");
     assert_eq!(minta(p, &formulir, b"{}").0, 415);
@@ -223,6 +229,102 @@ fn alur_studio_dan_penjagaannya() {
         post(p, "/api/build", json!({"name":"../x","recipe":resep})).0,
         400
     );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn editor_suara_menyimpan_tanpa_menulis_ulang_resep() {
+    let root = std::env::temp_dir().join(format!("uniblend-suara-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let s = Studio::baru(&root, 0).unwrap();
+    let p = s.alamat().port();
+    std::thread::spawn(move || s.jalan());
+    std::fs::write(root.join("game.dna"), "x tempo=140\n").unwrap();
+    let resep = "# bgm\nsong bpm=$tempo stems=yes # cepat\nchords 1 4\nmelody 5 - 3 . 1 - . . | 4 - 6 . 1 - . .\ndrum k.h.\n";
+    post(p, "/api/build", json!({"name":"a","recipe":resep}));
+    let buka = |n: &str| -> Value {
+        let (st, b) = get(p, &format!("/api/sound?name={n}"));
+        assert_eq!(st, 200);
+        let mut d: Value = serde_json::from_slice(&b).unwrap();
+        d["source"] = d["recipe"].clone();
+        d["name"] = json!(n);
+        d
+    };
+    let mut d = buka("a");
+    assert_eq!((&d["kind"], &d["bpm"]), (&json!("song"), &json!(140.0)));
+    let (st, r) = post(p, "/api/sound", d.clone());
+    assert_eq!((st, &r["recipe"]), (200, &json!(resep)), "{r}");
+
+    d["tracks"][0]["steps"][3] = json!(2);
+    let lama = d["version"].clone();
+    let (st, r) = post(p, "/api/sound", d.clone());
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(
+        r["recipe"],
+        json!(resep.replace("3 . 1 - . . |", "3 2 1 - . . |"))
+    );
+    assert!(
+        r["files"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("a_boss.wav"))
+    );
+    assert_eq!(get(p, "/file/a.wav").0, 200);
+
+    // versi lama ditolak; kiriman rusak tidak mengubah file
+    d["version"] = lama;
+    assert_eq!(post(p, "/api/sound", d.clone()).0, 409);
+    d["version"] = r["version"].clone();
+    d["key"] = json!("H");
+    assert_eq!(post(p, "/api/sound", d.clone()).0, 422);
+    d["key"] = json!("C");
+    d["bpm"] = json!(1);
+    assert_eq!(post(p, "/api/sound", d.clone()).0, 422);
+    assert_eq!(buka("a")["version"], r["version"]);
+
+    // usul tidak menyimpan apa pun dan selalu sama untuk seed yang sama
+    d["bpm"] = json!(140);
+    let usul = |d: &Value, a: &str, seed: u32| {
+        let mut d = d.clone();
+        (d["action"], d["seed"], d["mood"]) = (json!(a), json!(seed), json!("tegang"));
+        post(p, "/api/compose", d)
+    };
+    let (st, m) = usul(&d, "melody", 1);
+    assert_eq!((st, m["steps"].as_array().unwrap().len()), (200, 16));
+    assert_eq!(m, usul(&d, "melody", 1).1);
+    assert_ne!(m, usul(&d, "melody", 2).1);
+    assert_eq!(usul(&d, "chords", 1).1["scale"], json!("minor"));
+    assert_eq!(usul(&d, "variations", 1).0, 422);
+    assert_eq!(usul(&d, "x", 1).0, 422);
+    assert_eq!(buka("a")["version"], r["version"]);
+
+    post(
+        p,
+        "/api/build",
+        json!({"name":"e","recipe":"sfx e # x\ntone wave=sine freq=50 # dum\n"}),
+    );
+    let (st, b) = get(p, "/api/critique?name=e");
+    let t: Value = serde_json::from_slice(&b).unwrap();
+    assert_eq!(
+        (st, &t[0]["code"], &t[0]["y"]),
+        (200, &json!("terlalu_rendah"), &json!(1))
+    );
+    let mut d = buka("e");
+    let (_, v) = usul(&d, "variations", 4);
+    let v = v["variations"].as_array().unwrap();
+    assert!(v.len() == 6 && v[0]["wav"].as_str().unwrap().starts_with("UklGR"));
+    d["tones"][0]["freq"] = v[0]["tones"][0]["freq"].clone();
+    let (st, r) = post(p, "/api/sound", d);
+    assert!(
+        st == 200 && r["recipe"].as_str().unwrap().contains(" # dum\n"),
+        "{r}"
+    );
+    post(
+        p,
+        "/api/build",
+        json!({"name":"g","recipe":"art g size=8\nrect color=#00ff00 at=1,1 size=2,2\n"}),
+    );
+    assert_eq!(get(p, "/api/sound?name=g").0, 422);
     std::fs::remove_dir_all(&root).unwrap();
 }
 

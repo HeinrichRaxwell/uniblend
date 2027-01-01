@@ -64,7 +64,7 @@ fn alur_lengkap() {
     );
     assert_eq!(r.len(), 13, "pemberitahuan tidak dibalas");
     assert_eq!(r[0]["result"]["protocolVersion"], "2025-06-18");
-    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 7);
+    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 8);
     assert!(teks(&r[2]).starts_with("OK"), "{}", r[2]);
     assert!(galat(&r[3]) && teks(&r[3]).contains("sudah ada"));
     assert!(teks(&r[4]).contains("2.00x1.00x1.00"), "{}", r[4]);
@@ -138,6 +138,54 @@ fn alur_lengkap() {
     assert!(teks(&r[0]).contains("ditulis: kotak/kotak.glb"), "{}", r[0]);
     assert!(teks(&r[1]).contains("0 file ditulis, 1 sama"), "{}", r[1]);
     assert!(galat(&r[2]) && root.join("gd/uniblend.json").exists());
+    // musik dan efek suara: periksa dan gubah
+    let lagu = "song bpm=90 # pelan\nchords 1 4 1 5\nbass 4.......\n";
+    let r = kirim(
+        &root,
+        &[
+            panggil(1, "buat", json!({"nama":"bgm","resep":lagu})),
+            panggil(2, "periksa", json!({"nama":"bgm"})),
+            panggil(
+                3,
+                "gubah",
+                json!({"nama":"bgm","apa":"akor","suasana":"sedih","seed":3}),
+            ),
+            panggil(4, "gubah", json!({"nama":"bgm","apa":"melodi"})),
+            panggil(5, "lihat", json!({"nama":"bgm"})),
+            panggil(
+                6,
+                "buat",
+                json!({"nama":"pukul","resep":"sfx pukul kind=hit\n"}),
+            ),
+            panggil(7, "gubah", json!({"nama":"pukul","apa":"variasi"})),
+            panggil(8, "lihat", json!({"nama":"pukul"})),
+            panggil(
+                9,
+                "gubah",
+                json!({"nama":"pukul","apa":"variasi","pilih":2}),
+            ),
+            panggil(10, "gubah", json!({"nama":"pukul","apa":"melodi"})),
+            panggil(11, "gubah", json!({"nama":"../x","apa":"melodi"})),
+        ],
+    );
+    assert!(teks(&r[1]).contains("bass_bentrok [bass]"), "{}", r[1]);
+    assert!(teks(&r[2]).contains("scale=minor") && teks(&r[2]).contains("chords 1"));
+    assert!(teks(&r[3]).starts_with("melody "), "{}", r[3]);
+    let t = teks(&r[4]);
+    assert!(
+        t.contains("song bpm=90 scale=minor # pelan\n") && t.contains(teks(&r[3])),
+        "{t}"
+    );
+    let pilihan = teks(&r[6]);
+    assert_eq!(pilihan.lines().count(), 7, "{pilihan}");
+    assert_eq!(
+        teks(&r[7]),
+        "sfx pukul kind=hit\n",
+        "melihat tidak menyimpan"
+    );
+    let dua = pilihan.lines().nth(2).unwrap().strip_prefix("2: ").unwrap();
+    assert_eq!(teks(&r[8]), dua);
+    assert!(galat(&r[9]) && galat(&r[10]));
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(std::env::temp_dir(), root.join("keluar")).unwrap();

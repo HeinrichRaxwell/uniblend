@@ -151,7 +151,17 @@ impl Proyek {
         })
     }
 
-    /// kritik terukur untuk gambar 2D; ikut menilai gaya kalau proyek punya `gaya.json`
+    /// usul musik atau variasi efek; disimpan hanya kalau ada resep barunya
+    pub fn gubah(
+        &self,
+        nama: &str,
+        p: &crate::gubah::Permintaan,
+    ) -> Result<(Option<Laporan>, String), String> {
+        let (baru, kabar) = crate::gubah::gubah(&self.baca(nama)?, &self.root, p)?;
+        Ok((baru.map(|r| self.simpan(nama, &r)).transpose()?, kabar))
+    }
+
+    /// kritik terukur untuk gambar 2D dan suara; gambar ikut menilai gaya kalau proyek punya `gaya.json`
     pub fn periksa(&self, nama: &str) -> Result<Vec<Temuan>, String> {
         let resep = self.baca(nama)?;
         kritik::periksa(&resep, &self.root, Gaya::muat(&self.root)?.as_ref())

@@ -34,17 +34,20 @@ const bukaResep = ya => { document.body.classList.toggle('resep', ya); $('lihatR
 const berkas = l => $('files').replaceChildren(...l.map(f => el('a', { href: `/file/${f}?v=${Date.now()}`, download: f, textContent: f })));
 const ke = nama => { const h = nama ? '#/a/' + nama : '#/'; if (location.hash === h) rute(); else location.hash = h; };
 
-const editor = Lukis({
-  api, simpanan(t, salah) { simpanan(t, salah); if (salah) status(salah, true); },
-  terlihat: () => document.body.dataset.mode === 'dua',
+const pakaiRuang = mode => ({
+  api, kabar, simpanan(t, salah) { simpanan(t, salah); if (salah) status(salah, true); },
+  terlihat: () => document.body.dataset.mode === mode,
   tersimpan(r) {
     if (document.activeElement !== $('recipe')) $('recipe').value = r.recipe;
     status(r.warnings.join('\n')); berkas(r.files);
   },
 });
+const editor = Lukis(pakaiRuang('dua')), suara = Suara(pakaiRuang('suara'));
+/// editor yang sedang dipakai; tanpa aset terbuka, simpan dan undo-nya tidak berbuat apa-apa
+const ruang = () => document.body.dataset.mode === 'suara' ? suara : editor;
 
 // ---- tema
-function tema(t) { document.documentElement.dataset.tema = t; try { localStorage.tema = t; } catch { /* tidak diingat */ } editor.gantiTema(); ombak(); }
+function tema(t) { document.documentElement.dataset.tema = t; try { localStorage.tema = t; } catch { /* tidak diingat */ } editor.gantiTema(); suara.gambar(); }
 $('tema').onclick = () => tema(document.documentElement.dataset.tema === 'terang' ? 'gelap' : 'terang');
 
 // ---- pustaka
@@ -201,18 +204,23 @@ function klip(l) {
 async function tampilkan(a, tetap) {
   status(a.ok ? [a.summary, ...a.warnings].join('\n') : a.error, !a.ok);
   $('jenis').textContent = JENIS[a.kind] || a.kind;
-  if (!a.ok) { if (!tetap) { mode('model'); klip([]); $('extra').replaceChildren(); if (penampil) penampil.kosong(); berkas([]); } return; }
+  if (!a.ok) { if (!tetap) { suara.tutup(); mode('model'); klip([]); $('extra').replaceChildren(); if (penampil) penampil.kosong(); berkas([]); } return; }
   sprite.forEach(clearInterval); sprite = [];
   berkas(a.files);
   const url = f => `/file/${f}?v=${Date.now()}`;
   if (a.frames) {
-    mode('dua');
+    suara.tutup(); mode('dua');
     if (tetap && editor.nama() === a.name) await editor.muatUlang(); else { bukaResep(false); await editor.buka(a.name); }
     return status(a.warnings.join('\n'));
   }
   editor.tutup(); simpanan('');
-  const wav = a.files.find(f => f.endsWith('.wav')), glb = a.files.find(f => f === a.name + '.glb');
-  if (wav) { mode('suara'); return pilihSuara(a, url, tetap); }
+  const glb = a.files.find(f => f === a.name + '.glb');
+  if (a.kind === 'song' || a.kind === 'sfx') {
+    mode('suara');
+    if (tetap && suara.nama() === a.name) await suara.muatUlang(a); else { bukaResep(false); await suara.buka(a); }
+    return status(a.warnings.join('\n'));
+  }
+  suara.tutup();
   if (a.sheetFrames) {
     mode('lembar');
     return $('sprite').replaceChildren(lembar(url(a.name + '.png'), '', 384, a.sheetFrames));
@@ -233,15 +241,15 @@ $('build').onclick = async () => {
   $('build').disabled = false;
 };
 $('recipe').onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') $('build').click(); };
-$('undo').onclick = editor.undo; $('redo').onclick = editor.redo;
-$('lihatResep').onclick = async () => { const ya = !document.body.classList.contains('resep'); if (ya) await editor.simpan(); bukaResep(ya); };
+$('undo').onclick = () => ruang().undo(); $('redo').onclick = () => ruang().redo();
+$('lihatResep').onclick = async () => { const ya = !document.body.classList.contains('resep'); if (ya) await ruang().simpan(); bukaResep(ya); };
 // sesudah ekspor: yang ditulis, yang dibiarkan, dan catatan kalau ada file yang pernah diubah orang
 async function ekspor(names, to, target) {
   const r = await api('/api/export', { names, to, target });
   kabar([`${r.written.length} file ditulis ke ${r.to}`, r.files.length > r.written.length ? `${r.files.length - r.written.length} sudah terbaru` : '', ...r.notes].filter(Boolean).join('. '));
 }
 $('formEkspor').onsubmit = coba(async e => {
-  e.preventDefault(); await editor.simpan();
+  e.preventDefault(); await ruang().simpan();
   await ekspor([terbuka], $('to').value.trim(), e.target.elements.target.value);
   $('menuEkspor').hidePopover();
 });
@@ -287,55 +295,14 @@ function gambarPeta() {
   c.oncontextmenu = e => e.preventDefault();
 }
 
-// ---- suara
-let puncak = [];
-const SUASANA = { '': 'Lengkap', _calm: 'Tenang', _combat: 'Tegang', _boss: 'Bos' };
-function pilihSuara(a, url, tetap) {
-  const ada = Object.keys(SUASANA).filter(k => a.files.includes(`${a.name}${k}.wav`));
-  // ganti suasana di tengah lagu: posisinya dipertahankan, seperti di dalam game
-  const pakai = async (k, t) => {
-    const s = $('suara'), di = s.currentTime, jalan = !s.paused;
-    [...$('stem').children].forEach((b, i) => b.setAttribute('aria-pressed', ada[i] === k));
-    await muatSuara(url(`${a.name}${k}.wav`), a.kind === 'song', t);
-    if (t && di) s.currentTime = di;
-    if (t && jalan) s.play();
-  };
-  $('stem').replaceChildren(...(ada.length > 1 ? ada : []).map(k => el('button', { className: 'pil', textContent: SUASANA[k], onclick: () => pakai(k, true) })));
-  return pakai('', tetap);
-}
-async function muatSuara(url, ulang, tetap) {
-  const s = $('suara');
-  s.pause(); s.src = url;
-  if (!tetap) { s.loop = ulang; $('ulangSuara').setAttribute('aria-pressed', ulang); }
-  const d = (await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await (await fetch(url)).arrayBuffer())).getChannelData(0), n = 220;
-  puncak = Array.from({ length: n }, (_, i) => { let m = 0; for (let j = Math.floor(i * d.length / n); j < (i + 1) * d.length / n; j++) m = Math.max(m, Math.abs(d[j] || 0)); return m; });
-  ombak();
-}
-function ombak() {
-  const k = $('ombak'), s = $('suara'), r = devicePixelRatio || 1, w = k.clientWidth * r, h = k.clientHeight * r;
-  if (!w || !puncak.length) return;
-  if (k.width !== Math.round(w) || k.height !== Math.round(h)) { k.width = w; k.height = h; }
-  const x = k.getContext('2d'), c = getComputedStyle(document.documentElement), di = s.duration ? s.currentTime / s.duration : 0, l = w / puncak.length;
-  x.clearRect(0, 0, w, h);
-  puncak.forEach((p, i) => { x.fillStyle = c.getPropertyValue(i / puncak.length < di ? '--aksen' : '--redup'); const t = Math.max(2 * r, p * h); x.fillRect(i * l, (h - t) / 2, Math.max(1, l - 2 * r), t); });
-  const m = v => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`;
-  $('waktuSuara').textContent = s.duration ? `${m(s.currentTime)} / ${m(s.duration)}` : '';
-}
-function tombolSuara() { const p = !$('suara').paused; $('putarSuara').replaceChildren(ikon(p ? 'jeda' : 'putar')); $('putarSuara').setAttribute('aria-label', p ? 'Jeda' : 'Putar'); if (p) requestAnimationFrame(function jalan() { ombak(); if (!$('suara').paused) requestAnimationFrame(jalan); }); }
-$('putarSuara').onclick = () => { const s = $('suara'); s.paused ? s.play() : s.pause(); };
-$('ulangSuara').onclick = e => { const s = $('suara'); s.loop = !s.loop; e.currentTarget.setAttribute('aria-pressed', s.loop); };
-$('ombak').onclick = e => { const s = $('suara'), r = e.target.getBoundingClientRect(); if (s.duration) { s.currentTime = (e.clientX - r.left) / r.width * s.duration; ombak(); } };
-for (const e of ['play', 'pause', 'ended']) $('suara').addEventListener(e, tombolSuara);
-for (const e of ['loadedmetadata', 'seeked']) $('suara').addEventListener(e, ombak);
-addEventListener('resize', ombak);
-
 // ---- alamat: #/ pustaka, #/a/nama satu aset
 async function rute() {
   const nama = (location.hash.match(/^#\/a\/([a-z0-9_]{1,64})$/) || [])[1];
-  if (editor.nama() && editor.nama() !== nama && !await editor.simpan()) { location.hash = '#/a/' + editor.nama(); return kabar('Selesaikan dulu perubahan di gambar ini.'); }
-  $('suara').pause();
-  if (!nama) { editor.tutup(); sprite.forEach(clearInterval); sprite = []; terbuka = null; simpanan(''); if (penampil) penampil.kosong(); mode('pustaka'); document.title = 'UniBlend Studio'; return muatPustaka(); }
-  if (nama === editor.nama()) return;
+  const ini = ruang();
+  if (ini.nama() && ini.nama() !== nama && !await ini.simpan()) { location.hash = '#/a/' + ini.nama(); return kabar('Selesaikan dulu perubahan di aset ini.'); }
+  suara.henti();
+  if (!nama) { editor.tutup(); suara.tutup(); sprite.forEach(clearInterval); sprite = []; terbuka = null; simpanan(''); if (penampil) penampil.kosong(); mode('pustaka'); document.title = 'UniBlend Studio'; return muatPustaka(); }
+  if (nama === ini.nama()) return;
   try {
     const a = await api('/api/asset?name=' + nama);
     terbuka = nama; $('judul').textContent = nama; document.title = nama + ' - UniBlend'; $('recipe').value = a.recipe; bukaResep(false);
@@ -349,7 +316,6 @@ setInterval(() => { if (!document.hidden && document.body.dataset.mode === 'pust
 (async () => {
   let t; try { t = localStorage.tema; } catch { /* tidak diingat */ }
   tema(t || (matchMedia('(prefers-color-scheme: light)').matches ? 'terang' : 'gelap'));
-  tombolSuara();
   contoh = await api('/api/examples');
   $('contoh').replaceChildren(...contoh.map(c => el('li', { className: 'kartu' }, el('button', { className: 'buka', title: c.about, onclick: () => dialog({ judul: `Mulai dari ${c.name}`, tombol: 'Buat', nama: bebas(c.name), kerja: n => buatResep(n, c.recipe) }) },
     gambarSampul(c.kind, '/api/thumb?example=' + c.name), el('span', { className: 'nama', textContent: c.name })))));

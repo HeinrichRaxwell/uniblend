@@ -65,6 +65,7 @@ impl Server {
                     "buat" => self.buat(a),
                     "ubah" => self.ubah(a),
                     "lihat" => self.lihat(a),
+                    "gubah" => self.gubah(a),
                     "contoh" => contoh(a),
                     "ekspor" => self.ekspor(a),
                     "periksa" => wajib(a, "nama")
@@ -135,6 +136,21 @@ impl Server {
         Ok(vec![
             json!({"type":"image","data":base64(&png),"mimeType":"image/png"}),
         ])
+    }
+
+    fn gubah(&self, a: &Value) -> Result<Vec<Value>, String> {
+        let nama = wajib(a, "nama")?;
+        let p = crate::gubah::Permintaan {
+            apa: wajib(a, "apa")?,
+            suasana: a["suasana"].as_str(),
+            seed: a["seed"].as_u64().unwrap_or(1),
+            pilih: a["pilih"].as_u64(),
+        };
+        let (resep, kabar) = self.proyek.gubah(nama, &p)?;
+        Ok(match resep {
+            Some(l) => vec![teks(kabar), laporan(&l)],
+            None => vec![teks(kabar)],
+        })
     }
 
     fn ekspor(&self, a: &Value) -> Result<Vec<Value>, String> {
@@ -235,9 +251,15 @@ fn alat() -> Value {
         ),
         alat(
             "periksa",
-            "Kritik terukur untuk art: letak masalah dan perbaikannya. Pakai setelah buat atau ubah.",
+            "Kritik terukur untuk art, song, dan sfx: letak masalah dan perbaikannya. Pakai setelah buat atau ubah.",
             json!({"nama":s("aset")}),
             &["nama"]
+        ),
+        alat(
+            "gubah",
+            "Usul untuk song (akor, melodi: langsung ditulis) dan sfx (variasi: 6 pilihan, pakai dengan pilih=1..6). seed lain memberi usul lain.",
+            json!({"nama":s("aset"),"apa":{"type":"string","enum":["akor","melodi","variasi"]},"suasana":{"type":"string","enum":crate::gubah::SUASANA,"description":"untuk akor"},"seed":{"type":"integer"},"pilih":{"type":"integer"}}),
+            &["nama", "apa"]
         ),
         alat(
             "gaya",

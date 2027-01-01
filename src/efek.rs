@@ -2,9 +2,33 @@
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
-const SR: f64 = 44100.;
+use crate::lagu;
+
+const SR: f64 = lagu::SR as f64;
+
+/// Koreksi PolyBLEP di sekitar lompatan gelombang. Tanpa ini square dan saw punya nada palsu
+/// (aliasing) yang terdengar kasar di nada tinggi.
+fn halus(fasa: f64, langkah: f64) -> f64 {
+    if fasa < langkah {
+        let t = fasa / langkah;
+        2. * t - t * t - 1.
+    } else if fasa > 1. - langkah {
+        let t = (fasa - 1.) / langkah;
+        t * t + 2. * t + 1.
+    } else {
+        0.
+    }
+}
 
 pub fn buat(teks: &str) -> Result<(f64, Vec<u8>), String> {
+    let suara = bunyikan(teks)?;
+    let puncak = lagu::puncak(&suara);
+    let g = if puncak > 0.89 { 0.89 / puncak } else { 1. };
+    Ok((suara.len() as f64 / SR, lagu::wav(&suara, g)))
+}
+
+/// jumlah semua `tone`, sebelum dikecilkan kalau terlalu keras
+pub fn bunyikan(teks: &str) -> Result<Vec<f64>, String> {
     let mut suara: Vec<f64> = vec![];
     for baris in teks.lines() {
         let token: Vec<&str> = baris.split_whitespace().collect();
@@ -45,7 +69,7 @@ pub fn buat(teks: &str) -> Result<(f64, Vec<u8>), String> {
             let v = match gelombang {
                 "sine" => (TAU * fasa).sin(),
                 "triangle" => 1. - 4. * (fasa - 0.5).abs(),
-                "saw" => 2. * fasa - 1.,
+                "saw" => 2. * fasa - 1. - halus(fasa, f / SR),
                 "noise" => {
                     if fasa < sebelum || i == 0 {
                         acak ^= acak << 13;
@@ -56,11 +80,9 @@ pub fn buat(teks: &str) -> Result<(f64, Vec<u8>), String> {
                     tahan
                 }
                 _ => {
-                    if fasa < 0.5 {
-                        0.7
-                    } else {
-                        -0.7
-                    }
+                    let kotak = if fasa < 0.5 { 1. } else { -1. };
+                    let d = f / SR;
+                    0.7 * (kotak + halus(fasa, d) - halus((fasa + 0.5).fract(), d))
                 }
             };
             let t = i as f64 / SR;
@@ -72,21 +94,5 @@ pub fn buat(teks: &str) -> Result<(f64, Vec<u8>), String> {
     if suara.is_empty() {
         return Err("efek belum punya bunyi".into());
     }
-    let puncak = suara.iter().fold(0f64, |a, b| a.max(b.abs()));
-    let g = if puncak > 0.89 { 0.89 / puncak } else { 1. };
-    let data: Vec<u8> = suara
-        .iter()
-        .flat_map(|s| ((s * g * 32767.) as i16).to_le_bytes())
-        .collect();
-    let mut w = vec![];
-    w.extend(b"RIFF");
-    w.extend((36 + data.len() as u32).to_le_bytes());
-    w.extend(b"WAVEfmt ");
-    for x in [16u32, 1 | 1 << 16, SR as u32, SR as u32 * 2, 2 | 16 << 16] {
-        w.extend(x.to_le_bytes())
-    }
-    w.extend(b"data");
-    w.extend((data.len() as u32).to_le_bytes());
-    w.extend(&data);
-    Ok((suara.len() as f64 / SR, w))
+    Ok(suara)
 }

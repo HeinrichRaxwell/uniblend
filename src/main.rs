@@ -14,7 +14,9 @@ const BANTUAN: &str = "uniblend - aset game dari resep teks
   uniblend cek <file.resep>                            periksa saja, tanpa menulis
   uniblend lihat <file.resep> --png FILE [--dari depan|samping|belakang|atas|putar|grid]
   uniblend lihat <file.resep> --teks [--kotak X,Y,L,T] [--kecil N]   piksel art sebagai teks
-  uniblend periksa <file.resep>                        kritik terukur untuk art
+  uniblend periksa <file.resep>                        kritik terukur untuk art, song, dan sfx
+  uniblend gubah <file.resep> akor|melodi [--suasana S] [--seed N]   tulis usul ke song
+  uniblend gubah <file.resep> variasi [--seed N] [--pilih 1..6]      variasi sfx
   uniblend gaya <file.resep>...                        pelajari gaya proyek dari art yang disetujui
   uniblend ubah <file.resep> NAMA.KUNCI=NILAI...       ganti nilai
   uniblend ekspor <folder> [ASET...] --ke FOLDER [--target mentah|godot]
@@ -136,6 +138,9 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
     let kecil = opsi(&mut a, "--kecil")?;
     let target = opsi(&mut a, "--target")?;
     let luar = opsi(&mut a, "--ekspor-ke")?;
+    let suasana = opsi(&mut a, "--suasana")?;
+    let seed = opsi(&mut a, "--seed")?;
+    let pilih = opsi(&mut a, "--pilih")?;
     let teks = a.iter().any(|x| x == "--teks");
     a.retain(|x| x != "--teks");
     if let Some(x) = a
@@ -196,6 +201,31 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
             let gaya = Gaya::muat(asal(&p)).map_err(gagal)?;
             let hasil = kritik::periksa(&t, asal(&p), gaya.as_ref()).map_err(gagal)?;
             println!("{}", kritik::ringkas(&hasil));
+        }
+        "gubah" => {
+            let p = satu(&a)?;
+            let apa = a
+                .get(1)
+                .ok_or((2, "gubah butuh akor, melodi, atau variasi".into()))?;
+            let (nama, t) = baca(&p)?;
+            let angka = |v: Option<String>, n: &str| {
+                v.map(|v| v.parse::<u64>())
+                    .transpose()
+                    .map_err(|_| (2, format!("{n} harus bilangan bulat")))
+            };
+            let minta = uniblend::gubah::Permintaan {
+                apa,
+                suasana: suasana.as_deref(),
+                seed: angka(seed, "--seed")?.unwrap_or(1),
+                pilih: angka(pilih, "--pilih")?,
+            };
+            let (baru, kabar) = uniblend::gubah::gubah(&t, asal(&p), &minta).map_err(gagal)?;
+            println!("{kabar}");
+            if let Some(baru) = baru {
+                let l = bangun::cek_dari(&nama, &baru, asal(&p)).map_err(gagal)?;
+                std::fs::write(&p, baru).map_err(|e| (4, format!("{p}: {e}")))?;
+                println!("{}", l.ringkas);
+            }
         }
         "gaya" => {
             let folder = asal(&satu(&a)?).to_path_buf();

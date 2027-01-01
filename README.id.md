@@ -96,6 +96,17 @@ Contoh lengkap: `kesatria` (diam dan jalan) dan `slime_lompat`.
 
 Kata kunci Indonesia (`mat`, `busur`, `engsel`, `orang`, ...) juga diterima. Bahasa lengkapnya: `uniblend panduan`.
 
+## Musik dan efek suara
+
+Di studio, musik dibuka sebagai kisi langkah dengan pilihan akor di atas tiap bar, dan hanya nada dalam skala yang ditawarkan. Efek suara punya penggeser dan tombol Variasi. Perubahan ditulis ke resep; baris lain, komentar, dan `$variabel` tetap. Lewat CLI:
+
+```bash
+uniblend gubah tema.resep akor --suasana sedih   # ceria, tenang, megah, sedih, tegang; ikut mengatur skala
+uniblend gubah tema.resep melodi --seed 2        # melodi yang mengikuti akornya
+uniblend gubah koin.resep variasi                # enam variasi; --pilih 3 memakai yang ketiga
+uniblend periksa tema.resep                      # bass bentrok, tanpa jeda, loop tidak menyambung, dan lainnya
+```
+
 ## Kritik dan gaya proyek
 
 Untuk resep `art`:
@@ -135,7 +146,7 @@ Claude Code:
 claude mcp add uniblend -- uniblend mcp --root .
 ```
 
-Lalu minta, misalnya, "buat peti kayu yang bisa dibuka". Alatnya: `buat`, `ubah`, `lihat`, `periksa`, `gaya`, `contoh`, `ekspor`. Server hanya menulis di dalam `--root`.
+Lalu minta, misalnya, "buat peti kayu yang bisa dibuka". Alatnya: `buat`, `ubah`, `lihat`, `periksa`, `gubah`, `gaya`, `contoh`, `ekspor`. Server hanya menulis di dalam `--root`.
 
 Bentuk yang tersedia: kotak, bentuk putar, busur, garis luar yang ditebalkan (`extrude`), pipa (`pipe`), bentuk lebur untuk hewan dan batu (`blob`), dan pohon. Ada juga jubah berongga (`loft`) dan bentuk lebur yang bisa dicekungkan (`sculpt`). Semua bisa diputar (`rotate`), ditempel ke bagian lain (`on`), dicerminkan (`symmetry`), dan dipecah (`fracture`). Gayanya low-poly dan kartun, bukan realistis.
 

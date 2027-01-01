@@ -61,5 +61,6 @@ song bpm= key=D scale=major|minor humanize=0..1 stems=yes (tambahan _calm, _comb
 chords 1 5 6 4 (satu per bar)
 melody 8 langkah per bar (- tahan, . diam, | hiasan)
 pluck, bass, pad 16 langkah: angka = nada akor, . = diam
-drum 16 langkah: k s h .
+drum 16 langkah: k s h . Boleh beberapa baris drum supaya dua pukulan jatuh bersamaan
+Setelah buat song atau sfx, panggil periksa. gubah: akor dan melodi yang selaras (song), atau 6 variasi (sfx)
 EKSPOR GODOT: ekspor target=godot. Tag, anim, dan sprite berulang, kecuali namanya gerak sekali jalan (attack, jump, hit, die, open, serang, lompat, mati, buka)
