@@ -36,13 +36,15 @@ Open http://127.0.0.1:7878 to edit recipes, rotate models, play animations, spri
 
 What you paint is kept in `name.tangan.aseprite` and appears in the recipe as one line, `layer name file=...`. An AI agent can keep editing the other layers as text while your painting stays. If it changes the asset while you have it open, the editor reloads and the change can be undone.
 
+Any layer can move without being redrawn: pick a motion in the Layer section, or press **Hidupkan gambar** on a one-frame drawing. See [Motion from one still drawing](#motion-from-one-still-drawing).
+
 ## What you can make
 
 | Asset | First line of the recipe | Output | Examples |
 |---|---|---|---|
 | 3D object, animal, prop | `mat` | GLB, LODs, sprite PNG | `tong`, `peti`, `kucing`, `robot` |
 | Cartoon character (idle, walk, run, jump, punch, wave) | `character` | GLB, sprite PNG | `budi` |
-| 2D icon, button, tile, pixel art animation with layers, palette and tags | `art` | PNG, `.aseprite`, JSON | `hati`, `tombol`, `rumput`, `koin_putar`, `slime` |
+| 2D icon, button, tile, pixel art animation with layers, palette and tags | `art` | PNG, `.aseprite`, JSON | `hati`, `tombol`, `rumput`, `koin_putar`, `slime`, `kesatria`, `slime_lompat` |
 | 2D visual effect flipbook | `vfx` | PNG, JSON | |
 | Smooth inked 2D sprite animation | `cel2d` | PNG, JSON | |
 | Tileset: 47 or 16 tiles that join seamlessly, from one or two materials | `tileset` | PNG atlas, JSON, Godot 4 `.tres`, sample map PNG | `padang`, `tebing`, `jalan` |
@@ -50,6 +52,40 @@ What you paint is kept in `name.tangan.aseprite` and appears in the recipe as on
 | Music loop | `song` | WAV | `tema` |
 
 Colors and numbers shared by a whole project go in `game.dna` (`palette wall=#555d6b`) and are used in any recipe as `$wall`.
+
+## Motion from one still drawing
+
+Draw once, then give the layer `move=`. Whole pixels are shifted, duplicated or dropped, so there are no new colors or blurred edges, and the original painting is never changed.
+
+```text
+art slime size=32,40 frames=8 ms=90 outline=#12303a
+layer body move=hop,12
+circle color=#34b08a at=16,31 radius=10,7
+layer eyes move=blink;hop,12
+rect color=#12303a at=13,29 size=2,3
+rect color=#12303a at=18,29 size=2,3
+```
+
+The form is `move=kind,amount,delay@tag`, with up to 4 motions separated by `;`. Amount is in pixels, delay in frames, and `@tag` limits the motion to one animation. All three are optional.
+
+| Kind | Motion |
+| --- | --- |
+| `breathe` | chest rises, head follows, feet stay planted |
+| `hop` | crouch, stretch, peak, squash on landing |
+| `bob` | body dips twice per loop, for walking |
+| `float` | slow up and down |
+| `shake` | horizontal shake that dies out |
+| `sway` | bends from its base, like grass |
+| `wave` | ripples away from the pole, like a flag |
+| `swing` | swings around a pivot, like legs and arms |
+| `blink` | eyes close at the end of the loop; amount = closed frames |
+
+- Layers with exactly the same motion move as one body, so eyes keep their place while the body stretches. Stretching happens in the rows with the least detail.
+- `anchor=x,y` is the fixed point for `sway` (default: bottom), `wave` (left) and `swing` (top).
+- The art needs more than one frame. A hand painting only has to exist in one of them; empty frames reuse it.
+- In the studio the canvas shows the still pose, which is what you paint on. The motion shows during playback, in the frame thumbnails, and with the Lihat gerak button.
+
+Full examples: `kesatria` (idle and walk) and `slime_lompat`.
 
 ## Tilesets
 
