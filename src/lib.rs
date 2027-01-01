@@ -24,6 +24,7 @@ mod pustaka;
 pub mod putar;
 mod rangka;
 mod resep;
+pub mod rig2d;
 mod seni;
 mod sprite2d;
 pub mod studio;

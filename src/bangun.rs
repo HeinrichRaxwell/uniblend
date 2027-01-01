@@ -134,7 +134,7 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path, sumber: &Path) -> Result<Lapo
                 ".png",
                 &crate::seni::png(g.isi.w * g.n, g.isi.h, &g.piksel)?,
             )?;
-            tulis(".aseprite", &crate::ase::tulis(&g.isi)?)?;
+            tulis(".aseprite", &crate::ase::tulis_urut(&g.isi, &g.urutan)?)?;
             tulis(
                 ".json",
                 crate::seni::keterangan(&g, &format!("{nama}.png")).as_bytes(),

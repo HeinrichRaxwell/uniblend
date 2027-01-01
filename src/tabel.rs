@@ -478,6 +478,15 @@ static GAMBAR: &[Perintah] = &[
             k("berkas", "file", N),
             k("gerak", "move", Gerak),
             k("tumpu", "anchor", D(2, 2, 0., 511.)),
+            k("sendi", "joint", D(2, 2, 0., 512.)),
+            k("induk", "parent", N),
+            k("ujung", "tip", D(2, 2, 0., 512.)),
+            k(
+                "tekuk",
+                "bend",
+                Pilih(&["left", "right", "kiri", "kanan"]),
+            ),
+            k("telapak", "sole", B(1., 64.)),
         ],
     },
     Perintah {
@@ -491,6 +500,20 @@ static GAMBAR: &[Perintah] = &[
                 "direction",
                 Pilih(&["forward", "reverse", "pingpong"]),
             ),
+        ],
+    },
+    // gerak rig, lihat rig2d.rs
+    Perintah {
+        id: "anim",
+        en: "anim",
+        kunci: &[
+            w("lapis", "layer", N),
+            k(
+                "jenis",
+                "type",
+                Pilih(&["rotate", "reach", "putar", "capai"]),
+            ),
+            k("kurva", "ease", Pilih(&crate::rig2d::KURVA)),
         ],
     },
     Perintah {
@@ -1132,6 +1155,9 @@ fn baris_seragam(m: Macam, w: &[&str]) -> Result<String, String> {
                     .ok_or_else(|| format!("'{t}' harus detik:sudut"))?;
                 angka(d, 0., 600.)?;
                 angka(s, -36_000., 36_000.)?;
+            }
+            if m == Macam::Gambar && p.id == "anim" && posisi >= 2 {
+                crate::rig2d::baca_kunci(t)?;
             }
             o.push(t.to_string());
         }

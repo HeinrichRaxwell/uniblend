@@ -35,6 +35,10 @@ pub struct Berkas {
 }
 
 pub fn tulis(g: &Berkas) -> Result<Vec<u8>, String> {
+    tulis_urut(g, &[])
+}
+/// `urutan`: z-index tiap layer per frame; kosong berarti semuanya nol
+pub fn tulis_urut(g: &Berkas, urutan: &[Vec<i16>]) -> Result<Vec<u8>, String> {
     let mut frame = vec![];
     for f in 0..g.durasi.len() {
         let mut isi: Vec<Vec<u8>> = vec![];
@@ -91,7 +95,9 @@ pub fn tulis(g: &Berkas) -> Result<Vec<u8>, String> {
             c.extend([0u8; 4]); // x, y
             c.push(255);
             w16(&mut c, 2); // gambar terkompres zlib
-            c.extend([0u8; 7]); // z-index dan cadangan
+            let z = urutan.get(f).and_then(|u| u.get(i)).copied().unwrap_or(0);
+            c.extend(z.to_le_bytes());
+            c.extend([0u8; 5]); // cadangan
             w16(&mut c, g.w as u16);
             w16(&mut c, g.h as u16);
             let mut z = flate2::write::ZlibEncoder::new(c, flate2::Compression::default());
