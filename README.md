@@ -55,6 +55,22 @@ uniblend buat chest.resep --ke out   # build
 uniblend lihat chest.resep --png chest.png
 ```
 
+### Critique and project style
+
+For `art` recipes only.
+
+```bash
+uniblend periksa slime.resep                  # measured problems, where they are, and a fix
+uniblend gaya slime.resep koin_putar.resep    # learn the project style from approved art
+uniblend lihat slime.resep --teks             # the pixels as text
+```
+
+`periksa` looks for stray pixels, uneven stair-steps, nubs on circles, pillow shading, banding, large flat areas, weak contrast, near-duplicate colors, ramps without hue shift, clipped shapes, thin silhouettes and animation errors (volume, foot position, duplicate frames, loop seam). It prefers to miss a problem over raising a false one, so an empty result is not proof of good art.
+
+`gaya` writes `gaya.json` next to the recipes. After that, `periksa` also reports where an asset differs from the approved ones: outline, palette, tones, hue shift, contrast, light direction and size. Do not name an asset `gaya` in such a folder.
+
+`lihat --teks` lists a color legend and then rows such as `14 5:2a8b.`: row 14 from column 5, two `a`, eight `b`, one empty. Later frames list only what changed. Crop with `--kotak x,y,w,h`, shrink with `--kecil N`. For the bundled examples it is about as long as the PNG in base64 (0.55 to 1.14 times); what it adds is exact positions.
+
 ## AI agents (MCP)
 
 ```bash

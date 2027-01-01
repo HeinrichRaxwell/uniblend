@@ -47,6 +47,18 @@ lathe tutup kayu p=0,0;.33,0;.33,.05;0,.05 y=.05,1.08 seg=16
 
 Kata kunci Indonesia (`mat`, `busur`, `engsel`, `orang`, ...) juga diterima. Bahasa lengkapnya: `uniblend panduan`.
 
+## Kritik dan gaya proyek
+
+Untuk resep `art`:
+
+```bash
+uniblend periksa slime.resep                  # masalah terukur, letaknya, dan perbaikannya
+uniblend gaya slime.resep koin_putar.resep    # pelajari gaya dari aset yang disetujui
+uniblend lihat slime.resep --teks             # pikselnya sebagai teks
+```
+
+`gaya` menulis `gaya.json` di folder resep. Sesudahnya `periksa` juga menyebut bagian yang menyimpang dari gaya proyek. Hasil kosong bukan bukti gambarnya bagus: pemeriksa ini memilih diam kalau ragu.
+
 ## Pakai dengan AI agent
 
 Claude Code:
@@ -55,7 +67,7 @@ Claude Code:
 claude mcp add uniblend -- uniblend mcp --root .
 ```
 
-Lalu minta, misalnya, "buat peti kayu yang bisa dibuka". Alatnya: `buat`, `ubah`, `lihat`, `contoh`, `ekspor`. Server hanya menulis di dalam `--root`.
+Lalu minta, misalnya, "buat peti kayu yang bisa dibuka". Alatnya: `buat`, `ubah`, `lihat`, `periksa`, `gaya`, `contoh`, `ekspor`. Server hanya menulis di dalam `--root`.
 
 Bentuk yang tersedia: kotak, bentuk putar, busur, garis luar yang ditebalkan (`extrude`), pipa (`pipe`), bentuk lebur untuk hewan dan batu (`blob`), dan pohon. Semua bisa diputar (`rotate`). Gayanya low-poly dan kartun, bukan realistis.
 

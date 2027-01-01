@@ -35,6 +35,7 @@ palette colors=#rrggbb,#rrggbb strict=0|1 : strict menolak warna di luar palet
 tag nama frames=dari,sampai direction=forward|reverse|pingpong ms=   art ms=100 = lama frame, atau satu angka per frame: ms=100,80,200
 layer nama file=aset.tangan.aseprite : lukisan tangan user dari studio. Jangan hapus atau isi bentuk; taruh bentuk di layer lain
 Hasil: .png (lembar mendatar), .aseprite (layer, palet, tag; bisa dibuka di Aseprite), .json
+Setelah buat atau ubah art, panggil periksa: letak masalah (fFRAME x,y LxT [layer]) dan perbaikannya. lihat teks=true: `14 5:2a8b.` = baris 14 mulai kolom 5, dua a, delapan b, satu kosong
 EFEK SUARA (file sendiri)
 sfx nama
 tone wave=square|sine|saw|triangle|noise freq=300,900 (meluncur) time= vol=0..1 start= decay=
