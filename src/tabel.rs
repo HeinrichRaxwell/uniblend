@@ -481,11 +481,7 @@ static GAMBAR: &[Perintah] = &[
             k("sendi", "joint", D(2, 2, 0., 512.)),
             k("induk", "parent", N),
             k("ujung", "tip", D(2, 2, 0., 512.)),
-            k(
-                "tekuk",
-                "bend",
-                Pilih(&["left", "right", "kiri", "kanan"]),
-            ),
+            k("tekuk", "bend", Pilih(&["left", "right", "kiri", "kanan"])),
             k("telapak", "sole", B(1., 64.)),
         ],
     },

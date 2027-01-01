@@ -8,6 +8,7 @@ use crate::dna::{self, Dna};
 use crate::mcp::base64;
 use crate::seni::{self, ARAH, Campur, Layer, Tag, Tujuan};
 use crate::tabel::{self, Macam, Perintah};
+use crate::tokoh;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -113,15 +114,18 @@ fn tag_json(t: &[Tag]) -> Value {
 
 /// dokumen untuk editor
 pub fn buka(resep: &str, sumber: &Path) -> Result<Value, String> {
+    buka_dengan(resep, sumber, &|b: &str| bangun::lukisan(sumber, b))
+}
+/// `muat`: pengambil lukisan tangan, yang bisa saja belum tersimpan
+pub fn buka_dengan(resep: &str, sumber: &Path, muat: &seni::Muat) -> Result<Value, String> {
     if tabel::macam(resep) != Macam::Gambar {
         return Err("aset ini bukan gambar 2D".into());
     }
     let seragam = tabel::seragamkan(&dna::terapkan(resep, sumber)?)?;
-    let muat = |b: &str| bangun::lukisan(sumber, b);
     // editor melukis di pose asli dan menghitung gerak sendiri, sama seperti mesin
-    let g = seni::gambar_untuk(&seragam, &muat, Tujuan::Diam)?;
+    let g = seni::gambar_untuk(&seragam, muat, Tujuan::Diam)?;
     let jadi = if g.bergerak {
-        Some(seni::gambar(&seragam, &muat, true)?)
+        Some(seni::gambar(&seragam, muat, true)?)
     } else {
         None
     };
@@ -151,6 +155,7 @@ pub fn buka(resep: &str, sumber: &Path) -> Result<Value, String> {
             let mut o = lapis_json(l)?;
             o["move"] = json!(ambil("gerak"));
             o["anchor"] = json!(ambil("tumpu").map(|s| titik_tumpu(&s)));
+            tokoh::lapis_json(&mut o, &ambil);
             Ok(o)
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -169,6 +174,7 @@ pub fn buka(resep: &str, sumber: &Path) -> Result<Value, String> {
         "strict": atur("palet", "ketat").as_deref() == Some("1"),
         "layers": lapis,
         "tags": tag_json(&g.isi.tag),
+        "anims": tokoh::anims_json(&seragam),
         "warnings": jadi.as_ref().unwrap_or(&g).isi.peringatan,
     }))
 }
@@ -256,6 +262,7 @@ struct Urai {
     kepala: String,
     palet: Option<String>,
     tag: Vec<String>,
+    anim: Vec<String>,
     blok: Vec<Blok>,
 }
 
@@ -315,6 +322,7 @@ fn urai(resep: &str, dna: &Dna) -> Result<Urai, String> {
         match p.map(|p| p.id) {
             Some("palet") => u.palet = Some(b.into()),
             Some("tag") => u.tag.push(b.into()),
+            Some("anim") => u.anim.push(b.into()),
             Some("lapis") => u.blok.push(Blok {
                 nama: nama_baris(&dna.baris(b)),
                 kepala: Some(b.into()),
@@ -548,6 +556,10 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
         .iter()
         .find(|p| p.id == "lapis")
         .ok_or("perintah layer tidak ada")?;
+    let nama_lapis: Vec<String> = larik(d, "layers")?
+        .iter()
+        .map(|l| l["name"].as_str().unwrap_or("").into())
+        .collect();
     for (i, l) in larik(d, "layers")?.iter().enumerate() {
         let baru = l["name"].as_str().unwrap_or("");
         if baru.is_empty() || ase::nama_layer(baru, &dipakai) != baru {
@@ -641,6 +653,7 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
             let s = tumpu.as_ref().map(|t| format!("{},{}", t[0], t[1]));
             kepala = pasang(&kepala, plapis, "tumpu", s);
         }
+        kepala = tokoh::tulis_lapis(kepala, l, &dna, &nama_lapis)?;
         if bentuk.is_some() {
             let blok = asal.ok_or("layer bentuk tidak ada")?;
             let bawaan = blok.kepala.is_none()
@@ -650,7 +663,8 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
                 && tampak
                 && campur == "normal"
                 && gerak.is_none()
-                && tumpu.is_none();
+                && tumpu.is_none()
+                && kepala.split_whitespace().count() == 2;
             if !bawaan {
                 o.push(kepala)
             }
@@ -703,6 +717,7 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
             o.push(b)
         }
     }
+    o.extend(tokoh::tulis_anims(d, &u.anim, &dna)?);
     let tangan = if tangan.is_empty() {
         None
     } else {

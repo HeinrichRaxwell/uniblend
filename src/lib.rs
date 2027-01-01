@@ -31,6 +31,7 @@ pub mod studio;
 mod suara;
 pub mod tabel;
 mod tekstur;
+pub mod tokoh;
 pub mod ubah;
 mod ubin;
 mod vfx;

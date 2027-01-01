@@ -1054,7 +1054,10 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
     } else {
         let tepi = vec![0i16; tepi_terpisah as usize];
         let satu = |z: &Vec<i64>| {
-            let z = z.iter().enumerate().map(|(i, z)| rig2d::jepit(i, *z) as i16);
+            let z = z
+                .iter()
+                .enumerate()
+                .map(|(i, z)| rig2d::jepit(i, *z) as i16);
             tepi.iter().copied().chain(z).collect()
         };
         urutan.iter().map(satu).collect()

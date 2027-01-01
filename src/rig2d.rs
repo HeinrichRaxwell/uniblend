@@ -281,20 +281,24 @@ impl Rig {
                         Some(_) => -1,
                         None => 0,
                     };
-                    l.telapak = k.get("telapak").and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.) as i64;
+                    l.telapak = k
+                        .get("telapak")
+                        .and_then(|s| s.parse::<f64>().ok())
+                        .unwrap_or(0.) as i64;
                     l.ikut = l.sendi.is_some() || l.induk.is_some();
                     if l.telapak > 0 && l.ujung.is_none() {
                         return Err(salah("sole= butuh tip= di layer yang sama".into()));
                     }
                     if (l.ujung.is_some() || l.tekuk != 0) && l.sendi.is_none() {
-                        return Err(salah("tip= dan bend= butuh joint= di layer yang sama".into()));
+                        return Err(salah(
+                            "tip= dan bend= butuh joint= di layer yang sama".into(),
+                        ));
                     }
                 }
-                Some(&"anim") => jalur.push(Self::baca_jalur(&token, &k, tag, jumlah, cari).map_err(
-                    |e| {
-                        if e.starts_with("baris ") { e } else { salah(e) }
-                    },
-                )?),
+                Some(&"anim") => jalur.push(
+                    Self::baca_jalur(&token, &k, tag, jumlah, cari)
+                        .map_err(|e| if e.starts_with("baris ") { e } else { salah(e) })?,
+                ),
                 _ => {}
             }
         }
@@ -305,9 +309,8 @@ impl Rig {
             return Ok(None);
         }
         for (i, j) in jalur.iter().enumerate() {
-            let bentrok = |x: &&Jalur| {
-                x.lapis == j.lapis && x.dari <= j.sampai && j.dari <= x.sampai
-            };
+            let bentrok =
+                |x: &&Jalur| x.lapis == j.lapis && x.dari <= j.sampai && j.dari <= x.sampai;
             if jalur[..i].iter().any(|x| bentrok(&x)) {
                 return Err(format!(
                     "layer '{}' punya dua baris anim di frame yang sama. Satukan kuncinya",
@@ -323,29 +326,46 @@ impl Rig {
                 ));
             }
         }
-        // urutkan induk sebelum anak; yang tersisa berarti berputar-putar
-        let mut urut: Vec<usize> = vec![];
-        while urut.len() < lapis.len() {
-            let siap = (0..lapis.len()).find(|i| {
-                !urut.contains(i) && lapis[*i].induk.is_none_or(|p| urut.contains(&p))
-            });
-            match siap {
-                Some(i) => urut.push(i),
-                None => {
-                    let i = (0..lapis.len()).find(|i| !urut.contains(i)).unwrap_or(0);
-                    return Err(format!(
-                        "parent= layer '{}' berputar kembali ke dirinya sendiri",
-                        nama[i]
-                    ));
+        match Self::urut_induk(&lapis) {
+            Ok(urut) => Ok(Some(Rig {
+                lapis,
+                jalur,
+                urut,
+                tengah: (w as i64, h as i64),
+            })),
+            Err(i) => Err(format!(
+                "parent= layer '{}' berputar kembali ke dirinya sendiri",
+                nama[i]
+            )),
+        }
+    }
+    /// rig dari bagian yang sudah jadi; induk yang berputar-putar dilepas
+    pub fn susun(mut lapis: Vec<Lapis>, jalur: Vec<Jalur>, tengah: Titik) -> Rig {
+        loop {
+            match Self::urut_induk(&lapis) {
+                Ok(urut) => {
+                    return Rig {
+                        lapis,
+                        jalur,
+                        urut,
+                        tengah,
+                    };
                 }
+                Err(i) => lapis[i].induk = None,
             }
         }
-        Ok(Some(Rig {
-            lapis,
-            jalur,
-            urut,
-            tengah: (w as i64, h as i64),
-        }))
+    }
+    /// induk sebelum anak; Err berisi layer yang induknya berputar kembali
+    fn urut_induk(lapis: &[Lapis]) -> Result<Vec<usize>, usize> {
+        let mut urut: Vec<usize> = vec![];
+        let mut sisa: Vec<usize> = (0..lapis.len()).collect();
+        while let Some(j) = sisa
+            .iter()
+            .position(|i| lapis[*i].induk.is_none_or(|p| urut.contains(&p)))
+        {
+            urut.push(sisa.remove(j))
+        }
+        sisa.first().map_or(Ok(urut), |i| Err(*i))
     }
 
     fn baca_jalur(
@@ -447,7 +467,9 @@ impl Rig {
                 ke = utuh((ujung.0, 2 * y), (ke.0 + r.0, ke.1 + r.1));
                 ujung.1 = 2 * y;
             }
-            let dua = self.lapis[tulang].induk.filter(|_| self.lapis[tulang].tekuk != 0);
+            let dua = self.lapis[tulang]
+                .induk
+                .filter(|_| self.lapis[tulang].tekuk != 0);
             if let Some(a) = dua {
                 kendali[a] = Some(Kendali::Atas(tulang, ujung, ke))
             }
@@ -754,8 +776,41 @@ impl Taruh {
         for (i, b) in hasil.chunks_exact((bw * 4).max(1)).enumerate() {
             o[(((ky0 + i as i64) * w + kx0) * 4) as usize..][..bw * 4].copy_from_slice(b)
         }
+        self.rapikan(asal, &mut o, w, h);
         self.sambung(asal, &mut o, w, h);
         o
+    }
+
+    /// Duri dan takik satu piksel yang lahir dari putaran dibuang, seperti dirapikan tangan.
+    /// Yang memang ada di gambar asal di tempat itu dibiarkan.
+    fn rapikan(&self, asal: &[u8], o: &mut [u8], w: i64, h: i64) {
+        let lama = o.to_vec();
+        let balik = Taruh {
+            putar: -self.putar,
+            dari: self.ke,
+            ke: self.dari,
+        };
+        for i in 0..w * h {
+            let (x, y) = (i % w, i / w);
+            let jenis = ciri(&lama, w, h, x, y);
+            if jenis == 0 {
+                continue;
+            }
+            let (a, b) = balik.maju((2 * x + 1, 2 * y + 1));
+            if (-1..2).any(|q| (-1..2).any(|p| ciri(asal, w, h, a + p, b + q) == jenis)) {
+                continue;
+            }
+            let i = (i * 4) as usize;
+            if jenis == 1 {
+                o[i..i + 4].fill(0)
+            } else if let Some(d) = DEKAT[..4]
+                .iter()
+                .find(|d| ada(&lama, w, h, x + d.0, y + d.1))
+            {
+                let j = (((y + d.1) * w + x + d.0) * 4) as usize;
+                o[i..i + 4].copy_from_slice(&lama[j..j + 4])
+            }
+        }
     }
 
     /// Garis setipis satu piksel bisa putus saat diputar. Kalau hasilnya pecah lebih banyak dari
@@ -825,8 +880,7 @@ impl Taruh {
                     let j = (p.1 + bagi((q.1 - p.1) * t, n)) * w + p.0 + bagi((q.0 - p.0) * t, n);
                     if label[j as usize] < 0 {
                         label[j as usize] = a.min(b) as i32;
-                        o[(j * 4) as usize..][..4]
-                            .copy_from_slice(&asal[(i * 4) as usize..][..4]);
+                        o[(j * 4) as usize..][..4].copy_from_slice(&asal[(i * 4) as usize..][..4]);
                     }
                 }
             }
@@ -844,6 +898,36 @@ impl Taruh {
             }
         }
     }
+}
+
+const DEKAT: [Titik; 8] = [
+    (0, -1),
+    (-1, 0),
+    (1, 0),
+    (0, 1),
+    (-1, -1),
+    (1, -1),
+    (-1, 1),
+    (1, 1),
+];
+fn ada(c: &[u8], w: i64, h: i64, x: i64, y: i64) -> bool {
+    x >= 0 && y >= 0 && x < w && y < h && c[((y * w + x) * 4 + 3) as usize] > 0
+}
+/// 1 = duri (satu piksel mencuat dari sisi yang padat), 2 = takik (celah satu piksel), 0 = biasa
+fn ciri(c: &[u8], w: i64, h: i64, x: i64, y: i64) -> u8 {
+    if x < 0 || y < 0 || x >= w || y >= h {
+        return 0;
+    }
+    let sisi = |x: i64, y: i64| {
+        let n = DEKAT[..4].iter().filter(|d| ada(c, w, h, x + d.0, y + d.1));
+        n.count()
+    };
+    let n = sisi(x, y);
+    if !ada(c, w, h, x, y) {
+        return if n > 2 { 2 } else { 0 };
+    }
+    let padat = |d: &&Titik| ada(c, w, h, x + d.0, y + d.1) && sisi(x + d.0, y + d.1) > 2;
+    (n == 1 && DEKAT[..4].iter().any(|d| padat(&d))) as u8
 }
 
 fn kotak(c: &[u8], w: i64) -> Option<(i64, i64, i64, i64)> {
@@ -905,7 +989,11 @@ fn lebar_sendi(c: &[u8], w: i64, h: i64, s: Titik) -> i64 {
         return 3;
     };
     let runtun = |dx: i64, dy: i64| {
-        let satu = |k: i64| (1..13).take_while(|i| isi(x + k * i * dx, y + k * i * dy)).count();
+        let satu = |k: i64| {
+            (1..13)
+                .take_while(|i| isi(x + k * i * dx, y + k * i * dy))
+                .count()
+        };
         (1 + satu(1) + satu(-1)) as i64
     };
     // langkah miring lebih panjang
@@ -923,16 +1011,6 @@ fn tambal(
     sendi: Titik,
     lebar: i64,
 ) -> Vec<(usize, [u8; 4])> {
-    const DEKAT: [Titik; 8] = [
-        (0, -1),
-        (-1, 0),
-        (1, 0),
-        (0, 1),
-        (-1, -1),
-        (1, -1),
-        (-1, 1),
-        (1, 1),
-    ];
     let warna = |c: &[u8], x: i64, y: i64| {
         let i = ((y * w + x) * 4) as usize;
         let ada = x >= 0 && y >= 0 && x < w && y < h && c[i + 3] > 0;
@@ -952,7 +1030,15 @@ fn tambal(
             let sentuh = DEKAT
                 .iter()
                 .any(|d| warna(induk, x + d.0, y + d.1).is_some());
-            if let (Some(c), true) = (c, sentuh) {
+            // diapit paling sedikit dua sisi, supaya tidak jadi benjolan di luar siluet
+            let apit = DEKAT[..4]
+                .iter()
+                .filter(|d| {
+                    let (x, y) = (x + d.0, y + d.1);
+                    warna(anak, x, y).or(warna(induk, x, y)).is_some()
+                })
+                .count();
+            if let (Some(c), true) = (c, sentuh && apit > 1) {
                 o.push(((y * w + x) as usize, c))
             }
         }
