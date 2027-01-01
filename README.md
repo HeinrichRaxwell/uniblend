@@ -2,7 +2,7 @@
 
 [Bahasa Indonesia](README.id.md)
 
-Make game assets from short text recipes: 3D models, cartoon characters, 2D icons and tiles, sprite animation, sound effects and music. Write recipes yourself or let an AI agent write them.
+Make game assets from short text recipes: 3D props, 2D icons and tiles, sprite animation, sound effects and music. Write recipes yourself or let an AI agent write them.
 
 > UniBlend is not affiliated with the Blender Foundation, Unity Technologies, or the Sculta developers.
 
@@ -47,7 +47,6 @@ Any layer can move without being redrawn: pick a motion in the Layer section, or
 | Asset | First line of the recipe | Output | Examples |
 |---|---|---|---|
 | 3D object, animal, prop | `mat` | GLB, LODs, sprite PNG | `tong`, `peti`, `kucing`, `robot` |
-| Cartoon character (idle, walk, run, jump, punch, wave) | `character` | GLB, sprite PNG | `budi` |
 | 2D icon, button, tile, pixel art animation with layers, palette and tags | `art` | PNG, `.aseprite`, JSON | `hati`, `tombol`, `rumput`, `koin_putar`, `slime`, `kesatria`, `slime_lompat` |
 | 2D visual effect flipbook | `vfx` | PNG, JSON | |
 | Smooth inked 2D sprite animation | `cel2d` | PNG, JSON | |
@@ -166,7 +165,7 @@ uniblend ekspor my-game slime peti --ke assets/art --target godot
 | Asset | Files | Ready to use |
 |---|---|---|
 | `art`, `vfx`, `cel2d` | `.tscn`, `.tres`, `.png` | `AnimatedSprite2D` with one animation per tag (`default` without tags), frame durations, loop, reverse and pingpong |
-| 3D object, character | `.glb`; with `sprite` lines also `_sprite.tscn`, `_sprite.tres` and PNGs | looping clips loop, `collider=mesh` becomes a static body, sprites use their normal map. No `_lod` files: Godot makes its own |
+| 3D object | `.glb`; with `sprite` lines also `_sprite.tscn`, `_sprite.tres` and PNGs | looping clips loop, `collider=mesh` becomes a static body, sprites use their normal map. No `_lod` files: Godot makes its own |
 | `tileset` | `.tscn`, `.tres`, `.png` | `TileMapLayer` with terrain. Tilesets with `cap` and no `base` also get flat collision |
 | `song` | `.wav`, loop points included; with `stems=yes` also `.tres` | `AudioStreamSynchronized`: calm at 0 dB, combat and boss at -60 dB. Each is a full mix, so crossfade them, do not add them up |
 | `sfx` | `.tres`, `.wav` | `AudioStreamRandomizer` with slight pitch variation |
@@ -183,7 +182,7 @@ PNG and WAV files import directly. For `.glb` models, install the `com.unity.clo
 
 ## Limits
 
-Low-poly and cartoon style only, with flat colors or five built-in procedural textures (no custom image textures). 2D art recipes are built from simple shapes; detail is painted by hand in the studio. Animals and objects are animated by rotating or moving separate parts, without skinning. No time limit on builds.
+No 3D characters: draw characters in 2D. Low-poly and cartoon style only, with flat colors or five built-in procedural textures (no custom image textures). 2D art recipes are built from simple shapes; detail is painted by hand in the studio. Animals and objects are animated by rotating or moving separate parts, without skinning. No time limit on builds.
 
 ## Contributing
 

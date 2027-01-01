@@ -29,15 +29,9 @@ function Rangka(pakai, penampil) {
   const WARNA = { x: '#e2574c', y: '#67b346', z: '#4b8fe0' };
   let doc = null, versi = null, klip = -1, t = 0, main = 0, pilihan = null, bagian = [], alat = 'putar', kunci = null, tautan = true;
   let urung = [], ulang = [], kotor = false, menyimpan = null, tunda = 0, konflik = false, urutan = 0, tarik = null, papan = null, salahLuar = null, muatUrl = null;
-  const orang = () => doc.kind === 'character';
-  const tulangGlb = ['Hips', 'Spine', 'Chest', 'Neck', 'Head', 'LeftShoulder', 'LeftUpperArm', 'LeftLowerArm', 'LeftHand', 'RightShoulder', 'RightUpperArm', 'RightLowerArm', 'RightHand', 'LeftUpperLeg', 'LeftLowerLeg', 'LeftFoot', 'RightUpperLeg', 'RightLowerLeg', 'RightFoot'];
-  const keSimpul = n => orang() ? tulangGlb[doc.targets.findIndex(s => s.name === n)] : n;
-  const dariSimpul = n => orang() ? (doc.targets[tulangGlb.indexOf(n)] || {}).name : n;
   const sasaran = n => doc.targets.find(s => s.name === n);
 
-  // klip buatan sendiri dulu, lalu gerakan jadi karakter (hanya dilihat sampai diubah jadi milik sendiri)
-  const semuaKlip = () => [...doc.clips, ...doc.motions.map(m => ({ name: m, tracks: doc.presets[m] || doc.presets[{ diam: 'idle', jalan: 'walk', lari: 'run', lompat: 'jump', pukul: 'punch', lambai: 'wave' }[m]] || [], jadi: true }))];
-  const kini = () => semuaKlip()[klip] || null;
+  const kini = () => doc.clips[klip] || null, jalurKini = () => kini() ? kini().tracks : [];
   const lama = k => k && k.tracks.length ? Math.max(...k.tracks.map(j => j.keys[j.keys.length - 1][0])) : (k && k.lama) || 1;
 
   // ---- dokumen, undo, simpan
@@ -66,7 +60,7 @@ function Rangka(pakai, penampil) {
       pakai.simpanan('Menyimpan');
       try {
         // klip tanpa gerak belum punya baris di resep
-        const r = await pakai.api('/api/rig', { name: d.name, version: versi, source: d.source, targets: d.targets, motions: d.motions, clips: d.clips.filter(k => k.tracks.length).map(({ name, tracks }) => ({ name, tracks })) });
+        const r = await pakai.api('/api/rig', { name: d.name, version: versi, source: d.source, targets: d.targets, clips: d.clips.filter(k => k.tracks.length).map(({ name, tracks }) => ({ name, tracks })) });
         versi = r.version;
         if (u === urutan) { kotor = false; pakai.simpanan('Tersimpan'); } else tunda = setTimeout(simpan, 300);
         pakai.tersimpan(r);
@@ -85,7 +79,7 @@ function Rangka(pakai, penampil) {
   function pasang({ version, d }) {
     const nama = doc && kini() && kini().name;
     versi = version; doc = d; kotor = false; konflik = false; kunci = null; bagian = []; muatUrl = bentukEngsel(d); clearTimeout(tunda);
-    klip = Math.max(0, semuaKlip().findIndex(k => k.name === nama)); if (!semuaKlip().length) klip = -1;
+    klip = Math.max(0, doc.clips.findIndex(k => k.name === nama)); if (!doc.clips.length) klip = -1;
     if (pilihan && !sasaran(pilihan)) pilihan = null;
     t = Math.min(t, lama(kini())); pita(); pakai.simpanan('Tersimpan');
     penampil.atur(poseKini, gambarTuas); penampil.kaitkan(turun); tampil();
@@ -117,24 +111,11 @@ function Rangka(pakai, penampil) {
   function pita(teks, ...tombol) { const p = $('pita'); p.hidden = !teks; p.replaceChildren(el('span', { textContent: teks || '' }), ...tombol.map(([n, f]) => el('button', { className: 'btn', textContent: n, onclick: f }))); }
 
   // ---- kunci
-  /// klip yang boleh diubah; gerakan jadi dan model tanpa animasi ditawari langkah pertamanya
-  function bolehUbah() {
-    const k = kini();
-    if (!k) { klipBaru(); return true; }
-    if (!k.jadi) return true;
-    pita(`"${k.name}" gerakan bawaan.`, ['Ubah jadi milik saya', () => { pita(); milikku(); }], ['Buat gerakan baru', () => { pita(); klipBaru(); }]);
-    return false;
-  }
-  function milikku() {
-    const k = kini();
-    ubah({ clips: [...doc.clips, { name: k.name, tracks: k.tracks.map(j => ({ ...j, line: null })) }], motions: doc.motions.filter(m => m !== k.name) });
-    klip = doc.clips.length - 1; tampil();
-  }
-  const namaBebas = n => { const b = (n.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').slice(0, 40)) || 'gerakan'; let h = b; for (let i = 2; semuaKlip().some(k => k.name === h); i++) h = `${b}_${i}`; return h; };
+  /// model tanpa animasi langsung mendapat gerakan pertamanya
+  const siapkan = () => { if (!kini()) klipBaru(); };
+  const namaBebas = n => { const b = (n.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').slice(0, 40)) || 'gerakan'; let h = b; for (let i = 2; doc.clips.some(k => k.name === h); i++) h = `${b}_${i}`; return h; };
   function klipBaru(salinan) {
-    // karakter mulai dengan tangan di samping badan, bukan terentang
-    const diam = orang() ? doc.presets.idle.filter(j => !j.move && Math.abs(j.keys[0][1]) > 2).map(j => ({ ...j, line: null, ease: 'linear', keys: [[0, j.keys[0][1]], [1, j.keys[0][1]]] })) : [];
-    ubah({ clips: [...doc.clips, salinan || { name: namaBebas('gerakan'), tracks: diam, lama: 1 }] });
+    ubah({ clips: [...doc.clips, salinan || { name: namaBebas('gerakan'), tracks: [], lama: 1 }] });
     klip = doc.clips.length - 1; t = 0; henti(); tampil();
   }
   const dekat = (a, b) => Math.abs(a - b) < 0.012;
@@ -160,13 +141,14 @@ function Rangka(pakai, penampil) {
     return { ...k, tracks };
   }
   function tambahKunci() {
-    if (!pilihan || !bolehUbah()) return;
-    const { r, g } = nilaiSasaran(kini().tracks, pilihan, t), ada = kini().tracks.filter(j => j.target === pilihan);
+    if (!pilihan) return;
+    siapkan();
+    const { r, g } = nilaiSasaran(jalurKini(), pilihan, t), ada = kini().tracks.filter(j => j.target === pilihan);
     const s = ada.length ? ada.map(j => [j.axis, j.move, (j.move ? g : r)[j.axis]]) : [[sasaran(pilihan).axis, false, 0.1]];
     ubahKlip(k => setel(k, pilihan, s)); kunci = { target: pilihan, t: bulat(t) }; tampil();
   }
   function hapusKunci() {
-    if (!kunci || !bolehUbah()) return;
+    if (!kunci) return;
     const D = lama(kini()), { target, t: w } = kunci;
     if (dekat(w, 0) || dekat(w, D)) return pakai.kabar('Kunci pertama dan terakhir menentukan lama gerakan, jadi tidak bisa dihapus.');
     ubahKlip(k => ({ ...k, tracks: k.tracks.map(j => j.target === target ? { ...j, keys: j.keys.filter(x => !dekat(x[0], w)) } : j) })); kunci = null; tampil();
@@ -200,7 +182,7 @@ function Rangka(pakai, penampil) {
     'Naik turun': D => [true, 'inout', [[0, 0], [D / 2, 0.06], [D, 0]]],
   };
   function pola(nama) {
-    if (!bolehUbah()) return;
+    siapkan();
     const [geser, ease, keys] = POLA[nama](lama(kini())), axis = geser ? 'y' : sasaran(pilihan).axis;
     ubahKlip(k => { const ada = k.tracks.find(j => j.target === pilihan && j.axis === axis && j.move === geser), j = { target: pilihan, axis, move: geser, line: null, ...ada, ease, keys: keys.map(([a, v]) => [bulat(a), v]) }; return { ...k, tracks: ada ? k.tracks.map(x => x === ada ? j : x) : [...k.tracks, j] }; });
     putar();
@@ -220,14 +202,14 @@ function Rangka(pakai, penampil) {
     at[panjang] = panjang === 1 && ukuran[1] >= tebal * 0.99 ? (lo >= m[1] ? lo : hi) : Math.abs(lo - m[panjang]) < Math.abs(hi - m[panjang]) ? lo : hi;
     let nama = bagian[0].toLowerCase().replace(/[^a-z0-9_]+/g, '_') + '_engsel';
     for (let i = 2, d = nama; sasaran(nama); i++) nama = `${d}_${i}`;
-    ubah({ targets: [...doc.targets, { name: nama, label: nama, at: at.map(v => bulat(v)), axis: panjang === 0 ? 'z' : 'x', parent: null, parts: [...bagian] }], parts: doc.parts.map(p => bagian.includes(p.name) ? { ...p, hinge: nama } : p) });
+    ubah({ targets: [...doc.targets, { name: nama, at: at.map(v => bulat(v)), axis: panjang === 0 ? 'z' : 'x', parent: null, parts: [...bagian] }], parts: doc.parts.map(p => bagian.includes(p.name) ? { ...p, hinge: nama } : p) });
     pilihan = nama; bagian = []; tampil(); simpan();
   }
   const ubahEngsel = b => ubah({ targets: doc.targets.map(s => s.name === pilihan ? { ...s, ...b } : s) });
 
   // ---- pose dan pemutaran
   function poseKini(simpul) {
-    const k = doc && kini(), n = k && dariSimpul(simpul);
+    const k = doc && kini(), n = k && simpul;
     if (!n || !k.tracks.some(j => j.target === n)) return null;
     const { r, g } = nilaiSasaran(k.tracks, n, t);
     return { q: sudutQ(r), t: [g.x, g.y, g.z] };
@@ -246,9 +228,9 @@ function Rangka(pakai, penampil) {
   const silang = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], satuan = a => { const l = Math.hypot(...a); return a.map(v => v / l); };
   const putarV = (q, v) => { const r = kaliQ(kaliQ(q, [...v, 0]), [-q[0], -q[1], -q[2], q[3]]); return r.slice(0, 3); };
   function tuas() {
-    const s = pilihan && !main && penampil.siap() && penampil.simpul(keSimpul(pilihan));
-    if (!s || !kini()) return null;
-    const pusat = [s.m[12], s.m[13], s.m[14]], { r } = nilaiSasaran(kini().tracks, pilihan, t), { jari, jauh } = penampil.ukuran(), R = jari * 0.3 * jauh;
+    const s = pilihan && !main && penampil.siap() && penampil.simpul(pilihan);
+    if (!s) return null;
+    const pusat = [s.m[12], s.m[13], s.m[14]], { r } = nilaiSasaran(jalurKini(), pilihan, t), { jari, jauh } = penampil.ukuran(), R = jari * 0.3 * jauh;
     const qz = sumbuQ('z', r.z), arah = { z: [0, 0, 1], y: putarV(qz, [0, 1, 0]), x: putarV(kaliQ(qz, sumbuQ('y', r.y)), [1, 0, 0]) };
     const o = [];
     for (const n of SB) {
@@ -304,12 +286,12 @@ function Rangka(pakai, penampil) {
   function turun(e) {
     if (!doc || !pakai.terlihat() || e.button) return false;
     const [x, y] = tempat(e), k = kenaTuas(x, y);
-    if (k && bolehUbah()) {
-      const n = k.l.n, { r, g } = nilaiSasaran(kini().tracks, pilihan, t), e0 = alat === 'putar' ? 0.02 : k.l.R * 0.02, a = k.l.di(k.w - e0), b = k.l.di(k.w + e0);
+    if (k) {
+      siapkan();
+      const n = k.l.n, { r, g } = nilaiSasaran(jalurKini(), pilihan, t), e0 = alat === 'putar' ? 0.02 : k.l.R * 0.02, a = k.l.di(k.w - e0), b = k.l.di(k.w + e0);
       tarik = { n, x, y, x0: x, y0: y, v: [(b[0] - a[0]) / (2 * e0), (b[1] - a[1]) / (2 * e0)], awal: (alat === 'putar' ? r : g)[n], nilai: (alat === 'putar' ? r : g)[n], sebelum: potret() };
       gl.setPointerCapture(e.pointerId); return true;
     }
-    if (k) return true;
     klikAwal = { x, y };
     return false;
   }
@@ -337,7 +319,7 @@ function Rangka(pakai, penampil) {
     if (Math.hypot(x - a.x, y - a.y) > 4) return;
     const k = penampil.kena(x, y);
     if (!k) { pilihan = null; bagian = []; return tampil(); }
-    const n = dariSimpul(k.nama);
+    const n = k.nama;
     if (sasaran(n)) { pilihan = n; bagian = []; } else {
       // bagian yang belum bisa bergerak: kotak terkecil yang memuat titik yang diklik
       const isi = p => (p.max[0] - p.min[0]) * (p.max[1] - p.min[1]) * (p.max[2] - p.min[2]), di = doc.parts.filter(p => !p.hinge && k.titik.every((v, i) => v >= p.min[i] - 0.004 && v <= p.max[i] + 0.004)).sort((a, b) => isi(a) - isi(b))[0];
@@ -349,12 +331,11 @@ function Rangka(pakai, penampil) {
   gl.addEventListener('pointerup', lepas); gl.addEventListener('pointercancel', () => { if (tarik) { ({ doc } = tarik.sebelum); tarik = null; tampil(); } klikAwal = null; });
 
   // ---- tampilan
-  function tampil() { if (!doc) return; penampil.sorot(pilihan && keSimpul(pilihan)); garis(); panel(); alatan(); }
+  function tampil() { if (!doc) return; penampil.sorot(pilihan && pilihan); garis(); panel(); alatan(); }
   function alatan() {
-    const geser = pilihan && (!orang() || pilihan === 'hips');
-    if (!geser && alat === 'geser') alat = 'putar';
+    if (!pilihan && alat === 'geser') alat = 'putar';
     const b = (id, i, tip, mati) => tombolIkon(i, tip, () => { alat = id; tampil(); }, { tekan: alat === id, disabled: !!mati });
-    $('alat3d').replaceChildren(b('putar', 'rotasi', 'Putar (R)\nTarik salah satu cincin. Shift mengunci tiap 15 derajat'), b('geser', 'geser', orang() ? 'Geser (G)\nUntuk karakter, hanya pinggul yang bisa digeser' : 'Geser (G)\nTarik salah satu panah', !geser));
+    $('alat3d').replaceChildren(b('putar', 'rotasi', 'Putar (R)\nTarik salah satu cincin. Shift mengunci tiap 15 derajat'), b('geser', 'geser', 'Geser (G)\nTarik salah satu panah', !pilihan));
   }
   const tombolPutar = () => { const b = $('putar3d'); if (b) { b.replaceChildren(ikon(main ? 'jeda' : 'putar')); b.setAttribute('aria-label', main ? 'Jeda' : 'Putar'); } };
   function jarum() {
@@ -364,13 +345,13 @@ function Rangka(pakai, penampil) {
     const d = $('garis').querySelector('.detik'); if (d) d.textContent = `${t.toFixed(2)} dtk`;
   }
   function garis() {
-    const k = kini(), l = semuaKlip(), D = lama(k), gulir = ($('garis').querySelector('.lajur') || {}).scrollTop || 0;
+    const k = kini(), l = doc.clips, D = lama(k), gulir = ($('garis').querySelector('.lajur') || {}).scrollTop || 0;
     const waktuDi = (e, j) => { const r = j.getBoundingClientRect(); return Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * D * 20) / 20; };
     const gosok = j => { j.onpointerdown = e => { if (e.target !== j) return; j.setPointerCapture(e.pointerId); keWaktu(waktuDi(e, j)); j.onpointermove = e => keWaktu(waktuDi(e, j)); }; j.onpointerup = j.onpointercancel = () => { j.onpointermove = null; }; };
     const atas = el('div', { className: 'atas' }, el('button', { id: 'putar3d', className: 'ik besar', disabled: !k, onclick: () => main ? henti() : putar() }),
-      el('div', { className: 'klip', role: 'group', ariaLabel: 'Gerakan' }, ...l.map((x, i) => el('button', { className: 'pil', tekan: i === klip, onclick: () => { klip = i; t = 0; kunci = null; pita(); tampil(); putar(); } }, x.name, x.jadi ? el('small', { textContent: 'bawaan' }) : null)), tombolIkon('tambah', 'Gerakan baru', () => klipBaru())),
-      k && el('div', { className: 'kanan3' }, el('span', { className: 'detik' }), el('label', {}, 'Lama ', el('input', { type: 'number', min: 0.1, max: 60, step: 0.1, value: bulat(D), disabled: !!k.jadi, label: 'Lama gerakan dalam detik', onchange: e => aturLama(Number(e.target.value)) }), ' dtk'),
-        tombolIkon('ulang', 'Berulang mulus\nPose awal dan akhir selalu dibuat sama', () => { tautan = !tautan; garis(); }, { tekan: tautan }), tombolIkon('kunci', 'Simpan pose ini sebagai kunci (K)', tambahKunci, { disabled: !pilihan || !!k.jadi }), tombolIkon('buang', 'Hapus kunci terpilih (Delete)', hapusKunci, { disabled: !kunci || !!k.jadi })));
+      el('div', { className: 'klip', role: 'group', ariaLabel: 'Gerakan' }, ...l.map((x, i) => el('button', { className: 'pil', tekan: i === klip, onclick: () => { klip = i; t = 0; kunci = null; pita(); tampil(); putar(); } }, x.name)), tombolIkon('tambah', 'Gerakan baru', () => klipBaru())),
+      k && el('div', { className: 'kanan3' }, el('span', { className: 'detik' }), el('label', {}, 'Lama ', el('input', { type: 'number', min: 0.1, max: 60, step: 0.1, value: bulat(D), label: 'Lama gerakan dalam detik', onchange: e => aturLama(Number(e.target.value)) }), ' dtk'),
+        tombolIkon('ulang', 'Berulang mulus\nPose awal dan akhir selalu dibuat sama', () => { tautan = !tautan; garis(); }, { tekan: tautan }), tombolIkon('kunci', 'Simpan pose ini sebagai kunci (K)', tambahKunci, { disabled: !pilihan }), tombolIkon('buang', 'Hapus kunci terpilih (Delete)', hapusKunci, { disabled: !kunci })));
     const isi = [atas];
     if (k) {
       const nama = doc.targets.filter(s => s.name === pilihan || k.tracks.some(j => j.target === s.name)), langkah = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10].find(x => D / x <= 12) || 15;
@@ -379,12 +360,12 @@ function Rangka(pakai, penampil) {
       const baris = nama.map(s => {
         const j = el('div', { className: 'jalur3' }); gosok(j);
         for (const w of waktuKunci(k, s.name)) {
-          const b = el('button', { className: 'kunci3' + (kunci && kunci.target === s.name && dekat(kunci.t, w) ? ' on' : ''), label: `Kunci ${s.label} di ${w} detik` });
+          const b = el('button', { className: 'kunci3' + (kunci && kunci.target === s.name && dekat(kunci.t, w) ? ' on' : ''), label: `Kunci ${s.name} di ${w} detik` });
           b.style.left = w / D * 100 + '%';
           b.onpointerdown = e => {
             e.stopPropagation(); pilihan = s.name; bagian = []; kunci = { target: s.name, t: w }; const sebelum = potret(), ujung = dekat(w, 0) || dekat(w, D); keWaktu(w);
             let ke = w; b.setPointerCapture(e.pointerId);
-            b.onpointermove = e => { if (ujung || k.jadi) return; ke = Math.min(bulat(D - 0.05), Math.max(0.05, waktuDi(e, j))); b.style.left = ke / D * 100 + '%'; t = ke; jarum(); };
+            b.onpointermove = e => { if (ujung) return; ke = Math.min(bulat(D - 0.05), Math.max(0.05, waktuDi(e, j))); b.style.left = ke / D * 100 + '%'; t = ke; jarum(); };
             b.onpointerup = () => {
               if (ke !== w && !k.tracks.some(x => x.target === s.name && x.keys.some(y => dekat(y[0], ke) && !dekat(y[0], w)))) {
                 urung.push(sebelum); ulang = []; kunci = { target: s.name, t: ke };
@@ -394,7 +375,7 @@ function Rangka(pakai, penampil) {
           };
           j.append(b);
         }
-        return el('div', { className: 'baris3' + (s.name === pilihan ? ' on' : '') }, el('button', { textContent: s.label, onclick: () => { pilihan = s.name; bagian = []; tampil(); } }), j);
+        return el('div', { className: 'baris3' + (s.name === pilihan ? ' on' : '') }, el('button', { textContent: s.name, onclick: () => { pilihan = s.name; bagian = []; tampil(); } }), j);
       });
       isi.push(el('div', { className: 'lajur' }, el('div', { className: 'baris3' }, el('span'), pg), ...baris, el('div', { className: 'jarum' })));
     } else isi.push(el('p', { className: 'kosong3', textContent: 'Belum ada gerakan. Klik bagian model, lalu putar. Gerakan pertama dibuat otomatis.' }));
@@ -413,7 +394,7 @@ function Rangka(pakai, penampil) {
     if (p.contains(document.activeElement) && document.activeElement.matches('input[type=range]') && p.dataset.untuk === String(pilihan)) return angkaPanel();
     p.dataset.untuk = String(pilihan);
     if (pilihan) {
-      const s = sasaran(pilihan), ubahNilai = (sb, g, v, catat) => { if (Number.isFinite(v) && bolehUbah()) ubahKlip(c => setel(c, pilihan, [[sb, g, v]]), catat); else panel(); };
+      const s = sasaran(pilihan), ubahNilai = (sb, g, v, catat) => { if (Number.isFinite(v)) { siapkan(); ubahKlip(c => setel(c, pilihan, [[sb, g, v]]), catat); } else panel(); };
       const baris = (jenis, sb, batas, langkah) => {
         let mulai = true;
         const d = { sb, jenis }, r = el('input', { type: 'range', min: -batas, max: batas, step: langkah, data: d, label: `${jenis === 'r' ? 'Putar' : 'Geser'} ${sb}`, oninput: () => { henti(); ubahNilai(sb, jenis === 'g', Number(r.value), mulai); mulai = false; }, onchange: () => { mulai = true; r.blur(); tampil(); } });
@@ -422,21 +403,18 @@ function Rangka(pakai, penampil) {
         return [el('label', {}, t, `${jenis === 'r' ? 'Putar' : 'Geser'} ${sb.toUpperCase()}`), r, n];
       };
       const milik = k ? k.tracks.filter(j => j.target === pilihan) : [], lawan = seberang(pilihan);
-      o.push(el('section', {}, el('h2', { textContent: s.label }), el('div', { className: 'sumbu' }, ...SB.flatMap(x => baris('r', x, 180, 1)), ...(!orang() || pilihan === 'hips' ? SB.flatMap(x => baris('g', x, orang() ? 0.5 : 1, 0.01)) : [])),
-        milik.length && !k.jadi ? el('div', { className: 'baris' }, el('label', { htmlFor: 'kurva3' }, 'Rasa gerak'), (() => { const q = el('select', { id: 'kurva3', onchange: () => ubahKlip(c => ({ ...c, tracks: c.tracks.map(j => j.target === pilihan ? { ...j, ease: q.value } : j) })) }, ...[['inout', 'Halus'], ['linear', 'Rata'], ['in', 'Makin cepat'], ['out', 'Makin pelan'], ['snap', 'Menghentak']].map(([v, n]) => el('option', { value: v, textContent: n }))); q.value = milik[0].ease; return q; })()) : null,
-        milik.length && !k.jadi ? el('div', { className: 'deret' }, lawan ? el('button', { className: 'btn', textContent: 'Salin ke seberang', onclick: () => cerminkan(false) }) : null, lawan ? el('button', { className: 'btn', textContent: 'Seberang, bergantian', onclick: () => cerminkan(true) }) : null, el('button', { className: 'btn', textContent: 'Hapus geraknya', onclick: () => { kunci = null; ubahKlip(c => ({ ...c, tracks: c.tracks.filter(j => j.target !== pilihan) })); } })) : null));
-      if (!k || !k.jadi) o.push(el('section', {}, el('h2', { textContent: 'Gerak cepat' }), el('div', { className: 'deret' }, ...Object.keys(POLA).filter(n => !(orang() && (n === 'Putar terus' || n === 'Buka dan tutup' || (n === 'Naik turun' && pilihan !== 'hips')))).map(n => el('button', { className: 'btn', textContent: n, onclick: () => pola(n) })))));
-      if (!orang()) {
-        const ps = doc.parts.filter(x => s.parts.includes(x.name));
-        o.push(el('section', {}, el('h2', { textContent: 'Titik putar' }), el('p', { textContent: 'Bagian: ' + (s.parts.join(', ') || 'tidak ada') }), el('div', { className: 'baris' }, 'Letak', el('div', { className: 'tiga' }, ...SB.map((x, i) => el('input', { type: 'number', step: 0.05, value: bulat(s.at[i]), label: `Titik putar ${x}`, onchange: e => { const v = Number(e.target.value); if (Number.isFinite(v)) ubahEngsel({ at: s.at.map((y, j) => j === i ? v : y) }); } })))),
-          ps.length ? el('div', { className: 'deret' }, ...[['Atas', 1], ['Tengah', 0.5], ['Bawah', 0]].map(([n, f]) => el('button', { className: 'btn', textContent: n, onclick: () => { const lo = Math.min(...ps.map(x => x.min[1])), hi = Math.max(...ps.map(x => x.max[1])); ubahEngsel({ at: [s.at[0], bulat(lo + (hi - lo) * f), s.at[2]] }); } }))) : null));
-      }
+      o.push(el('section', {}, el('h2', { textContent: s.name }), el('div', { className: 'sumbu' }, ...SB.flatMap(x => baris('r', x, 180, 1)), ...SB.flatMap(x => baris('g', x, 1, 0.01))),
+        milik.length ? el('div', { className: 'baris' }, el('label', { htmlFor: 'kurva3' }, 'Rasa gerak'), (() => { const q = el('select', { id: 'kurva3', onchange: () => ubahKlip(c => ({ ...c, tracks: c.tracks.map(j => j.target === pilihan ? { ...j, ease: q.value } : j) })) }, ...[['inout', 'Halus'], ['linear', 'Rata'], ['in', 'Makin cepat'], ['out', 'Makin pelan'], ['snap', 'Menghentak']].map(([v, n]) => el('option', { value: v, textContent: n }))); q.value = milik[0].ease; return q; })()) : null,
+        milik.length ? el('div', { className: 'deret' }, lawan ? el('button', { className: 'btn', textContent: 'Salin ke seberang', onclick: () => cerminkan(false) }) : null, lawan ? el('button', { className: 'btn', textContent: 'Seberang, bergantian', onclick: () => cerminkan(true) }) : null, el('button', { className: 'btn', textContent: 'Hapus geraknya', onclick: () => { kunci = null; ubahKlip(c => ({ ...c, tracks: c.tracks.filter(j => j.target !== pilihan) })); } })) : null));
+      o.push(el('section', {}, el('h2', { textContent: 'Gerak cepat' }), el('div', { className: 'deret' }, ...Object.keys(POLA).map(n => el('button', { className: 'btn', textContent: n, onclick: () => pola(n) })))));
+      const ps = doc.parts.filter(x => s.parts.includes(x.name));
+      o.push(el('section', {}, el('h2', { textContent: 'Titik putar' }), el('p', { textContent: 'Bagian: ' + (s.parts.join(', ') || 'tidak ada') }), el('div', { className: 'baris' }, 'Letak', el('div', { className: 'tiga' }, ...SB.map((x, i) => el('input', { type: 'number', step: 0.05, value: bulat(s.at[i]), label: `Titik putar ${x}`, onchange: e => { const v = Number(e.target.value); if (Number.isFinite(v)) ubahEngsel({ at: s.at.map((y, j) => j === i ? v : y) }); } })))),
+        ps.length ? el('div', { className: 'deret' }, ...[['Atas', 1], ['Tengah', 0.5], ['Bawah', 0]].map(([n, f]) => el('button', { className: 'btn', textContent: n, onclick: () => { const lo = Math.min(...ps.map(x => x.min[1])), hi = Math.max(...ps.map(x => x.max[1])); ubahEngsel({ at: [s.at[0], bulat(lo + (hi - lo) * f), s.at[2]] }); } }))) : null));
     } else if (bagian.length) {
       o.push(el('section', {}, el('h2', { textContent: bagian.join(', ') }), el('p', { textContent: 'Bagian ini masih menyatu dengan badan. Beri titik putar supaya bisa digerakkan. Shift+klik untuk memilih beberapa bagian sekaligus.' }), el('div', { className: 'deret' }, el('button', { className: 'btn utama', textContent: 'Jadikan bisa digerakkan', onclick: jadikanEngsel }))));
-    } else o.push(el('section', {}, el('h2', { textContent: 'Animasi' }), el('p', { textContent: orang() ? 'Klik bagian tubuh, lalu tarik cincinnya. Posenya tersimpan di waktu yang sedang ditunjuk timeline.' : 'Klik bagian model, lalu tarik cincinnya. Posenya tersimpan di waktu yang sedang ditunjuk timeline.' })));
-    if (k && !k.jadi) o.push(el('section', {}, el('h2', { textContent: 'Gerakan' }), el('div', { className: 'baris' }, el('label', { htmlFor: 'namaKlip' }, 'Nama'), el('input', { id: 'namaKlip', value: k.name, maxLength: 40, onchange: e => { const n = e.target.value === k.name ? k.name : namaBebas(e.target.value); ubahKlip(c => ({ ...c, name: n })); } })),
-      el('div', { className: 'deret' }, el('button', { className: 'btn', textContent: 'Gandakan', onclick: () => klipBaru({ ...k, name: namaBebas(k.name), tracks: k.tracks.map(j => ({ ...j, line: null })) }) }), el('button', { className: 'btn', textContent: 'Hapus gerakan', onclick: () => { henti(); const i = klip; kunci = null; ubah({ clips: doc.clips.filter((_, j) => j !== i) }); klip = Math.min(klip, semuaKlip().length - 1); t = 0; tampil(); } }))));
-    else if (k) o.push(el('section', {}, el('h2', { textContent: 'Gerakan' }), el('p', { textContent: `"${k.name}" gerakan bawaan. Ubah jadi milik Anda untuk memolesnya.` }), el('div', { className: 'deret' }, el('button', { className: 'btn utama', textContent: 'Ubah jadi milik saya', onclick: milikku }))));
+    } else o.push(el('section', {}, el('h2', { textContent: 'Animasi' }), el('p', { textContent: 'Klik bagian model, lalu tarik cincinnya. Posenya tersimpan di waktu yang sedang ditunjuk timeline.' })));
+    if (k) o.push(el('section', {}, el('h2', { textContent: 'Gerakan' }), el('div', { className: 'baris' }, el('label', { htmlFor: 'namaKlip' }, 'Nama'), el('input', { id: 'namaKlip', value: k.name, maxLength: 40, onchange: e => { const n = e.target.value === k.name ? k.name : namaBebas(e.target.value); ubahKlip(c => ({ ...c, name: n })); } })),
+      el('div', { className: 'deret' }, el('button', { className: 'btn', textContent: 'Gandakan', onclick: () => klipBaru({ ...k, name: namaBebas(k.name), tracks: k.tracks.map(j => ({ ...j, line: null })) }) }), el('button', { className: 'btn', textContent: 'Hapus gerakan', onclick: () => { henti(); const i = klip; kunci = null; ubah({ clips: doc.clips.filter((_, j) => j !== i) }); klip = Math.min(klip, doc.clips.length - 1); t = 0; tampil(); } }))));
     p.replaceChildren(...o);
     angkaPanel();
   }
@@ -446,8 +424,8 @@ function Rangka(pakai, penampil) {
     const k = e.key.toLowerCase(), D = lama(kini());
     if (e.ctrlKey || e.metaKey) {
       if (k === 'z') e.shiftKey ? redo() : undo(); else if (k === 'y') redo(); else if (k === 's') simpan();
-      else if (k === 'c' && kini()) { papan = doc.targets.map(s => [s.name, nilaiSasaran(kini().tracks, s.name, t)]); pakai.kabar('Pose disalin'); }
-      else if (k === 'v' && papan) { if (bolehUbah()) ubahKlip(c => papan.reduce((a, [n, v]) => sasaran(n) ? setel(a, n, [...SB.map(s => [s, false, v.r[s]]), ...(!orang() || n === 'hips' ? SB.map(s => [s, true, v.g[s]]) : [])]) : a, c)); }
+      else if (k === 'c' && kini()) { papan = doc.targets.map(s => [s.name, nilaiSasaran(jalurKini(), s.name, t)]); pakai.kabar('Pose disalin'); }
+      else if (k === 'v' && papan) { siapkan(); ubahKlip(c => papan.reduce((a, [n, v]) => sasaran(n) ? setel(a, n, [...SB.map(s => [s, false, v.r[s]]), ...SB.map(s => [s, true, v.g[s]])]) : a, c)); }
       else return;
     } else if (k === ' ' && !e.target.closest('button')) main ? henti() : putar();
     else if (k === 'r') { alat = 'putar'; tampil(); } else if (k === 'g') { alat = 'geser'; tampil(); } else if (k === 'k') tambahKunci();
@@ -466,7 +444,7 @@ function Rangka(pakai, penampil) {
     tutup() { if (!doc) return; henti(); pita(); clearTimeout(tunda); doc = null; kotor = false; konflik = false; tarik = null; penampil.atur(null, null); penampil.kaitkan(null); penampil.sorot(null); $('garis').replaceChildren(); $('panelRangka').replaceChildren(); $('alat3d').replaceChildren(); const k = $('tuas'); k.width = k.width; },
     /// selisih terbesar antara pose editor dan klip di file GLB, untuk uji
     beda(nama, waktu) {
-      const i = semuaKlip().findIndex(k => k.name === nama), simpan = [klip, t]; let b = 0;
+      const i = doc.clips.findIndex(k => k.name === nama), simpan = [klip, t]; let b = 0;
       for (const w of waktu) { klip = i; t = w; const a = penampil.poseLuar(), f = penampil.poseFile(penampil.klip().indexOf(nama), w); a.forEach(([, m], j) => m.forEach((v, n) => { b = Math.max(b, Math.abs(v - f[j][1][n])); })); }
       [klip, t] = simpan; return b;
     },

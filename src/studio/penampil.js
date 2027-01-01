@@ -1,4 +1,4 @@
-// Penampil GLB kecil untuk file buatan UniBlend: hierarki, warna bahan, engsel, dan tulang.
+// Penampil GLB kecil untuk file buatan UniBlend: hierarki, warna bahan, tekstur, dan engsel.
 'use strict';
 function Penampil(canvas) {
   const gl = canvas.getContext('webgl2', { antialias: true });
@@ -7,14 +7,12 @@ function Penampil(canvas) {
     if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
   const prog = gl.createProgram();
   gl.attachShader(prog, shader(gl.VERTEX_SHADER, `#version 300 es
-    layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 j; layout(location=3) in vec4 w;
+    layout(location=0) in vec3 p; layout(location=1) in vec3 n;
     layout(location=4) in vec2 uv; layout(location=5) in vec4 c; out vec3 pp; out vec2 tt; out vec3 cc;
-    uniform mat4 vp, model, bone[20]; uniform bool skin; uniform int pilihan; out vec3 nn; out float so;
-    void main() { mat4 m = model; if (skin) m = w.x*bone[int(j.x)] + w.y*bone[int(j.y)] + w.z*bone[int(j.z)] + w.w*bone[int(j.w)];
-      nn = mat3(m) * n; vec4 q = m * vec4(p, 1.0); pp = q.xyz; tt = uv; cc = c.rgb; gl_Position = vp * q;
-      so = !skin ? (pilihan == -2 ? 1.0 : 0.0) : dot(w, vec4(equal(ivec4(j), ivec4(pilihan)))); }`));
+    uniform mat4 vp, model; out vec3 nn;
+    void main() { nn = mat3(model) * n; vec4 q = model * vec4(p, 1.0); pp = q.xyz; tt = uv; cc = c.rgb; gl_Position = vp * q; }`));
   gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, `#version 300 es
-    precision highp float; in vec3 nn, pp, cc; in vec2 tt; in float so; uniform vec3 color, nyala; uniform bool gambar; uniform sampler2D dasar, tonjol; out vec4 o;
+    precision highp float; in vec3 nn, pp, cc; in vec2 tt; uniform float sorot; uniform vec3 color, nyala; uniform bool gambar; uniform sampler2D dasar, tonjol; out vec4 o;
     void main() { vec3 n = normalize(nn), color = color * cc; if (!gl_FrontFacing) n = -n;
       if (gambar) { color *= pow(texture(dasar, tt).rgb, vec3(2.2));
         // arah tekstur di permukaan dihitung dari turunan layar, jadi file tidak perlu membawa tangen
@@ -22,10 +20,10 @@ function Penampil(canvas) {
         vec3 T = a * ux.x + b * uy.x, B = a * ux.y + b * uy.y; float k = max(dot(T, T), dot(B, B));
         vec3 t = texture(tonjol, tt).xyz * 2.0 - 1.0; if (k > 0.0) n = normalize(T * inversesqrt(k) * t.x - B * inversesqrt(k) * t.y + n * t.z); }
       float l = 0.38 + 0.62*max(dot(n, normalize(vec3(-0.4,0.8,0.55))), 0.0) + 0.12*max(dot(n, vec3(0.8,0.1,-0.6)), 0.0);
-      vec3 c = pow(min(color*l + nyala, 1.0), vec3(1.0/2.2)); o = vec4(mix(c, vec3(0.95, 0.64, 0.24) * (0.55 + 0.45 * l), 0.5 * so), 1.0); }`));
+      vec3 c = pow(min(color*l + nyala, 1.0), vec3(1.0/2.2)); o = vec4(mix(c, vec3(0.95, 0.64, 0.24) * (0.55 + 0.45 * l), 0.5 * sorot), 1.0); }`));
   gl.linkProgram(prog);
   const u = n => gl.getUniformLocation(prog, n);
-  const U = { vp: u('vp'), model: u('model'), bone: u('bone'), skin: u('skin'), color: u('color'), nyala: u('nyala'), gambar: u('gambar'), dasar: u('dasar'), tonjol: u('tonjol'), pilihan: u('pilihan') };
+  const U = { vp: u('vp'), model: u('model'), color: u('color'), nyala: u('nyala'), gambar: u('gambar'), dasar: u('dasar'), tonjol: u('tonjol'), sorot: u('sorot') };
 
   const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
     o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3]; return o; };
@@ -62,7 +60,7 @@ function Penampil(canvas) {
     const a = luar ? null : scene.anim[clip];
     if (luar) g.nodes.forEach((n, i) => { const p = luar(n.name); if (!p) return; if (p.q) lokal[i].q = p.q; if (p.t) lokal[i].t = lokal[i].t.map((v, k) => v + p.t[k]); });
     if (a) for (const c of a.channels) {
-      const k = c.kunci, akhir = k[k.length - 1], w = a.akhir > 0 ? t % (a.akhir + (a.ulang ? 0 : 0.8)) : 0;
+      const k = c.kunci, akhir = k[k.length - 1], w = a.akhir > 0 ? t % (a.akhir) : 0;
       let i = 0; while (i < k.length - 2 && w > k[i + 1]) i++;
       const f = Math.min(1, Math.max(0, (w - k[i]) / ((k[i + 1] ?? akhir) - k[i] || 1))), n = c.n;
       const v = c.nilai, p = i * n, q = Math.min(i + 1, k.length - 1) * n;
@@ -96,10 +94,7 @@ function Penampil(canvas) {
     VP = mul(proj, view); gl.uniformMatrix4fv(U.vp, false, VP);
     const dunia = D = pose(t), pilih = disorot ? scene.g.nodes.findIndex(n => n.name === disorot) : -1;
     for (const o of scene.objek) {
-      gl.uniform1i(U.skin, o.skin ? 1 : 0); gl.uniform1i(U.pilihan, pilih < 0 ? -1 : o.skin ? o.skin.joints.indexOf(pilih) : o.node === pilih ? -2 : -1);
-      if (o.skin) { const b = new Float32Array(16 * o.skin.joints.length);
-        o.skin.joints.forEach((j, i) => b.set(mul(dunia[j], o.skin.ibm.subarray(i * 16, i * 16 + 16)), i * 16));
-        gl.uniformMatrix4fv(U.bone, false, b); }
+      gl.uniform1f(U.sorot, o.node === pilih ? 1 : 0);
       gl.uniformMatrix4fv(U.model, false, dunia[o.node]);
       gl.uniform3fv(U.color, o.warna); gl.uniform3fv(U.nyala, o.nyala); gl.uniform1i(U.gambar, o.tekstur ? 1 : 0);
       if (o.tekstur) o.tekstur.forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
@@ -133,16 +128,15 @@ function Penampil(canvas) {
       const p = scene.g.nodes.findIndex(n => (n.children || []).includes(i));
       return { m: D[i], induk: p < 0 ? trs([0, 0, 0], [0, 0, 0, 1]) : D[p] };
     },
-    /// simpul (atau tulang) di bawah penunjuk, dan titiknya di pose diam
+    /// simpul di bawah penunjuk, dan titiknya di pose diam
     kena(x, y) {
       if (!scene || !D || !VP) return null;
       let baik = null;
       for (const o of scene.objek) {
-        const { pos, ix, jo, we } = o.data, n = pos.length / 3, S = new Float32Array(n * 3);
-        const B = o.skin && o.skin.joints.map((j, i) => mul(VP, mul(D[j], o.skin.ibm.subarray(i * 16, i * 16 + 16)))), M = mul(VP, D[o.node]);
+        const { pos, ix } = o.data, n = pos.length / 3, S = new Float32Array(n * 3);
+        const m = mul(VP, D[o.node]);
         for (let v = 0; v < n; v++) {
-          const a = pos[v*3], b = pos[v*3+1], c = pos[v*3+2], r = [0, 0, 0, 0];
-          for (let k = 0; k < (B ? 4 : 1); k++) { const m = B ? B[jo[v*4+k]] : M, w = B ? we[v*4+k] : 1; if (w) for (let q = 0; q < 4; q++) r[q] += w * (m[q]*a + m[4+q]*b + m[8+q]*c + m[12+q]); }
+          const a = pos[v*3], b = pos[v*3+1], c = pos[v*3+2], r = [0, 1, 2, 3].map(q => m[q]*a + m[4+q]*b + m[8+q]*c + m[12+q]);
           S[v*3] = (r[0] / r[3] + 1) / 2 * canvas.clientWidth; S[v*3+1] = (1 - r[1] / r[3]) / 2 * canvas.clientHeight; S[v*3+2] = r[2] / r[3];
         }
         for (let t = 0; t < ix.length; t += 3) {
@@ -152,9 +146,8 @@ function Penampil(canvas) {
           if (u < 0 || v < 0 || w < 0) continue;
           const z = u * S[i*3+2] + v * S[j*3+2] + w * S[k*3+2];
           if (baik && baik.z <= z) continue;
-          const besar = u > v && u > w ? i : v > w ? j : k, akar = o.diam;
-          baik = { z, nama: scene.g.nodes[o.skin ? o.skin.joints[jo[besar*4]] : o.node].name,
-            titik: [0, 1, 2].map(q => u * pos[i*3+q] + v * pos[j*3+q] + w * pos[k*3+q] + (akar ? akar[12+q] : 0)) };
+          baik = { z, nama: scene.g.nodes[o.node].name,
+            titik: [0, 1, 2].map(q => u * pos[i*3+q] + v * pos[j*3+q] + w * pos[k*3+q] + o.diam[12+q]) };
         }
       }
       return baik;
@@ -172,18 +165,14 @@ function Penampil(canvas) {
       if (g_ !== giliran) { tekstur.forEach(t => gl.deleteTexture(t)); return null; }
       if (scene) { scene.objek.forEach(o => gl.deleteVertexArray(o.vao)); scene.tekstur.forEach(t => gl.deleteTexture(t)); }
       const objek = [], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-      const skins = (g.skins || []).map(s => ({ joints: s.joints, ibm: acc(s.inverseBindMatrices) }));
       scene = { g, objek, anim: [], tekstur };
       clip = -1;
       const pegang = luar; luar = null; const diam = pose(0); luar = pegang;
       g.nodes.forEach((n, i) => { if (n.mesh === undefined) return;
-        const skin = n.skin === undefined ? null : skins[n.skin];
         for (const p of g.meshes[n.mesh].primitives) {
           const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
           const pos = acc(p.attributes.POSITION);
           attr(0, pos, 3, gl.FLOAT); attr(1, acc(p.attributes.NORMAL), 3, gl.FLOAT);
-          const jo = skin && acc(p.attributes.JOINTS_0), we = skin && acc(p.attributes.WEIGHTS_0);
-          if (skin) { attr(2, jo, 4, gl.UNSIGNED_BYTE); attr(3, we, 4, gl.FLOAT); }
           const { TEXCOORD_0: uv, COLOR_0: wc } = p.attributes;
           if (uv !== undefined) attr(4, acc(uv), 2, gl.FLOAT);
           if (wc !== undefined) { const a = g.accessors[wc], d = acc(wc), k = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, k); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
@@ -191,8 +180,8 @@ function Penampil(canvas) {
           const ix = acc(p.indices), eb = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
           const mat = g.materials[p.material], warna = mat.pbrMetallicRoughness.baseColorFactor.slice(0, 3), dasar = mat.pbrMetallicRoughness.baseColorTexture;
           const ambil = t => tekstur[g.textures[t.index].source];
-          objek.push({ data: { pos, ix, jo, we }, diam: skin ? null : diam[i], vao, n: ix.length, node: i, skin, warna, nyala: mat.emissiveFactor || [0, 0, 0], tekstur: dasar && mat.normalTexture ? [ambil(dasar), ambil(mat.normalTexture)] : null });
-          const m = skin ? null : diam[i];
+          objek.push({ data: { pos, ix }, diam: diam[i], vao, n: ix.length, node: i, warna, nyala: mat.emissiveFactor || [0, 0, 0], tekstur: dasar && mat.normalTexture ? [ambil(dasar), ambil(mat.normalTexture)] : null });
+          const m = diam[i];
           for (let k = 0; k < pos.length; k += 3) for (let a = 0; a < 3; a++) {
             const v = m ? m[a] * pos[k] + m[4+a] * pos[k+1] + m[8+a] * pos[k+2] + m[12+a] : pos[k+a];
             lo[a] = Math.min(lo[a], v); hi[a] = Math.max(hi[a], v); }
@@ -202,7 +191,7 @@ function Penampil(canvas) {
       scene.anim = (g.animations || []).map(a => {
         const channels = a.channels.map(c => { const s = a.samplers[c.sampler], kunci = acc(s.input);
           return { node: c.target.node, n: c.target.path === 'rotation' ? 4 : 3, kunci, nilai: acc(s.output) }; });
-        return { nama: a.name, channels, akhir: Math.max(...channels.map(c => c.kunci[c.kunci.length - 1])), ulang: !!skins.length };
+        return { nama: a.name, channels, akhir: Math.max(...channels.map(c => c.kunci[c.kunci.length - 1])) };
       });
       pusat = lo.map((v, a) => (v + hi[a]) / 2);
       jari = Math.hypot(...hi.map((v, a) => v - lo[a])) / 2 || 1;

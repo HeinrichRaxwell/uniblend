@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-Membuat aset game dari resep teks pendek: benda 3D, karakter kartun, sprite 2D, animasi, dan musik. Bisa dipakai orang, bisa juga dipakai AI agent.
+Membuat aset game dari resep teks pendek: benda 3D, sprite 2D, animasi, dan musik. Bisa dipakai orang, bisa juga dipakai AI agent.
 
 > UniBlend tidak berafiliasi dengan Blender Foundation, Unity Technologies, atau pengembang Sculta.
 
@@ -12,7 +12,7 @@ Membuat aset game dari resep teks pendek: benda 3D, karakter kartun, sprite 2D, 
 
 ## Jenis aset baru
 
-Ikon, tombol, dan tile 2D (`art`), efek suara (`sfx`), gerak lari, lompat, dan pukul untuk karakter, serta animasi banyak engsel untuk hewan dan robot. Gambar 2D juga punya layer, palet, dan tag animasi, dan keluar sebagai `.png`, `.aseprite`, dan `.json`. Contohnya: `hati`, `tombol`, `rumput`, `koin_putar`, `slime`, `koin`, `lompat`, `ledakan`, `robot`.
+Ikon, tombol, dan tile 2D (`art`), efek suara (`sfx`), serta animasi banyak engsel untuk hewan dan robot. Gambar 2D juga punya layer, palet, dan tag animasi, dan keluar sebagai `.png`, `.aseprite`, dan `.json`. Contohnya: `hati`, `tombol`, `rumput`, `koin_putar`, `slime`, `koin`, `lompat`, `ledakan`, `robot`.
 
 Bahan bisa bertekstur (`tex`), efek gambar dibuat dengan `vfx`, dan sprite 2D halus bergaris tinta dengan `cel2d`. Warna dan angka bersama satu proyek ditulis sekali di `game.dna`, lalu dipakai sebagai `$nama`.
 
@@ -131,7 +131,7 @@ uniblend ekspor game-saya slime peti --ke aset --target godot
 `--ke` dihitung dari folder resep dan harus ada di dalamnya, jadi simpan resep di proyek Godot (atau di atasnya). Tiap aset menjadi satu folder, misalnya `aset/slime/`:
 
 - `art`, `vfx`, `cel2d`: `.tscn` berisi `AnimatedSprite2D`, satu animasi per tag (`default` kalau tanpa tag), lengkap dengan durasi, ulangan, reverse, dan pingpong.
-- Benda dan karakter: `.glb`; klip yang menyambung berulang, `collider=mesh` menjadi benda statis. Baris `sprite` menjadi `_sprite.tscn` dengan normal map. File `_lod` tidak ikut karena Godot membuatnya sendiri.
+- Benda: `.glb`; klip yang menyambung berulang, `collider=mesh` menjadi benda statis. Baris `sprite` menjadi `_sprite.tscn` dengan normal map. File `_lod` tidak ikut karena Godot membuatnya sendiri.
 - `tileset`: `.tscn` berisi `TileMapLayer` dengan terrain. Tileset ber-`cap` tanpa `base` juga punya tabrakan rata.
 - `song`: `.wav` dengan titik ulang. Dengan `stems=yes` ada `.tres` `AudioStreamSynchronized`: calm 0 dB, combat dan boss -60 dB. Masing-masing campuran penuh, jadi tukar volumenya, jangan dijumlahkan.
 - `sfx`: `.tres` `AudioStreamRandomizer` dengan sedikit variasi nada.
@@ -174,7 +174,7 @@ Cara ikut menyumbang: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - Belum dicoba di Unity.
 - Belum diuji dengan AI murah.
-- Kelopak mata karakter masih bengkak saat menutup, dan gaya realistis tidak bisa.
+- Gaya realistis dan karakter 3D tidak bisa. Untuk tokoh, pakai gambar 2D.
 - Belum ada batas waktu hitung.
 - Pesan error dan dokumentasi masih berbahasa Indonesia.
 

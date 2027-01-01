@@ -66,18 +66,7 @@ fn inggris_dan_indonesia_sama_persis() {
         bangun::bangun(n, &indonesia, &b.0).unwrap();
         for f in a.isi() {
             let x = std::fs::read(a.0.join(&f)).unwrap();
-            // nama klip dan sprite mengikuti kata yang ditulis pengguna (walk/jalan)
-            let f2 = f.replace("_walk", "_jalan");
-            if f.ends_with(".glb") && matches!(*n, "budi" | "sari" | "joko") {
-                continue;
-            }
-            if f.ends_with(".json") && matches!(*n, "budi" | "sari" | "joko") {
-                let s1 = String::from_utf8(x).unwrap().replace("walk", "jalan");
-                let s2 = std::fs::read_to_string(b.0.join(&f2)).unwrap();
-                assert_eq!(s1, s2, "{f} berbeda");
-                continue;
-            }
-            assert!(x == std::fs::read(b.0.join(&f2)).unwrap(), "{f} berbeda")
+            assert!(x == std::fs::read(b.0.join(&f)).unwrap(), "{f} berbeda")
         }
     }
 }
@@ -110,8 +99,8 @@ fn salah_ketik_ditolak_dengan_saran() {
         &format!("{KAYU}box a kayuu size=1,1,1\n"),
         &["baris 2", "yang ada: kayu"],
     );
-    ditolak("character x nosee=1\n", &["baris 1", "nose"]);
-    ditolak("orang x hidugn=1\n", &["baris 1", "hidung"]);
+    ditolak("song x bmp=1\n", &["baris 1", "bpm"]);
+    ditolak("lagu x nda=C\n", &["baris 1", "nada"]);
 }
 
 #[test]
@@ -149,8 +138,14 @@ fn nilai_berlebihan_dan_rusak_ditolak() {
     );
     ditolak("song\nchords 9\n", &["1-7"]);
     ditolak("song\nchords 1\nmelody 99999999 . . . . . . .\n", &["-14"]);
-    ditolak("character x detail=9\n", &["di luar batas"]);
-    ditolak("character x\nsprite walk size=100000\n", &["di luar batas"]);
+    ditolak(
+        &format!(
+            "{KAYU}box a kayu size=1,1,1
+sprite a size=100000
+"
+        ),
+        &["di luar batas"],
+    );
     ditolak(&"# x\n".repeat(3000), &["2000 baris"]);
 }
 
@@ -371,14 +366,19 @@ fn satu_klip_boleh_menggerakkan_banyak_engsel() {
     );
 }
 
+/// fitur karakter 3D dihapus di 0.2; resep lamanya harus mendapat penjelasan, bukan "tidak dikenal"
 #[test]
-fn gerak_karakter_baru() {
-    let l = bangun::cek(
-        "k",
-        "character k detail=0\nmotion run jump punch\nsprite jump frames=4 size=64\n",
-    )
-    .unwrap();
-    assert!(l.ringkas.contains("run,jump,punch"), "{}", l.ringkas);
+fn resep_karakter_lama_dijelaskan() {
+    for r in [
+        "character budi hair=messy
+motion idle
+",
+        "# tokoh
+orang budi rambut=acak
+",
+    ] {
+        ditolak(r, &["karakter 3D sudah dihapus", "art atau cel2d"]);
+    }
 }
 
 #[test]

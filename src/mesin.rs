@@ -735,7 +735,7 @@ fn godot(
             o.push((tres.clone(), sp.tres(&uid(&tres)).into()));
             o.push((png, isi));
         }
-        Macam::Benda | Macam::Orang => {
+        Macam::Benda => {
             // LOD dibuat importir Godot sendiri, jadi _lod1 dan _lod2 tidak ikut
             let glb = format!("{nama}.glb");
             let mut isi = ambil(&glb)?;

@@ -18,7 +18,6 @@ pub mod mata;
 pub mod mcp;
 pub mod mesin;
 mod oklab;
-mod orang;
 mod peta;
 pub mod proyek;
 mod pustaka;

@@ -17,6 +17,10 @@ Versi beta pertama: satu aplikasi untuk membuat dan mengelola aset game, dengan 
 - **Ekspor Godot 4** siap pakai dan aman diulang (`ekspor --target godot`, `--ekspor-ke`).
 - Tekstur PBR, emissive, pecahan, `loft`, `sculpt`, `on=`, `symmetry=`, `game.dna`, `vfx`, `cel2d`, dan stem musik.
 
+### Dihapus
+
+- **Karakter 3D** (`character`/`orang`, `motion`, contoh `budi`, `sari`, `joko`). UniBlend berfokus pada aset 2D; 3D untuk benda yang dipakai di game atau diubah menjadi sprite. Resep lama ditolak dengan penjelasan dan filenya tidak disentuh. Hewan dan boneka dari bentuk (`hinge`, `anim`) tetap ada.
+
 ### Berubah untuk resep lama
 
 - GLB membawa warna titik (bayangan halus), jadi sedikit lebih gelap.
@@ -26,6 +30,6 @@ Versi beta pertama: satu aplikasi untuk membuat dan mengelola aset game, dengan 
 
 ### Batas yang diketahui
 
-- Belum ada ekspor Unity, sculpting dengan tangan, atau rigging hewan.
+- Belum ada ekspor Unity, atau sculpting dengan tangan.
 - Ambang pemeriksaan gambar disetel dari contoh yang sedikit; anggap sebagai saran.
 - File `.aseprite` diuji dengan pembaca dan encoder Aseprite, belum dibuka di aplikasinya.

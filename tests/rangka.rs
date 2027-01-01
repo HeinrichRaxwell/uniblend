@@ -1,4 +1,4 @@
-//! Animasi 3D: sumbu bebas, tulang karakter, dan bolak-balik lewat editor studio.
+//! Animasi 3D: sumbu bebas dan bolak-balik lewat editor studio.
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -60,31 +60,6 @@ fn beberapa_sumbu_menjadi_satu_saluran() {
 }
 
 #[test]
-fn karakter_punya_gerakan_sendiri() {
-    let d = Folder::baru("orang");
-    let r = "character a\nmotion idle\nanim hormat bone=arm_r axis=z 0:38 .4:-60 1:38\nanim hormat bone=arm_r axis=x 0:0 1:0\nanim hormat bone=hips axis=y type=move 0:0 1:0\nsprite hormat frames=4 size=48\n";
-    bangun::bangun("a", r, &d.0).unwrap();
-    assert_eq!(
-        klip(&d.0.join("a.glb")),
-        [("idle".into(), 7), ("hormat".into(), 2)]
-    );
-    assert!(d.0.join("a_hormat.png").exists());
-    for (r, pesan) in [
-        ("character a\nanim x bone=arm_q 0:0 1:1\n", "arm_r"),
-        ("character a\nanim x bone=head type=move 0:0 1:1\n", "hips"),
-        (
-            "character a\nmotion walk\nanim walk bone=head 0:0 1:1\n",
-            "ganti nama",
-        ),
-        ("character a\nsprite terbang\n", "terbang"),
-        ("character a\nanim x bone=head 0:0\n", "minimal dua"),
-    ] {
-        let e = bangun::cek("a", r).unwrap_err();
-        assert!(e.contains(pesan), "{r}: {e}");
-    }
-}
-
-#[test]
 fn editor_menulis_balik_tanpa_menyentuh_baris_lain() {
     let d = Folder::baru("editor");
     let s = Studio::baru(&d.0, 0).unwrap();
@@ -105,10 +80,7 @@ fn editor_menulis_balik_tanpa_menyentuh_baris_lain() {
         kirim(p, "POST", "/api/rig", &v.to_string())
     };
     // tanpa perubahan, resep semua contoh tetap persis
-    for (n, _, r) in CONTOH
-        .iter()
-        .filter(|c| c.2.contains("hinge ") || c.2.starts_with("character"))
-    {
+    for (n, _, r) in CONTOH.iter().filter(|c| c.2.contains("hinge ")) {
         buat(n, r);
         let (st, j) = simpan(n, buka(n));
         assert_eq!((st, j["recipe"].as_str().unwrap()), (200, *r), "{n}");
@@ -175,23 +147,4 @@ fn editor_menulis_balik_tanpa_menyentuh_baris_lain() {
     v["version"] = json!("lama");
     assert_eq!(simpan("a", v).0, 409);
     assert_eq!(buka("a")["version"], baik["version"]);
-
-    // gerakan jadi dibuka menjadi keyframe
-    buat(
-        "o",
-        "character o\nmotion idle walk\nsprite walk frames=4 size=48\n",
-    );
-    let mut v = buka("o");
-    assert!(v["presets"]["walk"].as_array().unwrap().len() > 10);
-    v["clips"] = json!([{"name":"walk","tracks":v["presets"]["walk"]}]);
-    v["motions"] = json!(["idle"]);
-    let (st, r) = simpan("o", v);
-    let t = r["recipe"].as_str().unwrap();
-    assert!(
-        st == 200
-            && t.contains("motion idle\n")
-            && t.contains("sprite walk")
-            && t.contains("anim walk bone=thigh_l axis=x "),
-        "{r}"
-    );
 }

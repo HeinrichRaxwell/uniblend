@@ -180,24 +180,6 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path, sumber: &Path) -> Result<Lapo
             );
             l.peringatan.append(&mut u.peringatan);
         }
-        Macam::Orang => {
-            let (_, s) = crate::orang::baca(&seragam)?;
-            for q in &s.sprite {
-                if !nama_sah(&q.anim) {
-                    return Err(format!("nama gerak '{}' tidak sah", q.anim));
-                }
-            }
-            let (baris, cacat) = crate::orang::glb(&s, &ke(".glb"));
-            if cacat > 0 {
-                return Err(format!("mesh cacat, tidak ada file yang ditulis: {baris}"));
-            }
-            l.ringkas = baris;
-            for q in &s.sprite {
-                let png_path = ke(&format!("_{}.png", q.anim));
-                l.rinci.push(crate::orang::sprite(&s, q, &png_path));
-                tulis_sprite_meta(nama, q, &ke(&format!("_{}.json", q.anim)))?;
-            }
-        }
         Macam::Benda => benda(nama, &crate::resep::baca(&seragam)?, &ke, &mut l)?,
     }
     let mut f: Vec<String> = std::fs::read_dir(folder)
@@ -342,8 +324,8 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize, sumber: &Path) -> Result<Ve
     let m = tabel::macam(teks);
     let seragam = tabel::seragamkan(&crate::dna::terapkan(teks, sumber)?)?;
     // gambar 2D tidak punya sudut pandang, jadi grid hanya untuk model
-    if dari == "grid" && matches!(m, Macam::Benda | Macam::Orang) {
-        return gambar_grid(m, &seragam, ukuran);
+    if dari == "grid" && m == Macam::Benda {
+        return gambar_grid(&seragam, ukuran);
     }
     let kamera = match dari {
         "depan" => (0., 0.),
@@ -375,8 +357,8 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize, sumber: &Path) -> Result<Ve
             crate::sprite2d::buat(&seragam, "cel2d", &ke, &json)?;
             baca_hasil(&ke)
         }
-        Macam::Orang | Macam::Benda => {
-            potret(m, &seragam, kamera, ukuran.clamp(64, 512), &ke)?;
+        Macam::Benda => {
+            potret(&seragam, kamera, ukuran.clamp(64, 512), &ke)?;
             baca_hasil(&ke)
         }
     })
@@ -384,14 +366,8 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize, sumber: &Path) -> Result<Ve
 fn baca_hasil(ke: &str) -> Result<Vec<u8>, String> {
     std::fs::read(ke).map_err(|e| e.to_string())
 }
-/// satu sudut dari model 3D atau karakter
-fn potret(
-    m: Macam,
-    seragam: &str,
-    kamera: (f64, f64),
-    ukuran: usize,
-    ke: &str,
-) -> Result<(), String> {
+/// satu sudut dari model 3D
+fn potret(seragam: &str, kamera: (f64, f64), ukuran: usize, ke: &str) -> Result<(), String> {
     let q = Sprite {
         anim: "diam".into(),
         frame: 1,
@@ -399,11 +375,6 @@ fn potret(
         kamera,
         warna: 8,
     };
-    if m == Macam::Orang {
-        let (_, sifat) = crate::orang::baca(seragam)?;
-        crate::orang::sprite(&sifat, &q, ke);
-        return Ok(());
-    }
     let d = crate::resep::baca(seragam)?;
     if d.bagian.iter().all(|b| b.mesh.f.is_empty()) {
         return Err("resep belum punya bentuk".into());
@@ -413,7 +384,7 @@ fn potret(
 }
 
 /// empat sudut (depan, samping, belakang, putar) dalam satu PNG 2x2
-fn gambar_grid(m: Macam, seragam: &str, ukuran: usize) -> Result<Vec<u8>, String> {
+fn gambar_grid(seragam: &str, ukuran: usize) -> Result<Vec<u8>, String> {
     let sel = (ukuran / 2).clamp(64, 256);
     let lebar = sel * 2;
     let mut kanvas = vec![0u8; lebar * lebar * 4];
@@ -423,7 +394,7 @@ fn gambar_grid(m: Macam, seragam: &str, ukuran: usize) -> Result<Vec<u8>, String
         .into_iter()
         .enumerate()
     {
-        aman(|| potret(m, seragam, kamera, sel, &ke))?;
+        aman(|| potret(seragam, kamera, sel, &ke))?;
         let isi = baca_hasil(&ke)?;
         let mut r = png::Decoder::new(std::io::Cursor::new(isi))
             .read_info()
@@ -485,21 +456,6 @@ pub const CONTOH: &[(&str, &str, &str)] = &[
         "pohon",
         "pohon rindang",
         include_str!("../contoh/pohon.resep"),
-    ),
-    (
-        "budi",
-        "karakter kartun, rambut acak",
-        include_str!("../contoh/budi.resep"),
-    ),
-    (
-        "sari",
-        "karakter kartun, rambut bob",
-        include_str!("../contoh/sari.resep"),
-    ),
-    (
-        "joko",
-        "karakter kartun, badan besar",
-        include_str!("../contoh/joko.resep"),
     ),
     (
         "tema",

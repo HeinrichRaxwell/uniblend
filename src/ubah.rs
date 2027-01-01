@@ -13,7 +13,7 @@ fn cocok(m: Macam, w: &[&str], nama: &str) -> bool {
             }
             None => !matches!(w[0], "lubang" | "cut" | "sprite") && w.get(1) == Some(&nama),
         },
-        // karakter dan musik: nama karakter, atau nama perintahnya (warna, sprite, lagu, ...)
+        // jenis lain: nama perintahnya (lagu, akor, ...) atau nama di belakangnya
         _ => {
             tabel::daftar_perintah(m)
                 .iter()

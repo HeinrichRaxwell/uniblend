@@ -21,11 +21,6 @@ sprite nama_anim frames= size= camera=putar,tunduk colors= : lembar .png, _norma
 GERAK BENDA DAN HEWAN: badan dan kaki sebagai bagian terpisah, satu hinge per kaki, lalu beberapa baris anim bernama sama jadi satu klip
 anim jalan hinge=kaki_depan 0:-25 .5:25 1:-25
 anim jalan hinge=badan type=move 0:0 .25:.03 .5:0   (nilai = meter sepanjang axis)
-KARAKTER (file sendiri)
-character nama head= jaw= nose= eyes= brows= shoulders= weight= legs= (0.5..2, bawaan 1) hair=messy|buzz|bob|curly|bald
-color skin= hair= shirt= pants= shoes= eyes=
-motion idle walk run jump punch wave
-sprite walk frames=8 size=96
 GAMBAR 2D (file sendiri): ikon, tombol, tile. Piksel, (0,0) kiri atas
 art nama size=64 atau size=lebar,tinggi frames=1 outline=#rrggbb smooth=0|1
 rect color= at=x,y size=w,h radius=    circle color= at=x,y radius=r atau rx,ry

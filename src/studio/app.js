@@ -1,9 +1,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const JENIS = { art: 'Gambar', object: 'Objek 3D', character: 'Karakter', song: 'Musik', sfx: 'Efek suara', vfx: 'Efek visual', cel2d: 'Sprite halus', tileset: 'Tileset' };
+const JENIS = { art: 'Gambar', object: 'Objek 3D', song: 'Musik', sfx: 'Efek suara', vfx: 'Efek visual', cel2d: 'Sprite halus', tileset: 'Tileset' };
 const MULAI = {
   object: 'mat kayu #9a6236 roughness=.75\nbox kotak kayu size=1,1,1 at=0,.5,0 bevel=.06\n',
-  character: 'character tokoh hair=messy\ncolor skin=#d99a6c hair=#2a1c17 shirt=#3f7f6b pants=#35507c shoes=#f2eee6\nmotion idle walk run jump\n',
   song: 'song bpm=104 key=C scale=minor\nchords 1 6 4 5\nmelody 5 - 3 - 1 - 2 3 | 4 - 3 - 1 - - . | 6 - 5 - 4 - 3 1 | 2 - - 3 2 - . .\npluck 1.3.5.3.1.3.5.3.\nbass 1.....1.5...1...\ndrum k...s...k.k.s...\n',
   sfx: 'sfx bunyi\ntone wave=square freq=520,880 time=.12 vol=.5 decay=4\n',
 };

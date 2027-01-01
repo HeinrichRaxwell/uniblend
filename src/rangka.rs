@@ -1,8 +1,7 @@
-//! Gerak model 3D: jalur keyframe yang sama untuk engsel benda dan tulang karakter,
+//! Gerak benda 3D: jalur keyframe tiap engsel,
 //! dan jembatan antara baris `anim`/`hinge` di resep dengan editor animasi.
 use crate::dna::{self, Dna};
 use crate::lukis::{self, pasang};
-use crate::orang;
 use crate::resep::{self, Adegan};
 use crate::suara::rapi;
 use crate::tabel::{self, Macam, Perintah};
@@ -17,7 +16,7 @@ const BOM: char = '\u{feff}';
 const MAKS_KUNCI: usize = 128;
 const MAKS_JALUR: usize = 400;
 
-/// satu baris `anim`: satu sumbu dari satu engsel atau tulang
+/// satu baris `anim`: satu sumbu dari satu engsel
 #[derive(Clone, Debug, PartialEq)]
 pub struct Jalur {
     pub sasaran: usize,
@@ -142,42 +141,6 @@ pub fn cacah(j: &[&Jalur]) -> Vec<f64> {
     o
 }
 
-/// nama tulang karakter: Indonesia, Inggris, dan yang ditampilkan
-pub const TULANG: [(&str, &str, &str); 19] = [
-    ("pinggul", "hips", "Pinggul"),
-    ("perut", "spine", "Perut"),
-    ("dada", "chest", "Dada"),
-    ("leher", "neck", "Leher"),
-    ("kepala", "head", "Kepala"),
-    ("bahu_ki", "shoulder_l", "Bahu kiri"),
-    ("lengan_ki", "arm_l", "Lengan atas kiri"),
-    ("siku_ki", "forearm_l", "Lengan bawah kiri"),
-    ("tangan_ki", "hand_l", "Tangan kiri"),
-    ("bahu_ka", "shoulder_r", "Bahu kanan"),
-    ("lengan_ka", "arm_r", "Lengan atas kanan"),
-    ("siku_ka", "forearm_r", "Lengan bawah kanan"),
-    ("tangan_ka", "hand_r", "Tangan kanan"),
-    ("paha_ki", "thigh_l", "Paha kiri"),
-    ("betis_ki", "shin_l", "Betis kiri"),
-    ("kaki_ki", "foot_l", "Telapak kaki kiri"),
-    ("paha_ka", "thigh_r", "Paha kanan"),
-    ("betis_ka", "shin_r", "Betis kanan"),
-    ("kaki_ka", "foot_r", "Telapak kaki kanan"),
-];
-pub const NAMA_TULANG: &[&str] = &{
-    let mut o = [""; 38];
-    let mut i = 0;
-    while i < 19 {
-        o[i] = TULANG[i].1;
-        o[19 + i] = TULANG[i].0;
-        i += 1;
-    }
-    o
-};
-pub fn tulang(n: &str) -> Option<usize> {
-    TULANG.iter().position(|t| t.0 == n || t.1 == n)
-}
-
 // ---------------------------------------------------------------- editor
 
 fn perintah(baris: &str, m: Macam) -> Option<&'static Perintah> {
@@ -195,7 +158,7 @@ fn kata(baris: &str, i: usize) -> Option<&str> {
 fn bulat(x: f64) -> f64 {
     (x * 1000.).round() / 1000.
 }
-fn jalur_json(j: &Jalur, baris: Option<usize>, sasaran: &str) -> Value {
+fn jalur_json(j: &Jalur, baris: usize, sasaran: &str) -> Value {
     json!({
         "line": baris,
         "target": sasaran,
@@ -208,114 +171,38 @@ fn jalur_json(j: &Jalur, baris: Option<usize>, sasaran: &str) -> Value {
 
 /// dokumen untuk editor animasi
 pub fn buka(resep: &str, sumber: &Path) -> Result<Value, String> {
-    let m = tabel::macam(resep);
-    let jadi = dna::terapkan(resep, sumber)?;
-    let seragam = tabel::seragamkan(&jadi)?;
-    let (sasaran, bagian, jalur, bawaan): (Vec<Value>, Vec<Value>, Vec<(String, Jalur)>, Value) =
-        match m {
-            Macam::Benda => {
-                let d = resep::baca(&seragam)?;
-                (
-                    d.engsel
-                        .iter()
-                        .map(|e| {
-                            json!({
-                                "name": e.nama,
-                                "label": e.nama,
-                                "at": e.di.to_array(),
-                                "axis": SUMBU[sumbu_ke(e.sumbu)],
-                                "parent": e.induk.map(|i| &d.engsel[i].nama),
-                                "parts": d.bagian.iter().filter(|b| b.engsel.is_some_and(|i| d.engsel[i].nama == e.nama)).map(|b| &b.nama).collect::<Vec<_>>(),
-                            })
-                        })
-                        .collect(),
-                    bagian_json(&d),
-                    d.anim
-                        .iter()
-                        .map(|a| (a.nama.clone(), a.jalur.clone()))
-                        .collect(),
-                    json!({}),
-                )
-            }
-            Macam::Orang => {
-                let (_, s) = orang::baca(&seragam)?;
-                let sendi = orang::sendi(&s);
-                (
-                    (0..19)
-                        .map(|i| {
-                            json!({
-                                "name": TULANG[i].1,
-                                "label": TULANG[i].2,
-                                "at": sendi[i].to_array(),
-                                "axis": "x",
-                                "parent": orang::induk(i).map(|p| TULANG[p].1),
-                                "parts": [],
-                            })
-                        })
-                        .collect(),
-                    vec![],
-                    s.klip
-                        .iter()
-                        .flat_map(|(n, l)| l.iter().map(|j| (n.clone(), j.clone())))
-                        .collect(),
-                    orang::GERAK
-                        .iter()
-                        .map(|g| {
-                            let l: Vec<Value> = orang::jadi_jalur(g)
-                                .iter()
-                                .map(|j| jalur_json(j, None, TULANG[j.sasaran].1))
-                                .collect();
-                            (g.to_string(), json!(l))
-                        })
-                        .collect(),
-                )
-            }
-            _ => return Err("aset ini bukan model 3D".into()),
-        };
+    let seragam = tabel::seragamkan(&dna::terapkan(resep, sumber)?)?;
+    if tabel::macam(resep) != Macam::Benda {
+        return Err("aset ini bukan benda 3D".into());
+    }
+    let d = resep::baca(&seragam)?;
     // nomor baris tiap jalur, menurut urutan `anim` di resep
-    let baris: Vec<usize> = seragam
+    let baris = seragam
         .lines()
         .enumerate()
         .filter(|(_, b)| b.split_whitespace().next() == Some("anim"))
-        .map(|(i, _)| i)
-        .collect();
-    let mut klip: Vec<(String, Vec<Value>)> = vec![];
-    if m == Macam::Orang {
-        // jalur karakter dikelompokkan per klip, jadi nomornya dicari dari barisnya sendiri
-        let semua: Vec<&str> = seragam.lines().collect();
-        for i in &baris {
-            let b = semua[*i];
-            let (n, j) = orang::baca_anim(b)?;
-            let v = jalur_json(&j, Some(*i), TULANG[j.sasaran].1);
-            match klip.iter_mut().find(|k| k.0 == n) {
-                Some(k) => k.1.push(v),
-                None => klip.push((n, vec![v])),
-            }
-        }
-    } else {
-        for ((n, j), i) in jalur.iter().zip(&baris) {
-            let nama = sasaran[j.sasaran]["name"].as_str().unwrap_or("");
-            let v = jalur_json(j, Some(*i), nama);
-            match klip.iter_mut().find(|k| k.0 == *n) {
-                Some(k) => k.1.push(v),
-                None => klip.push((n.clone(), vec![v])),
-            }
+        .map(|(i, _)| i);
+    let mut klip: Vec<(&str, Vec<Value>)> = vec![];
+    for (a, i) in d.anim.iter().zip(baris) {
+        let v = jalur_json(&a.jalur, i, &d.engsel[a.jalur.sasaran].nama);
+        match klip.iter_mut().find(|k| k.0 == a.nama) {
+            Some(k) => k.1.push(v),
+            None => klip.push((&a.nama, vec![v])),
         }
     }
-    let pakai: Vec<&str> = seragam
-        .lines()
-        .filter(|b| b.split_whitespace().next() == Some("gerak"))
-        .flat_map(|b| b.split_whitespace().skip(1))
-        .collect();
+    let engsel = |i: usize| &d.engsel[i].nama;
     Ok(json!({
         "recipe": resep,
         "version": lukis::versi(resep, sumber),
-        "kind": m.nama(),
-        "targets": sasaran,
-        "parts": bagian,
+        "targets": d.engsel.iter().enumerate().map(|(i, e)| json!({
+            "name": e.nama,
+            "at": e.di.to_array(),
+            "axis": SUMBU[sumbu_ke(e.sumbu)],
+            "parent": e.induk.map(engsel),
+            "parts": d.bagian.iter().filter(|b| b.engsel == Some(i)).map(|b| &b.nama).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+        "parts": bagian_json(&d),
         "clips": klip.into_iter().map(|(n, t)| json!({"name": n, "tracks": t})).collect::<Vec<_>>(),
-        "motions": pakai,
-        "presets": bawaan,
     }))
 }
 fn sumbu_ke(a: DVec3) -> usize {
@@ -404,18 +291,16 @@ fn kunci_teks(k: &[(f64, f64)]) -> String {
     l.join(" ")
 }
 
-/// Dokumen editor menjadi resep. Hanya baris `anim`, `hinge`, dan nama klip di `sprite` atau
-/// `motion` yang bisa berubah; `source` adalah resep asal dokumen itu.
+/// Dokumen editor menjadi resep. Hanya baris `anim`, `hinge`, dan nama klip di `sprite` yang bisa berubah; `source` adalah resep asal dokumen itu.
 pub fn susun(d: &Value, sumber: &Path) -> Result<String, String> {
     let utuh = teks(d, "source")?;
     let asal = utuh.trim_start_matches(BOM);
     let m = tabel::macam(asal);
-    if !matches!(m, Macam::Benda | Macam::Orang) {
-        return Err("resep asal bukan model 3D".into());
+    if m != Macam::Benda {
+        return Err("resep asal bukan benda 3D".into());
     }
     let dna = Dna::buka(asal, sumber)?;
     let lama = buka(asal, sumber)?;
-    let orang = m == Macam::Orang;
     let panim = tabel::daftar_perintah(m)
         .iter()
         .find(|p| p.id == "anim")
@@ -425,7 +310,7 @@ pub fn susun(d: &Value, sumber: &Path) -> Result<String, String> {
     // engsel: letak dan sumbu boleh diubah, yang baru ditulis sesudah bentuk terakhir
     let mut sumbu_engsel: BTreeMap<String, usize> = BTreeMap::new();
     let mut engsel_baru = vec![];
-    for t in if orang { &[][..] } else { larik(d, "targets")? } {
+    for t in larik(d, "targets")? {
         let n = nama_sah(teks(t, "name")?)?;
         let s = teks(t, "axis")?;
         let si = SUMBU
@@ -504,25 +389,16 @@ pub fn susun(d: &Value, sumber: &Path) -> Result<String, String> {
         nama_klip.push(n);
         for t in larik(k, "tracks")? {
             let j = baca_jalur(t)?;
-            let sumbu_bawaan = if orang {
-                tulang(&j.sasaran).ok_or(format!("tulang '{}' tidak ada", j.sasaran))?;
-                0
-            } else {
-                *sumbu_engsel
-                    .get(&j.sasaran)
-                    .ok_or(format!("engsel '{}' tidak ada", j.sasaran))?
-            };
+            let sumbu_bawaan = *sumbu_engsel
+                .get(&j.sasaran)
+                .ok_or(format!("engsel '{}' tidak ada", j.sasaran))?;
             let i = t["line"]
                 .as_u64()
                 .map(|i| i as usize)
                 .filter(|i| milik_lama.contains_key(i) && !dipakai.contains(i));
             let Some(i) = i else {
-                let mut b = format!(
-                    "anim {n} {}={}",
-                    if orang { "bone" } else { "hinge" },
-                    j.sasaran
-                );
-                if orang || j.sumbu != sumbu_bawaan {
+                let mut b = format!("anim {n} hinge={}", j.sasaran);
+                if j.sumbu != sumbu_bawaan {
                     b += &format!(" axis={}", SUMBU[j.sumbu])
                 }
                 if j.geser {
@@ -543,7 +419,7 @@ pub fn susun(d: &Value, sumber: &Path) -> Result<String, String> {
             if klip_lama != n {
                 *b = ganti_kata(b, 1, n)
             }
-            if l["axis"] != SUMBU[j.sumbu] || (!orang && sumbu_bawaan != j.sumbu) {
+            if l["axis"] != SUMBU[j.sumbu] || sumbu_bawaan != j.sumbu {
                 *b = pasang(b, panim, "sumbu", Some(SUMBU[j.sumbu].into()), &dna)
             }
             if l["ease"] != j.kurva {
@@ -566,54 +442,20 @@ pub fn susun(d: &Value, sumber: &Path) -> Result<String, String> {
     for i in milik_lama.keys().filter(|i| !dipakai.contains(i)) {
         baris[*i] = None
     }
-    // gerakan jadi karakter, dan sprite yang memakai klip yang berganti nama atau dihapus
-    let gerak: Option<Vec<&str>> = if orang {
-        Some(
-            larik(d, "motions")?
-                .iter()
-                .filter_map(Value::as_str)
-                .collect(),
-        )
-    } else {
-        None
-    };
-    for (i, slot) in baris.iter_mut().enumerate() {
+    // sprite yang memakai klip yang berganti nama atau dihapus
+    for slot in &mut baris {
         let Some(b) = slot else { continue };
-        match perintah(b, m).map(|p| p.id) {
-            Some("sprite") => {
-                let n = kata(&dna.baris(b), 1).unwrap_or("").to_string();
-                let ada = nama_klip.contains(&n.as_str())
-                    || gerak
-                        .as_ref()
-                        .is_some_and(|g| g.iter().any(|x| orang::sama_gerak(x, &n)));
-                if let Some((_, k)) = ganti_nama.iter().find(|g| g.0 == n).filter(|_| !ada) {
-                    *b = ganti_kata(b, 1, k)
-                } else if !ada && milik_lama.values().any(|l| l.0 == n) {
-                    *slot = None
-                }
-            }
-            Some("gerak") => {
-                if let Some(g) = &gerak {
-                    let isi = dna.baris(b);
-                    let isi = tabel::tanpa_komentar(&isi);
-                    let w: Vec<&str> = isi.split_whitespace().collect();
-                    let sisa: Vec<&str> =
-                        w[1..].iter().filter(|x| g.contains(x)).copied().collect();
-                    if sisa.len() == w.len() - 1 {
-                        continue;
-                    }
-                    *slot = (!sisa.is_empty()).then(|| format!("{} {}", w[0], sisa.join(" ")));
-                }
-            }
-            _ => {}
+        if perintah(b, m).is_none_or(|p| p.id != "sprite") {
+            continue;
         }
-        let _ = i;
-    }
-    if let Some(g) = gerak {
-        for x in g {
-            if !orang::GERAK.iter().any(|y| orang::sama_gerak(x, y)) {
-                return Err(format!("gerak '{x}' tidak ada"));
-            }
+        let n = kata(&dna.baris(b), 1).unwrap_or("").to_string();
+        if nama_klip.contains(&n.as_str()) {
+            continue;
+        }
+        if let Some((_, k)) = ganti_nama.iter().find(|g| g.0 == n) {
+            *b = ganti_kata(b, 1, k)
+        } else if milik_lama.values().any(|l| l.0 == n) {
+            *slot = None
         }
     }
 

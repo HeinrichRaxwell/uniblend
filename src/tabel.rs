@@ -391,92 +391,6 @@ static BENDA: &[Perintah] = &[
     },
 ];
 
-const fn s(id: &'static str, en: &'static str) -> Kunci {
-    k(id, en, A(0.5, 2.0))
-}
-static ORANG: &[Perintah] = &[
-    Perintah {
-        id: "orang",
-        en: "character",
-        kunci: &[
-            s("kepala", "head"),
-            s("kaki", "legs"),
-            s("lengan", "arms"),
-            s("bahu", "shoulders"),
-            s("pinggang", "waist"),
-            s("gemuk", "weight"),
-            s("rahang", "jaw"),
-            s("pipi", "cheeks"),
-            s("dagu", "chin"),
-            s("mata", "eyes"),
-            s("hidung", "nose"),
-            s("mulut", "mouth"),
-            s("telinga", "ears"),
-            s("alis", "brows"),
-            k("jarakmata", "eye_gap", A(-1., 1.)),
-            k("miringmata", "eye_tilt", A(-1., 1.)),
-            k("senyum", "smile", A(0., 1.)),
-            k("kedip", "blink", A(0., 1.)),
-            k("buka", "open", A(0., 1.)),
-            k("marah", "angry", A(0., 1.)),
-            k(
-                "rambut",
-                "hair",
-                Pilih(&[
-                    "acak", "cepak", "bob", "ikal", "botak", "messy", "buzz", "curly", "bald",
-                ]),
-            ),
-            k("seed", "seed", B(0., 1e9)),
-            k("detail", "detail", B(0., 2.)),
-        ],
-    },
-    Perintah {
-        id: "warna",
-        en: "color",
-        kunci: &[
-            k("kulit", "skin", Warna),
-            k("rambut", "hair", Warna),
-            k("baju", "shirt", Warna),
-            k("celana", "pants", Warna),
-            k("sepatu", "shoes", Warna),
-            k("mata", "eyes", Warna),
-        ],
-    },
-    Perintah {
-        id: "gerak",
-        en: "motion",
-        kunci: &[],
-    },
-    Perintah {
-        id: "anim",
-        en: "anim",
-        kunci: &[
-            w("tulang", "bone", Pilih(crate::rangka::NAMA_TULANG)),
-            k("sumbu", "axis", Pilih(&["x", "y", "z"])),
-            k(
-                "jenis",
-                "type",
-                Pilih(&["putar", "geser", "rotate", "move"]),
-            ),
-            k(
-                "kurva",
-                "ease",
-                Pilih(&["linear", "in", "out", "inout", "snap"]),
-            ),
-        ],
-    },
-    Perintah {
-        id: "sprite",
-        en: "sprite",
-        kunci: &[
-            k("frame", "frames", B(1., 64.)),
-            k("ukuran", "size", B(8., 512.)),
-            k("putar", "yaw", A(-360., 360.)),
-            k("tunduk", "pitch", A(-90., 90.)),
-        ],
-    },
-];
-
 static LAGU: &[Perintah] = &[
     Perintah {
         id: "lagu",
@@ -826,7 +740,6 @@ static CEL2D: &[Perintah] = &[
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Macam {
     Benda,
-    Orang,
     Lagu,
     Gambar,
     Efek,
@@ -840,7 +753,6 @@ impl Macam {
     pub fn nama(self) -> &'static str {
         match self {
             Macam::Benda => "object",
-            Macam::Orang => "character",
             Macam::Lagu => "song",
             Macam::Gambar => "art",
             Macam::Efek => "sfx",
@@ -854,7 +766,6 @@ impl Macam {
 pub fn daftar_perintah(m: Macam) -> &'static [Perintah] {
     match m {
         Macam::Benda => BENDA,
-        Macam::Orang => ORANG,
         Macam::Lagu => LAGU,
         Macam::Gambar => GAMBAR,
         Macam::Efek => EFEK,
@@ -893,7 +804,6 @@ pub fn macam(teks: &str) -> Macam {
         .filter_map(|b| tanpa_komentar(b).split_whitespace().next())
         .next()
     {
-        Some("orang" | "character") => Macam::Orang,
         Some("lagu" | "song") => Macam::Lagu,
         Some("gambar" | "art") => Macam::Gambar,
         Some("efek" | "sfx") => Macam::Efek,
@@ -1216,7 +1126,7 @@ fn baris_seragam(m: Macam, w: &[&str]) -> Result<String, String> {
             if m == Macam::Cel2d && p.id != "cel2d" && posisi == 2 && !warna_sah(t) {
                 return Err(format!("warna '{t}' salah, contoh #8f5a2e"));
             }
-            if matches!(m, Macam::Benda | Macam::Orang) && p.id == "anim" && posisi >= 2 {
+            if m == Macam::Benda && p.id == "anim" && posisi >= 2 {
                 let (d, s) = t
                     .split_once(':')
                     .ok_or_else(|| format!("'{t}' harus detik:sudut"))?;
@@ -1242,7 +1152,7 @@ fn baris_seragam(m: Macam, w: &[&str]) -> Result<String, String> {
             "pakai salah satu: rotate= (x lalu y lalu z) atau rot= (z lalu y lalu x)".into(),
         );
     }
-    if matches!(m, Macam::Benda | Macam::Orang) && p.id == "anim" && posisi < 3 {
+    if m == Macam::Benda && p.id == "anim" && posisi < 3 {
         return Err("anim butuh minimal dua detik:sudut".into());
     }
     Ok(o.join(" "))
@@ -1256,6 +1166,15 @@ pub fn seragamkan(teks: &str) -> Result<String, String> {
     }
     if teks.lines().count() > MAKS_BARIS {
         return Err(format!("resep lebih dari {MAKS_BARIS} baris"));
+    }
+    let pertama = teks
+        .lines()
+        .find_map(|b| tanpa_komentar(b).split_whitespace().next());
+    if matches!(pertama, Some("character" | "orang")) {
+        return Err(
+            "fitur karakter 3D sudah dihapus dari UniBlend. Untuk tokoh, pakai gambar 2D (art atau cel2d); untuk boneka atau hewan 3D, susun dari bentuk dengan hinge dan anim"
+                .into(),
+        );
     }
     let m = macam(teks);
     let berat = teks
