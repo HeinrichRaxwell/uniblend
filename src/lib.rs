@@ -3,6 +3,7 @@
 #![allow(clippy::type_complexity, clippy::needless_range_loop)]
 mod ase;
 pub mod bangun;
+pub mod cetak;
 mod dna;
 mod efek;
 pub mod gaya;

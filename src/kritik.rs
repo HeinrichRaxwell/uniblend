@@ -754,6 +754,10 @@ fn kontras(b: &Bahasan, o: &mut Vec<Temuan>) {
         if p.halus && !(ditulis(c) && ditulis(d)) {
             continue;
         }
+        // bayangan tembus pandang: warnanya bergantung latar di game, bukan pada resepnya
+        if p.warna[c as usize].a.min(p.warna[d as usize].a) < 128 {
+            continue;
+        }
         let (x, y) = (p.lab(c), p.lab(d));
         let (jarak, dl) = (oklab::jarak(x, y), (x[0] - y[0]).abs());
         let sebahan = b
@@ -1089,7 +1093,8 @@ fn animasi(b: &Bahasan, o: &mut Vec<Temuan>) {
             sambungan(b, &r, o);
         }
         volume(&ukur, &r, n, o);
-        if r.tanah {
+        // kaki benda 3D yang dilihat miring memang naik-turun di layar saat melangkah
+        if r.tanah && !b.niat.dicetak {
             goyang(&ukur, &r, o);
         }
     }
@@ -1562,7 +1567,7 @@ circle color=#f08a62 at=12,12 radius=5
             .iter()
             .filter(|c| tabel::macam(c.2) == Macam::Gambar)
         {
-            for t in periksa(c.2, Path::new("."), None).unwrap() {
+            for t in periksa(c.2, Path::new("contoh"), None).unwrap() {
                 assert_eq!(t.berat, Berat::Rendah, "{}: {t:?}", c.0);
             }
         }

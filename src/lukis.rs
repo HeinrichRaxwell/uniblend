@@ -18,7 +18,7 @@ fn hex(c: &[u8; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
 }
 
-fn kemas(px: &[u8]) -> Result<Value, String> {
+pub(crate) fn kemas(px: &[u8]) -> Result<Value, String> {
     if px.iter().all(|b| *b == 0) {
         return Ok(Value::Null);
     }
@@ -72,6 +72,13 @@ pub fn versi(resep: &str, sumber: &Path) -> String {
     let jadi = dna::terapkan(resep, sumber).unwrap_or_else(|_| resep.into());
     for b in berkas_lukisan(&jadi) {
         bangun::lukisan_mentah(sumber, &b).ok().hash(&mut h);
+    }
+    for n in crate::cetak::aset_dipakai(&jadi) {
+        let isi = bangun::nama_sah(&n)
+            .then(|| std::fs::read_to_string(sumber.join(format!("{n}.resep"))).ok())
+            .flatten();
+        let benda = isi.filter(|r| tabel::macam(r) == Macam::Benda);
+        benda.map(|r| versi(&r, sumber)).hash(&mut h);
     }
     // tileset berubah juga kalau aset bahannya berubah
     if tabel::macam(resep) == Macam::Ubin {
@@ -150,6 +157,8 @@ pub fn buka(resep: &str, sumber: &Path) -> Result<Value, String> {
             let ambil = |k: &str| baris.and_then(|b| nilai(b, perintah(b)?, k));
             let mut o = lapis_json(l)?;
             o["move"] = json!(ambil("gerak"));
+            o["render"] = baris.map_or(Value::Null, crate::cetak::json);
+            o["stamp"] = crate::cetak::cap(&o["render"], sumber);
             o["anchor"] = json!(ambil("tumpu").map(|s| titik_tumpu(&s)));
             Ok(o)
         })
@@ -469,6 +478,16 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
             ARAH.iter().position(|a| *a == arah).unwrap_or(0) as u8,
         ));
     }
+    if u.tag.is_empty() {
+        let lapis = u.blok.iter().filter_map(|b| b.kepala.as_ref());
+        let lapis =
+            lapis.filter_map(|k| tabel::seragamkan(&format!("art x\n{}", dna.baris(k))).ok());
+        let lapis: Vec<String> = lapis.collect();
+        let baris = lapis.iter().filter_map(|t| t.lines().nth(1));
+        for t in crate::cetak::tag_otomatis(baris, n_lama) {
+            tag_lama.push((t.nama, t.dari, t.sampai, 0))
+        }
+    }
     let waktu_tetap = tetap && ms == ms_lama && tag == tag_lama;
 
     let ukuran = nilai(&u.kepala, p, "s").map(|s| {
@@ -641,6 +660,15 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
             let s = tumpu.as_ref().map(|t| format!("{},{}", t[0], t[1]));
             kepala = pasang(&kepala, plapis, "tumpu", s);
         }
+        // pengaturan cetak layer 3D; kunci yang tidak berubah tetap seperti di resep
+        if bentuk.is_some() && l["render"].is_object() {
+            for (id, en) in crate::cetak::KUNCI {
+                let baru = crate::cetak::nilai_editor(&l["render"], en)?;
+                if nilai(&kepala, plapis, id) != baru {
+                    kepala = pasang(&kepala, plapis, id, baru)
+                }
+            }
+        }
         if bentuk.is_some() {
             let blok = asal.ok_or("layer bentuk tidak ada")?;
             let bawaan = blok.kepala.is_none()
@@ -662,6 +690,10 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
                 }
             }
             continue;
+        }
+        // layer 3D yang dilepas jadi lukisan
+        for (id, _) in crate::cetak::KUNCI {
+            kepala = pasang(&kepala, plapis, id, None)
         }
         o.push(pasang(
             &kepala,

@@ -42,6 +42,7 @@ const pakaiRuang = mode => ({
   },
 });
 const editor = Lukis(pakaiRuang('dua')), suara = Suara(pakaiRuang('suara')), rangka = penampil && Rangka(pakaiRuang('model'), penampil);
+const jadikanSprite = DialogSprite({ api, ke: n => ke(n), simpan: () => ruang().simpan() });
 /// editor yang sedang dipakai; tanpa aset terbuka, simpan dan undo-nya tidak berbuat apa-apa
 const ruang = () => ({ suara, model: rangka })[document.body.dataset.mode] || editor;
 
@@ -94,11 +95,12 @@ async function muatPustaka() {
   if (!sama || !$('kartu').children.length) kartu();
 }
 async function buang(nama) {
-  const tanda = [];
-  try { for (const n of nama) tanda.push((await api('/api/manage', { action: 'delete', name: n })).trash); }
+  const tanda = [], yatim = new Set();
+  try { for (const n of nama) { const r = await api('/api/manage', { action: 'delete', name: n }); tanda.push(r.trash); r.linked.forEach(x => yatim.add(x)); } }
   finally {
     dipilih.clear(); await muatPustaka();
-    if (tanda.length) kabar(tanda.length === 1 ? `${nama[0]} dipindah ke sampah` : `${tanda.length} aset dipindah ke sampah`, 'Urungkan', coba(async () => { for (const t of tanda) await api('/api/manage', { action: 'restore', trash: t }); await muatPustaka(); }));
+    nama.forEach(n => yatim.delete(n));
+    if (tanda.length) kabar((tanda.length === 1 ? `${nama[0]} dipindah ke sampah` : `${tanda.length} aset dipindah ke sampah`) + (yatim.size ? `. Masih dipakai ${[...yatim].join(', ')}` : ''), 'Urungkan', coba(async () => { for (const t of tanda) await api('/api/manage', { action: 'restore', trash: t }); await muatPustaka(); }));
   }
 }
 function menuAset(tombol, a) {
@@ -131,8 +133,8 @@ function dialog({ judul, tombol, nama, jenis, kerja }) {
   };
   d.showModal(); q.nama.focus(); q.nama.select();
 }
-const buatResep = async (nama, resep) => {
-  const r = await api('/api/build', { name: nama, recipe: resep, new: true });
+const buatResep = async (nama, resep, example) => {
+  const r = await api('/api/build', { name: nama, recipe: resep, new: true, example });
   if (!r.ok) throw new Error(r.error);
   ke(nama);
 };
@@ -241,6 +243,7 @@ $('build').onclick = async () => {
   $('build').disabled = false;
 };
 $('recipe').onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') $('build').click(); };
+$('jadikanSprite').onclick = coba(async () => { await muatPustaka(); await jadikanSprite(terbuka, bebas(terbuka + '_sprite')); });
 $('undo').onclick = () => ruang().undo(); $('redo').onclick = () => ruang().redo();
 $('lihatResep').onclick = async () => { const ya = !document.body.classList.contains('resep'); if (ya) await ruang().simpan(); bukaResep(ya); };
 // sesudah ekspor: yang ditulis, yang dibiarkan, dan catatan kalau ada file yang pernah diubah orang
@@ -320,7 +323,7 @@ new EventSource('/api/open');
   let t; try { t = localStorage.tema; } catch { /* tidak diingat */ }
   tema(t || (matchMedia('(prefers-color-scheme: light)').matches ? 'terang' : 'gelap'));
   contoh = await api('/api/examples');
-  $('contoh').replaceChildren(...contoh.map(c => el('li', { className: 'kartu' }, el('button', { className: 'buka', title: c.about, onclick: () => dialog({ judul: `Mulai dari ${c.name}`, tombol: 'Buat', nama: bebas(c.name), kerja: n => buatResep(n, c.recipe) }) },
+  $('contoh').replaceChildren(...contoh.map(c => el('li', { className: 'kartu' }, el('button', { className: 'buka', title: c.about, onclick: () => dialog({ judul: `Mulai dari ${c.name}`, tombol: 'Buat', nama: bebas(c.name), kerja: n => buatResep(n, c.recipe, true) }) },
     gambarSampul(c.kind, '/api/thumb?example=' + c.name), el('span', { className: 'nama', textContent: c.name })))));
   $('folder').textContent = 'Folder proyek: ' + (await api('/api/folder')).replace(/^\\\\\?\\/, '');
   const x = await api('/api/export');

@@ -1,0 +1,5 @@
+# satu benda 3D, delapan arah hadap: tiap arah menjadi tag sendiri (jalan_selatan, jalan_timur, ...)
+# butuh aset robot di folder yang sama (uniblend contoh robot)
+art robot_arah size=44 frames=32 ms=130
+layer bayangan render=robot clip=jalan view=iso turn=8 shadow=1 opacity=0.3
+layer robot render=robot clip=jalan view=iso turn=8

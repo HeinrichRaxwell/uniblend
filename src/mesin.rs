@@ -706,7 +706,7 @@ fn godot(
             let lembar = Lembar::baca(&isi)?;
             let k = keterangan(&format!("{nama}.json"))?;
             let sp = if macam == Macam::Gambar {
-                gambar(nama, &k, &lembar, &seragam, catatan)
+                gambar(nama, &k, &lembar, &seragam, &l.file, catatan)
             } else {
                 let sisi = k["frame_width"].as_u64().unwrap_or(1) as usize;
                 let ms = 1000. / k["fps"].as_f64().unwrap_or(12.).max(1.);
@@ -734,6 +734,11 @@ fn godot(
             o.push((tscn.clone(), sp.tscn(nama, &tres, &uid(&tscn)).into()));
             o.push((tres.clone(), sp.tres(&uid(&tres)).into()));
             o.push((png, isi));
+            let normal = format!("{nama}_normal.png");
+            if l.file.contains(&normal) {
+                let isi = ambil(&normal)?;
+                o.push((normal, isi))
+            }
         }
         Macam::Benda => {
             // LOD dibuat importir Godot sendiri, jadi _lod1 dan _lod2 tidak ikut
@@ -813,8 +818,12 @@ fn gambar(
     k: &Value,
     lembar: &Lembar,
     seragam: &str,
+    file: &[String],
     catatan: &mut Vec<String>,
 ) -> Sprite {
+    // hanya gambar dengan layer benda 3D yang punya normal map dan pasti berdiri di lantai
+    let normal = format!("{nama}_normal.png");
+    let normal = file.contains(&normal).then_some(normal);
     let angka = |v: &Value| v.as_u64().unwrap_or(0) as usize;
     let ms: Vec<f64> = (k["frames"].as_array().into_iter().flatten())
         .map(|f| f["ms"].as_f64().unwrap_or(100.))
@@ -861,19 +870,19 @@ fn gambar(
         ))
     }
     Sprite {
-        sumber: vec![Sumber {
-            png: format!("{nama}.png"),
-            normal: None,
-            w: angka(&k["width"]),
-            h: angka(&k["height"]),
-            kaki: lembar.kaki(),
-        }],
         gerak,
         halus: seragam
             .lines()
             .find(|b| b.starts_with("gambar"))
             .is_some_and(|b| b.contains(" halus=1")),
-        di_kaki: !tag.is_empty(),
+        di_kaki: !tag.is_empty() || normal.is_some(),
+        sumber: vec![Sumber {
+            png: format!("{nama}.png"),
+            normal,
+            w: angka(&k["width"]),
+            h: angka(&k["height"]),
+            kaki: lembar.kaki(),
+        }],
     }
 }
 

@@ -33,7 +33,52 @@ pub fn sampul(resep: &str, sumber: &Path) -> Result<Vec<u8>, String> {
     Ok(png)
 }
 
+/// gambar sampul contoh bawaan; bendanya diambil dari contoh juga, bukan dari proyek
+pub fn sampul_contoh(nama: &str) -> Result<Vec<u8>, String> {
+    static INGAT: Mutex<BTreeMap<String, Vec<u8>>> = Mutex::new(BTreeMap::new());
+    let ingat = || INGAT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(p) = ingat().get(nama) {
+        return Ok(p.clone());
+    }
+    let c = bangun::CONTOH.iter().find(|c| c.0 == nama);
+    let c = c.ok_or_else(|| format!("tidak ada contoh '{nama}'"))?;
+    let s = bangun::Sementara::baru(&std::env::temp_dir())?;
+    bangun::taruh_bahan(c.2, &s.0)?;
+    let png = bangun::sampul(c.2, &s.0)?;
+    ingat().insert(nama.into(), png.clone());
+    Ok(png)
+}
+
 impl Proyek {
+    /// Aset baru `nama` dari sebuah contoh. Benda 3D yang ditautnya ikut dibuat kalau belum ada;
+    /// kalau nama itu sudah dipakai aset lain, bendanya mendapat nama baru dan tautannya ikut.
+    pub fn siapkan_contoh(&self, nama: &str, resep: &str) -> Result<String, String> {
+        let mut resep = resep.to_string();
+        for (n, _, isi) in bangun::bahan_contoh(&resep) {
+            let pakai = (1..)
+                .map(|i| {
+                    if i == 1 {
+                        n.to_string()
+                    } else {
+                        format!("{n}_{i}")
+                    }
+                })
+                .find(|x| {
+                    x != nama
+                        && match self.baca(x) {
+                            Ok(r) => r.replace('\r', "") == isi.replace('\r', ""),
+                            Err(_) => true,
+                        }
+                })
+                .ok_or("nama benda habis")?;
+            if !self.ada(&pakai)? {
+                self.simpan(&pakai, isi)?;
+            }
+            resep = crate::cetak::ganti_tautan(&resep, n, &pakai).unwrap_or(resep)
+        }
+        Ok(resep)
+    }
+
     /// semua aset, yang terakhir diubah lebih dulu
     pub fn pustaka(&self) -> Value {
         let mut l: Vec<(u64, String, Value)> = self
@@ -97,6 +142,7 @@ impl Proyek {
 
     pub fn ganti_nama(&self, nama: &str, ke: &str) -> Result<(), String> {
         self.gandakan(nama, ke)?;
+        self.pindahkan_tautan(nama, ke)?;
         self.buang(nama).map(|_| ())
     }
 

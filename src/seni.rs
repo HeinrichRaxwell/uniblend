@@ -138,6 +138,14 @@ struct Atur {
     tumpu: Option<(i64, i64)>,
 }
 
+impl Atur {
+    /// isinya dicetak dari benda 3D, bukan dari file
+    fn dicetak(&self) -> bool {
+        let b = self.berkas.as_deref();
+        b.is_some_and(|b| b.starts_with(crate::cetak::TANDA))
+    }
+}
+
 /// pengambil file lukisan tangan dari namanya
 pub type Muat<'a> = dyn Fn(&str) -> Result<Berkas, String> + 'a;
 
@@ -545,7 +553,9 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                         _ => Campur::Normal,
                     },
                     tampak: n("tampak", "1")[0] >= 1.,
-                    berkas: k.get("berkas").map(|s| s.to_string()),
+                    berkas: crate::cetak::nama_semu(nama, &k, teks)
+                        .map_err(|e| salah(&e))?
+                        .or(k.get("berkas").map(|s| s.to_string())),
                     gerak: k
                         .get("gerak")
                         .map_or(Ok(vec![]), |s| gerak::baca(s))
@@ -652,8 +662,13 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
         };
         if let Some(l) = lapis.last().filter(|l| l.berkas.is_some()) {
             return Err(salah(&format!(
-                "layer '{}' berisi lukisan dari file. Taruh bentuk di layer lain",
-                l.nama
+                "layer '{}' berisi {}. Taruh bentuk di layer lain",
+                l.nama,
+                if l.dicetak() {
+                    "benda 3D"
+                } else {
+                    "lukisan dari file"
+                }
             )));
         }
         operasi.push(Operasi {
@@ -663,6 +678,16 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                 .get("frame")
                 .map_or(vec![], |s| angka(s).iter().map(|x| *x as usize).collect()),
         });
+    }
+    if tag.is_empty() {
+        let baris = teks.lines().filter(|b| b.starts_with("lapis "));
+        let otomatis = crate::cetak::tag_otomatis(baris, jumlah);
+        tag.extend(otomatis.into_iter().map(|t| Tag {
+            nama: t.nama,
+            dari: t.dari,
+            sampai: t.sampai,
+            arah: 0,
+        }))
     }
     if operasi.is_empty() && lapis.iter().all(|l| l.berkas.is_none()) {
         return Err("gambar belum punya bentuk".into());
@@ -809,7 +834,7 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                 if tujuan == Tujuan::Diam {
                     cel[i].push(c.clone())
                 }
-                if !bergerak[i].is_empty() {
+                if !bergerak[i].is_empty() && !l.dicetak() {
                     let kosong =
                         |f: usize| lukisan(l, b, f).is_ok_and(|c| c.iter().all(|v| *v == 0));
                     let sumber = gerak::sumber_cel(&bergerak[i], f, kosong);
@@ -918,11 +943,11 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
         .into_iter()
         .zip(cel)
         .map(|(a, cel)| Layer {
+            tangan: a.berkas.is_some() && !a.dicetak(),
             nama: a.nama,
             pekat: a.pekat,
             campur: a.campur,
             tampak: a.tampak,
-            tangan: a.berkas.is_some(),
             cel,
         })
         .collect();

@@ -1,6 +1,7 @@
 //! Studio: halaman web lokal untuk melihat, mengubah, dan mengekspor aset.
 //! Server HTTP kecil yang hanya mendengarkan di 127.0.0.1.
 use crate::bangun::{self, CONTOH, Laporan};
+use crate::cetak::sprite;
 use crate::gubah;
 use crate::lukis;
 use crate::mesin::Target;
@@ -24,6 +25,7 @@ const GERAK: &str = include_str!("gerak.js");
 const EDITOR: &str = include_str!("lukis.js");
 const PUTAR: &str = include_str!("putar.js");
 const RANGKA: &str = include_str!("rangka.js");
+const CETAK: &str = include_str!("cetak.js");
 const SUARA: &str = include_str!("suara.js");
 const TANDA: &[u8] = include_bytes!("../../aset/uniblend.png");
 const IKON: &str = include_str!("ikon.js");
@@ -155,12 +157,17 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
     let (jalur, tanya) = p.jalur.split_once('?').unwrap_or((&p.jalur, ""));
     if p.metode == "GET" && jalur == "/api/thumb" {
         // bisa lama untuk model berat, jadi tidak menahan proyek
+        if let Some(n) = tanya.strip_prefix("example=") {
+            return match pustaka::sampul_contoh(n) {
+                Ok(d) => balas(200, "image/png", d),
+                Err(e) => galat(404, &e),
+            };
+        }
         let (resep, root) = {
             let q = proyek.lock().unwrap_or_else(|e| e.into_inner());
             let n = tanya.split('&').next().unwrap_or("");
             let r = match n.split_once('=') {
                 Some(("name", n)) => q.baca(n).ok(),
-                Some(("example", n)) => CONTOH.iter().find(|c| c.0 == n).map(|c| c.2.to_string()),
                 _ => None,
             };
             (r, q.root.clone())
@@ -179,6 +186,7 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
         ("GET", "/gerak.js") => balas(200, "text/javascript; charset=utf-8", GERAK),
         ("GET", "/putar.js") => balas(200, "text/javascript; charset=utf-8", PUTAR),
         ("GET", "/rangka.js") => balas(200, "text/javascript; charset=utf-8", RANGKA),
+        ("GET", "/cetak.js") => balas(200, "text/javascript; charset=utf-8", CETAK),
         ("GET", "/suara.js") => balas(200, "text/javascript; charset=utf-8", SUARA),
         ("GET", "/ikon.js") => balas(200, "text/javascript; charset=utf-8", IKON),
         ("GET", "/gaya.css") => balas(200, "text/css; charset=utf-8", GAYA),
@@ -253,7 +261,7 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                 _ => galat(404, "tidak ada"),
             }
         }
-        ("POST", "/api/build" | "/api/export" | "/api/art" | "/api/sound" | "/api/rig" | "/api/compose" | "/api/import" | "/api/manage" | "/api/style") => {
+        ("POST", "/api/build" | "/api/export" | "/api/art" | "/api/sound" | "/api/rig" | "/api/compose" | "/api/import" | "/api/manage" | "/api/style" | "/api/sprite" | "/api/render") => {
             // formulir dari situs lain tidak bisa mengirim JSON tanpa izin CORS
             if !p.jenis.starts_with("application/json") {
                 return galat(415, "harus application/json");
@@ -304,12 +312,33 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                 drop(proyek);
                 return usul(&b, &root).map_or_else(|e| galat(422, &e), json_balas);
             }
+            if jalur == "/api/render" || (jalur == "/api/sprite" && b["preview"] == json!(true)) {
+                // hanya menghitung, jadi proyek tidak ditahan
+                let root = proyek.root.clone();
+                drop(proyek);
+                let r = if jalur == "/api/render" {
+                    sprite::ulang(&b, &root)
+                } else {
+                    sprite::Opsi::dari_json(&b).and_then(|o| sprite::pratinjau(&o, &root))
+                };
+                return r.map_or_else(|e| galat(422, &e), json_balas);
+            }
+            if jalur == "/api/sprite" {
+                let r = sprite::Opsi::dari_json(&b).and_then(|o| sprite::buat(&proyek, &nama, &o));
+                return r.map_or_else(
+                    |e| galat(422, &e),
+                    |l| json_balas(json!({"ok": true, "summary": l.ringkas})),
+                );
+            }
             if jalur == "/api/manage" {
                 let ke = teks("to");
                 let r = match b["action"].as_str() {
                     Some("rename") => proyek.ganti_nama(&nama, &ke).map(|_| json!({"name": ke})),
                     Some("duplicate") => proyek.gandakan(&nama, &ke).map(|_| json!({"name": ke})),
-                    Some("delete") => proyek.buang(&nama).map(|t| json!({"trash": t})),
+                    Some("delete") => {
+                        let tertaut = proyek.dipakai_oleh(&nama);
+                        proyek.buang(&nama).map(|t| json!({"trash": t, "linked": tertaut}))
+                    }
                     Some("restore") => proyek
                         .pulihkan(&teks("trash"))
                         .map(|n| json!({"name": n})),
@@ -337,7 +366,13 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                     Err(e) => galat(400, &e),
                 };
             }
-            let resep = teks("recipe");
+            let mut resep = teks("recipe");
+            if b["example"] == json!(true) && proyek.ada(&nama) == Ok(false) {
+                match proyek.siapkan_contoh(&nama, &resep) {
+                    Ok(r) => resep = r,
+                    Err(e) => return galat(400, &e),
+                }
+            }
             match proyek.ada(&nama) {
                 Ok(true) if b["new"] == json!(true) => {
                     galat(409, &format!("aset '{nama}' sudah ada"))

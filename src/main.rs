@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use uniblend::bangun::{self, CONTOH, PANDUAN};
+use uniblend::cetak::sprite::Opsi;
 use uniblend::gaya::Gaya;
 use uniblend::kritik;
 use uniblend::mesin::Target;
@@ -17,6 +18,8 @@ const BANTUAN: &str = "uniblend - aset game dari resep teks
   uniblend gubah <file.resep> akor|melodi [--suasana S] [--seed N]   tulis usul ke song
   uniblend gubah <file.resep> variasi [--seed N] [--pilih 1..6]      variasi sfx
   uniblend gaya <file.resep>...                        pelajari gaya proyek dari art yang disetujui
+  uniblend sprite <benda.resep> [--nama N] [--pandang iso] [--arah 4|8] [--klip K] [--frame N per arah] [--ukuran 48] [--bayangan]
+                                                       benda 3D jadi aset pixel art yang tetap tertaut
   uniblend ubah <file.resep> NAMA.KUNCI=NILAI...       ganti nilai
   uniblend ekspor <folder> [ASET...] --ke FOLDER [--target mentah|godot]
                                                        salin aset (bawaan: semua) ke FOLDER di dalam <folder>
@@ -99,6 +102,14 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
     let suasana = opsi(&mut a, "--suasana")?;
     let seed = opsi(&mut a, "--seed")?;
     let pilih = opsi(&mut a, "--pilih")?;
+    let nama = opsi(&mut a, "--nama")?;
+    let pandang = opsi(&mut a, "--pandang")?;
+    let arah = opsi(&mut a, "--arah")?;
+    let klip = opsi(&mut a, "--klip")?;
+    let frame = opsi(&mut a, "--frame")?;
+    let ukuran = opsi(&mut a, "--ukuran")?;
+    let bayangan = a.iter().any(|x| x == "--bayangan");
+    a.retain(|x| x != "--bayangan");
     let teks = a.iter().any(|x| x == "--teks");
     a.retain(|x| x != "--teks");
     if let Some(x) = a
@@ -203,6 +214,38 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
             g.simpan(di).map_err(|e| (4, e))?;
             println!("{}", g.ringkas());
             println!("file: {}", di.join(uniblend::gaya::BERKAS).display());
+        }
+        "sprite" => {
+            let p = satu(&a)?;
+            let (aset, _) = baca(&p)?;
+            let angka = |v: Option<String>, n: &str, bawaan: usize| {
+                v.map_or(Ok(bawaan), |v| v.parse())
+                    .map_err(|_| (2, format!("{n} harus bilangan bulat")))
+            };
+            let bawaan = Opsi::default();
+            let arah = angka(arah, "--arah", 1)?;
+            let sisi = angka(ukuran, "--ukuran", bawaan.w)?;
+            let o = Opsi {
+                frame: angka(frame, "--frame", if klip.is_some() { 4 } else { 1 })?,
+                pandang: pandang.unwrap_or(bawaan.pandang.clone()),
+                aset: aset.clone(),
+                w: sisi,
+                h: sisi,
+                arah,
+                klip,
+                bayangan,
+                ..bawaan
+            };
+            let folder = match asal(&p) {
+                f if f.as_os_str().is_empty() => Path::new("."),
+                f => f,
+            };
+            let nama = nama.unwrap_or(format!("{aset}_sprite"));
+            let l = Proyek::buka(folder)
+                .map_err(|e| (4, e))
+                .and_then(|p| uniblend::cetak::sprite::buat(&p, &nama, &o).map_err(gagal))?;
+            println!("{}", l.ringkas);
+            println!("file: {nama}.resep, {}", l.file.join(", "))
         }
         "ubah" => {
             let p = satu(&a)?;

@@ -80,12 +80,15 @@ impl Proyek {
     /// buat semua hasil; resep baru disimpan hanya kalau pembuatannya berhasil
     pub fn simpan(&self, nama: &str, resep: &str) -> Result<Laporan, String> {
         let p = self.berkas(nama)?;
-        let l = bangun::bangun(nama, resep, &self.root)?;
+        let mut l = bangun::bangun(nama, resep, &self.root)?;
         let s = bangun::Sementara::baru(&self.root)?;
         let t = s.0.join("resep");
         std::fs::write(&t, resep)
             .and_then(|_| std::fs::rename(&t, &p))
             .map_err(|e| format!("tidak bisa menyimpan resep: {e}"))?;
+        if crate::tabel::macam(resep) == crate::tabel::Macam::Benda {
+            self.segarkan_penaut(nama, &mut l)
+        }
         Ok(l)
     }
 
@@ -104,6 +107,7 @@ impl Proyek {
         }
         // lukisannya ada di folder sementara, tapi game.dna tetap dari folder proyek
         let jadi = crate::dna::terapkan(&s.resep, &self.root)?;
+        crate::cetak::bawa(&jadi, &self.root, &tmp.0)?;
         let l = bangun::bangun_dari(nama, &jadi, &self.root, &tmp.0)?;
         let pindah = |dari: &str, ke: &Path| {
             std::fs::rename(tmp.0.join(dari), ke)

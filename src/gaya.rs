@@ -702,7 +702,7 @@ mod uji {
         .unwrap()
     }
     fn beda(g: &Gaya, r: &str) -> Vec<&'static str> {
-        let b = kritik::siapkan(r, Path::new(".")).unwrap();
+        let b = kritik::siapkan(r, Path::new("contoh")).unwrap();
         g.bandingkan(&b).iter().map(|t| t.kode).collect()
     }
 
@@ -756,7 +756,7 @@ mod uji {
         let mut aset: Vec<(String, String, &Path)> = crate::bangun::CONTOH
             .iter()
             .filter(|c| crate::tabel::macam(c.2) == crate::tabel::Macam::Gambar)
-            .map(|c| (c.0.into(), c.2.into(), Path::new(".")))
+            .map(|c| (c.0.into(), c.2.into(), Path::new("contoh")))
             .collect();
         aset.push(bola("hitam", "outline=#000000", -2, MERAH));
         aset.push(bola("polos", "", 2, HIJAU));

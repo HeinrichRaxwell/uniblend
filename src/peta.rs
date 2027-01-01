@@ -60,6 +60,8 @@ pub struct Niat {
     pub arsir: Vec<[f64; 4]>,
     pub halus: bool,
     pub tepi: bool,
+    /// ada layer yang dicetak dari benda 3D (`render=`)
+    pub dicetak: bool,
 }
 
 impl Niat {
@@ -91,6 +93,7 @@ impl Niat {
                     continue;
                 }
                 "lapis" => {
+                    o.dicetak |= k.contains_key("cetak");
                     lapis = w.get(1).unwrap_or(&"dasar").to_string();
                     continue;
                 }

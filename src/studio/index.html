@@ -52,7 +52,7 @@
       <div id="tampilan" class="apung" role="group" aria-label="Tampilan"></div>
       <div id="info"><span id="ukuranGambar"></span><span id="posisi"></span><span id="pose"></span></div>
     </div>
-    <div id="view"><canvas id="gl" aria-label="Pratinjau 3D"></canvas><canvas id="tuas" aria-hidden="true"></canvas><div id="alat3d" class="apung" role="group" aria-label="Cara menggerakkan"></div><div id="extra"></div></div>
+    <div id="view"><canvas id="gl" aria-label="Pratinjau 3D"></canvas><canvas id="tuas" aria-hidden="true"></canvas><div id="alat3d" class="apung" role="group" aria-label="Cara menggerakkan"></div><div id="extra"></div><button class="btn utama" id="jadikanSprite">Jadikan sprite 2D</button></div>
     <div id="dengar">
       <div class="putaran"><button class="ik besar" id="putarSuara" aria-label="Putar"></button><button class="ik" id="ulangSuara" data-ikon="ulang" data-tip="Ulangi terus" aria-label="Ulangi terus" aria-pressed="false"></button>
         <canvas id="ombak" role="img" aria-label="Bentuk gelombang. Klik untuk melompat"></canvas><span id="waktuSuara"></span><div id="stem" role="group" aria-label="Suasana"></div></div>
@@ -85,6 +85,7 @@
           <label for="pekat">Opacity</label><input type="range" id="pekat" min="0" max="100"><span id="nilaiPekat"></span>
           <label for="campur">Blend</label><select id="campur"><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="add">Add</option></select>
         </div>
+        <div id="taut"></div>
         <div id="gerak"></div>
       </section>
       <section>
@@ -144,6 +145,7 @@
 <script src="/penampil.js"></script>
 <script src="/putar.js"></script>
 <script src="/gerak.js"></script>
+<script src="/cetak.js"></script>
 <script src="/lukis.js"></script>
 <script src="/suara.js"></script>
 <script src="/rangka.js"></script>

@@ -50,6 +50,10 @@ pub enum Jenis {
     Pilih(&'static [&'static str]),
     /// gerak layer: jenis,kekuatan,tunda@tag;...
     Gerak,
+    /// gerakan benda yang dicetak: nama,detik@tag;...
+    Klip,
+    /// nama pandangan atau putar,tunduk
+    Pandang,
 }
 use Jenis::*;
 
@@ -478,6 +482,18 @@ static GAMBAR: &[Perintah] = &[
             k("berkas", "file", N),
             k("gerak", "move", Gerak),
             k("tumpu", "anchor", D(2, 2, 0., 511.)),
+            // benda 3D yang dicetak ke layer ini, lihat cetak::KUNCI
+            k("cetak", "render", N),
+            k("klip", "clip", Klip),
+            k("pandang", "view", Pandang),
+            k("arah", "turn", B(1., 32.)),
+            k("bagian", "part", N),
+            k("utuh", "whole", B(0., 1.)),
+            k("bayangan", "shadow", B(0., 1.)),
+            k("nada", "tones", B(2., 5.)),
+            k("garis", "line", Pilih(&["none", "inner", "full"])),
+            k("skala", "scale", A(0.1, 5000.)),
+            k("di", "at", D(2, 2, -2048., 2048.)),
         ],
     },
     Perintah {
@@ -1039,6 +1055,10 @@ fn periksa(j: Jenis, v: &str) -> Result<(), String> {
         }
         Gerak => {
             crate::gerak::baca(v)?;
+        }
+        Klip => crate::cetak::periksa_klip(v)?,
+        Pandang => {
+            crate::cetak::baca_pandang(v)?;
         }
         Pilih(l) => {
             if !l.contains(&v) {

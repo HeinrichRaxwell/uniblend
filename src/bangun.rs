@@ -71,6 +71,9 @@ pub fn lukisan_mentah(sumber: &Path, berkas: &str) -> Result<Vec<u8>, String> {
     std::fs::read(&p).map_err(|e| format!("{berkas}: {e}"))
 }
 pub fn lukisan(sumber: &Path, berkas: &str) -> Result<crate::ase::Berkas, String> {
+    if let Some(s) = berkas.strip_prefix(crate::cetak::TANDA) {
+        return crate::cetak::muat(s, sumber);
+    }
     crate::ase::baca(&lukisan_mentah(sumber, berkas)?).map_err(|e| format!("{berkas}: {e}"))
 }
 
@@ -139,6 +142,12 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path, sumber: &Path) -> Result<Lapo
                 ".json",
                 crate::seni::keterangan(&g, &format!("{nama}.png")).as_bytes(),
             )?;
+            if let Some(n) = crate::cetak::peta_normal(&seragam, &g, sumber)? {
+                tulis(
+                    "_normal.png",
+                    &crate::seni::png(g.isi.w * g.n, g.isi.h, &n)?,
+                )?
+            }
             l.frames = g.n;
             l.ringkas = format!(
                 "OK gambar {nama}: {}x{} piksel, {} frame, {} layer, {} warna",
@@ -180,7 +189,7 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path, sumber: &Path) -> Result<Lapo
             );
             l.peringatan.append(&mut u.peringatan);
         }
-        Macam::Benda => benda(nama, &crate::resep::baca(&seragam)?, &ke, &mut l)?,
+        Macam::Benda => benda(nama, crate::resep::baca(&seragam)?, &ke, &mut l)?,
     }
     let mut f: Vec<String> = std::fs::read_dir(folder)
         .map_err(|e| e.to_string())?
@@ -193,7 +202,7 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path, sumber: &Path) -> Result<Lapo
 
 fn benda(
     nama: &str,
-    d: &Adegan,
+    d: Adegan,
     ke: &dyn Fn(&str) -> String,
     l: &mut Laporan,
 ) -> Result<(), String> {
@@ -242,9 +251,9 @@ fn benda(
         return Err(format!("{t} segitiga, lebih dari batas {MAKS_SEGITIGA}"));
     }
     let s = hi - lo;
-    let bita = crate::keluar::glb(d, &ke(".glb"), 1.0);
+    let bita = crate::keluar::glb(&d, &ke(".glb"), 1.0);
     for (i, r) in [(1, 0.5), (2, 0.2)] {
-        crate::keluar::glb(d, &ke(&format!("_lod{i}.glb")), r);
+        crate::keluar::glb(&d, &ke(&format!("_lod{i}.glb")), r);
     }
     l.ringkas = format!(
         "OK {nama}: ukuran {:.2}x{:.2}x{:.2} m, {t} segitiga, {} KB",
@@ -253,11 +262,20 @@ fn benda(
         s.z,
         bita / 1024
     );
-    for sp in &d.sprite {
-        l.rinci.push(crate::keluar::sprite(
-            d,
-            sp,
-            &ke(&format!("_{}.png", sp.anim)),
+    let sprite = d.sprite.clone();
+    for (sp, (warna, normal)) in sprite.iter().zip(crate::cetak::dari_benda(d, &sprite)?) {
+        for (x, isi) in [("", &warna), ("_normal", &normal)] {
+            let png = crate::seni::png(sp.ukuran * sp.frame, sp.ukuran, isi)?;
+            std::fs::write(ke(&format!("_{}{x}.png", sp.anim)), png).map_err(|e| e.to_string())?
+        }
+        let beda: std::collections::BTreeSet<&[u8; 4]> =
+            (warna.as_chunks::<4>().0.iter().filter(|c| c[3] > 0)).collect();
+        l.rinci.push(format!(
+            "sprite {}: {} frame {n}x{n}, {} warna",
+            sp.anim,
+            sp.frame,
+            beda.len(),
+            n = sp.ukuran
         ));
         tulis_sprite_meta(nama, sp, &ke(&format!("_{}.json", sp.anim)))?;
     }
@@ -553,7 +571,30 @@ pub const CONTOH: &[(&str, &str, &str)] = &[
         "slime melompat dari satu gambar diam (move=hop)",
         include_str!("../contoh/slime_lompat.resep"),
     ),
+    (
+        "peti_sprite",
+        "peti 3D jadi pixel art tertaut (render=), dipoles dengan emas",
+        include_str!("../contoh/peti_sprite.resep"),
+    ),
+    (
+        "robot_arah",
+        "satu benda 3D jadi sprite delapan arah (turn=8)",
+        include_str!("../contoh/robot_arah.resep"),
+    ),
 ];
+
+/// contoh lain yang harus ada di folder yang sama: benda 3D yang ditaut contoh ini
+pub fn bahan_contoh(resep: &str) -> Vec<&'static (&'static str, &'static str, &'static str)> {
+    let perlu = crate::cetak::aset_dipakai(resep);
+    CONTOH.iter().filter(|c| perlu.contains(c.0)).collect()
+}
+/// tulis bahan contoh ke sebuah folder kosong, misalnya untuk menggambar sampulnya
+pub fn taruh_bahan(resep: &str, folder: &Path) -> Result<(), String> {
+    for c in bahan_contoh(resep) {
+        std::fs::write(folder.join(format!("{}.resep", c.0)), c.2).map_err(|e| e.to_string())?
+    }
+    Ok(())
+}
 
 pub const PANDUAN: &str = include_str!("../PANDUAN.md");
 

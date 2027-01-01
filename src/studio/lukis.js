@@ -146,6 +146,12 @@ function Lukis(pakai) {
   let kotor = false, menyimpan = null, tunda = 0, putar = 0, putarTag = null, konflik = false, urutan = 0, idBaru = 1;
   let tembolok = [[], []], lihatGerak = false, pilihTumpu = false, tambahGerak = 0, terjadwal = false, tirus = 1, sorot = null, tundaPeriksa = 0;
 
+  const tautan = Tautan(pakai, {
+    doc: () => doc, aktif: () => doc && layer(),
+    /// hasil cetak baru: bukan perubahan pengguna, jadi tidak masuk undo
+    ganti(layers, perluSimpan) { doc = { ...doc, layers }; if (perluSimpan) berubah(); segar(); lapisan(); if (!putar) garisWaktu(); },
+    ubah: layers => ubah({ layers }), lepas: l => jadikanLukisan(l),
+  });
   const layer = () => doc.layers.find(l => l.id === aktif) || doc.layers[doc.layers.length - 1];
   const indeks = () => doc.layers.indexOf(layer());
 
@@ -291,7 +297,7 @@ function Lukis(pakai) {
     doc = { ...doc, ...baru };
     f = Math.min(f, doc.ms.length - 1);
     if (!doc.layers.some(l => l.id === aktif)) aktif = doc.layers[doc.layers.length - 1].id;
-    berubah(); panel();
+    berubah(); panel(); tautan.periksa();
   }
   const ubahLapis = (id, baru, catatan) => ubah({ layers: doc.layers.map(l => l.id === id ? { ...l, ...baru } : l) }, catatan);
   function berubah() {
@@ -307,7 +313,7 @@ function Lukis(pakai) {
     ({ doc, f, aktif } = dari.pop());
     apung = null;
     if (pilih && (pilih.x + pilih.w > doc.width || pilih.y + pilih.h > doc.height)) pilih = null;
-    berubah(); panel();
+    berubah(); panel(); tautan.periksa();
   }
   const undo = () => langkah(urung, ulang), redo = () => langkah(ulang, urung);
 
@@ -317,7 +323,7 @@ function Lukis(pakai) {
       outline: d.outline, smooth: d.smooth, palette: d.palette, paletteFixed: d.paletteFixed, strict: d.strict, tags: d.tags,
       layers: await Promise.all(d.layers.map(async l => ({
         name: l.name, opacity: l.opacity, blend: l.blend, visible: l.visible, move: l.move, anchor: l.anchor,
-        ...(l.hand ? { cels: await Promise.all(l.cels.map(kemas)) } : { from: l.from }),
+        ...(l.hand ? { cels: await Promise.all(l.cels.map(kemas)) } : { from: l.from, render: l.render }),
       }))),
     };
   }
@@ -362,14 +368,14 @@ function Lukis(pakai) {
 
   async function jadiDoc(j, nama) {
     const buka = l => Promise.all(l.map(bongkar));
-    return {
+    return tautan.masuk({
       name: nama, source: j.recipe, width: j.width, height: j.height, ms: j.ms, frameMap: j.ms.map((_, i) => i),
       outline: j.outline || null, smooth: !!j.smooth, outlineCels: j.outlineCels ? await buka(j.outlineCels) : null, outlineStill: j.outlineStill ? await buka(j.outlineStill) : null,
       palette: j.palette, paletteFixed: !!j.paletteFixed, strict: !!j.strict, tags: j.tags,
       layers: await Promise.all(j.layers.map(async l => ({
-        id: idBaru++, name: l.name, hand: l.hand, from: l.hand ? null : l.name, opacity: l.opacity, blend: l.blend, visible: l.visible, move: l.move || null, anchor: l.anchor || null, cels: await buka(l.cels),
+        id: idBaru++, name: l.name, hand: l.hand, from: l.hand ? null : l.name, opacity: l.opacity, blend: l.blend, visible: l.visible, move: l.move || null, anchor: l.anchor || null, render: l.render || null, stamp: l.stamp, cels: await buka(l.cels),
       }))),
-    };
+    });
   }
   async function ambil(nama) {
     const j = await pakai.api('/api/art?name=' + encodeURIComponent(nama));
@@ -583,14 +589,16 @@ function Lukis(pakai) {
   function bolehLukis() {
     const l = layer();
     if (!l.hand) {
-      pita(`Layer "${l.name}" dibentuk dari resep.`,
+      pita(l.render ? `Layer "${l.name}" dicetak dari benda 3D ${l.render.render}.` : `Layer "${l.name}" dibentuk dari resep.`,
         ['Lukis di atasnya', () => { pita(); tambahLapis(); }],
-        ['Ubah jadi lukisan', () => { pita(); ubah(rapikan({ ...doc, layers: doc.layers.map(x => x.id === l.id ? { ...x, hand: true, from: null } : x) })); }]);
+        ['Ubah jadi lukisan', () => jadikanLukisan(l)]);
       return false;
     }
     if (!l.visible) { pita(`Layer "${l.name}" sedang disembunyikan.`, ['Tampilkan', () => { pita(); ubahLapis(l.id, { visible: true }); }]); return false; }
     return true;
   }
+  /// pikselnya tetap, tapi tidak lagi mengikuti resep atau benda 3D
+  const jadikanLukisan = l => { pita(); ubah(rapikan({ ...doc, layers: doc.layers.map(x => x.id === l.id ? { ...x, hand: true, from: null, render: null } : x) })); };
   /// lukisan yang bergerak disimpan sekali: melukis di frame mana pun mengubah lukisan yang tampil
   const frameCel = (l = layer()) => l.hand ? sumberCel(gerakAktif(doc, l), l.cels, f) : f;
   const miniTerkait = () => layer().move ? doc.ms.forEach((_, i) => gambarMini(i)) : gambarMini(f);
@@ -911,7 +919,7 @@ function Lukis(pakai) {
     $('lapisan').replaceChildren(...[...doc.layers].reverse().map(l => {
       const nama = buat('span', { textContent: l.name });
       const b = buat('button', { className: 'pilihLapis', onclick: () => { if (aktif !== l.id) { aktif = l.id; pilihTumpu = false; apung = null; pita(); tandaiLapis(); segar(); } } },
-        buat('span', { className: 'mini' }, buat('canvas', { width: doc.width, height: doc.height, style: ukuranMini(26) })), nama, l.hand ? null : buat('small', { textContent: 'resep' }));
+        buat('span', { className: 'mini' }, buat('canvas', { width: doc.width, height: doc.height, style: ukuranMini(26) })), nama, l.render ? buat('small', {}, ikon('object'), '3D') : l.hand ? null : buat('small', { textContent: 'resep' }));
       b.ondblclick = () => {
         const i = buat('input', { value: l.name, label: 'Nama layer' });
         let batal = false;
@@ -934,6 +942,7 @@ function Lukis(pakai) {
     $('pekat').value = Math.round(l.opacity * 100); $('nilaiPekat').textContent = Math.round(l.opacity * 100) + '%';
     $('campur').value = l.blend;
     $('pekat').disabled = $('campur').disabled = doc.strict;
+    tautan.panel($('taut'), l);
     gerakan();
   }
   let menggeser = false;
@@ -1140,7 +1149,7 @@ function Lukis(pakai) {
     q.nama.value = t.name; q.dari.value = t.from + 1; q.sampai.value = t.to + 1; q.arah.value = t.direction;
     q.dari.max = q.sampai.max = doc.ms.length;
     $('buangTag').hidden = i < 0;
-    $('buangTag').onclick = () => { d.close(); ubah(rapikan({ ...lebarkan(doc), tags: doc.tags.filter((_, j) => j !== i) })); };
+    $('buangTag').onclick = () => { d.close(); ubah(rapikan({ ...lebarkan(doc), tags: doc.tags.filter((_, j) => j !== i), layers: lebarkan(doc).layers.map(l => ({ ...l, render: tagCetak(l.render, t.name, null) })) })); };
     d.querySelector('form').onsubmit = e => {
       e.preventDefault();
       const dari = Number(q.dari.value) - 1, sampai = Number(q.sampai.value) - 1, lain = doc.tags.filter((_, j) => j !== i);
@@ -1148,7 +1157,7 @@ function Lukis(pakai) {
       if (!e.target.reportValidity()) return;
       const b = { name: namaUnik(q.nama.value, lain), from: dari, to: sampai, direction: q.arah.value };
       const s = lebarkan(doc), ganti = l => i < 0 || !l.move ? l : { ...l, move: tulisGerak(bacaGerak(l.move).map(g => g.tag === t.name ? { ...g, tag: b.name } : g)) };
-      d.close(); ubah(rapikan({ ...s, layers: s.layers.map(ganti), tags: i < 0 ? [...doc.tags, b] : doc.tags.map((x, j) => j === i ? b : x) }));
+      d.close(); ubah(rapikan({ ...s, layers: s.layers.map(ganti).map(l => i < 0 ? l : { ...l, render: tagCetak(l.render, t.name, b.name) }), tags: i < 0 ? [...doc.tags, b] : doc.tags.map((x, j) => j === i ? b : x) }));
     };
     q.sampai.oninput = q.dari.oninput = () => q.sampai.setCustomValidity('');
     d.showModal();

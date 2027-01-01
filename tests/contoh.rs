@@ -42,7 +42,9 @@ fn ditolak(resep: &str, harus: &[&str]) {
 fn semua_contoh_jadi() {
     for (n, _, r) in CONTOH {
         let d = Folder::baru(n);
-        let l = bangun::bangun(n, r, &d.0).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let bahan = Folder::baru(&format!("bahan-{n}"));
+        bangun::taruh_bahan(r, &bahan.0).unwrap();
+        let l = bangun::bangun_dari(n, r, &d.0, &bahan.0).unwrap_or_else(|e| panic!("{n}: {e}"));
         assert!(l.ringkas.starts_with("OK"), "{n}: {}", l.ringkas);
         assert_eq!(d.isi(), l.file, "{n}")
     }

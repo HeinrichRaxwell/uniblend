@@ -1,0 +1,12 @@
+# peti 3D menjadi pixel art yang tetap tertaut: ubah peti, gambar ini ikut berubah
+# butuh aset peti di folder yang sama (uniblend contoh peti)
+art peti_sprite size=48 frames=6 ms=100
+layer bayangan render=peti clip=buka view=three shadow=1 scale=22.719 at=17.5,39.479 opacity=0.35
+layer peti render=peti clip=buka view=three scale=22.719 at=17.5,39.479
+# polesan di atas benda 3D: emas di dalam peti. Tetap ada walaupun petinya diubah
+layer emas
+pixel color=#e0a72e p=16,27;13,28;15,28;16,28;17,28;18,28;12,29;13,29;14,29;15,29;16,29;17,29;18,29;19,29;20,29;21,29;18,30;19,30;20,30;21,30;22,30;22,31 frames=3,4,5,6
+pixel color=#a8641c p=14,30;15,30;16,30;17,30;18,31;19,31;20,31;21,31;23,31;22,32;23,32;24,32 frames=3,4,5,6
+pixel color=#f1ca42 p=13,27;15,27;17,27;18,27;19,27;12,28;14,28;20,28;11,29 frames=3,4,5,6
+pixel color=#fff3c4 p=16,26;19,28 frames=3,4,5,6
+tag buka frames=1,6
