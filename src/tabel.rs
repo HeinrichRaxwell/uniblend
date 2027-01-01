@@ -7,6 +7,10 @@ pub const MAKS_SALINAN: usize = 1024;
 pub const MAKS_SEGITIGA: usize = 200_000;
 pub const MAKS_BERAT: usize = 16;
 const MAKS_BUNYI: usize = 32;
+/// semua potongan fracture= di satu resep
+const MAKS_PECAHAN: usize = 256;
+/// bahan bertekstur: tiap bahan menambah dua PNG ke tiap GLB
+const MAKS_TEKSTUR: usize = 32;
 
 #[derive(Clone, Copy)]
 pub enum Jenis {
@@ -35,6 +39,14 @@ pub enum Jenis {
     Bintang,
     /// daftar warna #rrggbb,#rrggbb
     Palet,
+    /// pahat: bola x,y,z,r atau kapsul ax,ay,az,bx,by,bz,r1,r2
+    Kapsul,
+    /// loft: cincin rx,rz,y atau rx,rz,y,zc
+    Cincin,
+    /// poligon cel2d x,y;x,y;x,y dalam satuan 0..100
+    Daerah,
+    /// bagian.sisi
+    Tempel,
     Pilih(&'static [&'static str]),
 }
 use Jenis::*;
@@ -68,14 +80,26 @@ pub struct Perintah {
     pub kunci: &'static [Kunci],
 }
 
+const SISI: &[&str] = &[
+    "top", "bottom", "left", "right", "front", "back", "atas", "bawah", "kiri", "kanan", "depan",
+    "belakang",
+];
 const JAUH: f64 = 100.;
 const DI: Kunci = k("di", "at", D(3, 3, -JAUH, JAUH));
+const PADA: Kunci = k("pada", "on", Tempel);
+const SIMETRI: Kunci = k("simetri", "symmetry", Pilih(&["x", "z", "xz"]));
+const PECAH: Kunci = k("pecah", "fracture", B(2., 24.));
+const BENIH: Kunci = k("benih", "seed", B(1., 1e9));
+const KOLIDER: Kunci = k("kolider", "collider", Pilih(&["mesh", "box", "off"]));
 const X: Kunci = k("x", "x", D(1, 64, -JAUH, JAUH));
 const Y: Kunci = k("y", "y", D(1, 64, -JAUH, JAUH));
 const N_: Kunci = k("n", "n", B(1., 1024.));
 const SEG: Kunci = k("seg", "seg", B(1., 256.));
 const SUDUT: Kunci = k("sudut", "angle", A(0., 180.));
+/// putar sumbu x dulu, lalu y, lalu z
 const PUTAR: Kunci = k("putar", "rotate", D(3, 3, -360., 360.));
+/// putar sumbu z dulu, lalu y, lalu x. Sama dengan PUTAR kalau hanya satu sumbu yang berputar
+const ROT: Kunci = k("rot", "rot", D(3, 3, -360., 360.));
 const UKURAN_SISI: Jenis = D(3, 3, 0.001, JAUH);
 
 static BENDA: &[Perintah] = &[
@@ -85,19 +109,35 @@ static BENDA: &[Perintah] = &[
         kunci: &[
             k("kasar", "roughness", A(0., 1.)),
             k("logam", "metallic", A(0., 1.)),
+            k("nyala", "emissive", Warna),
+            k(
+                "tekstur",
+                "tex",
+                Pilih(&[
+                    "concrete", "beton", "metal", "logam", "baja", "wood", "kayu", "brick", "bata",
+                    "stone", "batu",
+                ]),
+            ),
+            k("aus", "wear", A(0., 1.)),
         ],
     },
     Perintah {
         id: "lathe",
         en: "lathe",
         kunci: &[
-            PUTAR,
             w("p", "p", P),
             k("halus", "smooth", B(1., 8.)),
             k("tebal", "thickness", A(0., 10.)),
             k("arc", "arc", A(0.1, 360.)),
             SEG,
             DI,
+            PUTAR,
+            ROT,
+            PADA,
+            SIMETRI,
+            PECAH,
+            BENIH,
+            KOLIDER,
             X,
             Y,
             N_,
@@ -108,13 +148,14 @@ static BENDA: &[Perintah] = &[
         id: "band",
         en: "band",
         kunci: &[
-            PUTAR,
             w("ikut", "follow", N),
             w("y", "y", D(1, 64, -JAUH, JAUH)),
             k("l", "width", A(0.001, 10.)),
             k("tebal", "thickness", A(0.001, 10.)),
             SEG,
             DI,
+            PUTAR,
+            ROT,
             N_,
             SUDUT,
         ],
@@ -123,10 +164,16 @@ static BENDA: &[Perintah] = &[
         id: "box",
         en: "box",
         kunci: &[
-            PUTAR,
             w("s", "size", UKURAN_SISI),
             k("bevel", "bevel", A(0., 10.)),
             DI,
+            PUTAR,
+            ROT,
+            PADA,
+            SIMETRI,
+            PECAH,
+            BENIH,
+            KOLIDER,
             X,
             Y,
             N_,
@@ -137,7 +184,6 @@ static BENDA: &[Perintah] = &[
         id: "busur",
         en: "arch",
         kunci: &[
-            PUTAR,
             k("r", "radius", A(0.001, JAUH)),
             k("tebal", "thickness", A(0., JAUH)),
             k("l", "length", A(0.001, JAUH)),
@@ -145,6 +191,13 @@ static BENDA: &[Perintah] = &[
             k("ke", "to", A(-360., 360.)),
             SEG,
             DI,
+            PUTAR,
+            ROT,
+            PADA,
+            SIMETRI,
+            PECAH,
+            BENIH,
+            KOLIDER,
             X,
             Y,
             N_,
@@ -155,19 +208,19 @@ static BENDA: &[Perintah] = &[
         id: "lubang",
         en: "cut",
         kunci: &[
-            PUTAR,
             k("s", "size", UKURAN_SISI),
             k("r", "radius", A(0.001, JAUH)),
             k("l", "length", A(0.001, JAUH)),
             SEG,
             DI,
+            PUTAR,
+            ROT,
         ],
     },
     Perintah {
         id: "pohon",
         en: "tree",
         kunci: &[
-            PUTAR,
             w("daun", "leaves", N),
             w("tajuk", "crown", D(3, 3, 0.05, 30.)),
             w("tengah", "center", D(3, 3, -30., 30.)),
@@ -179,6 +232,53 @@ static BENDA: &[Perintah] = &[
             k("titik", "points", B(10., 2000.)),
             k("langkah", "step", A(0.05, 5.)),
             DI,
+            PUTAR,
+            ROT,
+            X,
+            Y,
+            N_,
+            SUDUT,
+        ],
+    },
+    Perintah {
+        id: "pahat",
+        en: "sculpt",
+        kunci: &[
+            w("p", "p", Kapsul),
+            k("potong", "cut", Kapsul),
+            k("kulit", "shell", A(0., 1.0)),
+            k("lebur", "blend", A(0.005, 1.0)),
+            k("benjol", "bump", A(0., 0.5)),
+            k("dalam", "depth", B(4., 7.)),
+            k("segitiga", "triangles", B(100., 20000.)),
+            DI,
+            PUTAR,
+            ROT,
+            PADA,
+            SIMETRI,
+            PECAH,
+            BENIH,
+            KOLIDER,
+            SUDUT,
+        ],
+    },
+    Perintah {
+        id: "loft",
+        en: "loft",
+        kunci: &[
+            w("p", "p", Cincin),
+            SEG,
+            k("tebal", "thick", A(0., 5.0)),
+            k("gerigi", "jagged", A(0., 5.0)),
+            k("gigi", "teeth", B(1., 64.)),
+            DI,
+            PUTAR,
+            ROT,
+            PADA,
+            SIMETRI,
+            PECAH,
+            BENIH,
+            KOLIDER,
             X,
             Y,
             N_,
@@ -192,6 +292,7 @@ static BENDA: &[Perintah] = &[
             w("di", "at", D(3, 3, -JAUH, JAUH)),
             w("sumbu", "axis", Pilih(&["x", "y", "z"])),
             w("bagian", "parts", N),
+            k("induk", "parent", N),
         ],
     },
     Perintah {
@@ -203,6 +304,11 @@ static BENDA: &[Perintah] = &[
                 "jenis",
                 "type",
                 Pilih(&["putar", "geser", "rotate", "move"]),
+            ),
+            k(
+                "kurva",
+                "ease",
+                Pilih(&["linear", "in", "out", "inout", "snap"]),
             ),
         ],
     },
@@ -222,8 +328,14 @@ static BENDA: &[Perintah] = &[
         kunci: &[
             w("p", "p", Garis),
             w("l", "depth", A(0.001, JAUH)),
-            PUTAR,
             DI,
+            PUTAR,
+            ROT,
+            PADA,
+            SIMETRI,
+            PECAH,
+            BENIH,
+            KOLIDER,
             X,
             Y,
             N_,
@@ -238,8 +350,14 @@ static BENDA: &[Perintah] = &[
             k("r", "radius", D(1, 2, 0.002, 10.)),
             k("halus", "smooth", B(1., 8.)),
             k("seg", "seg", B(3., 64.)),
-            PUTAR,
             DI,
+            PUTAR,
+            ROT,
+            PADA,
+            SIMETRI,
+            PECAH,
+            BENIH,
+            KOLIDER,
             X,
             Y,
             N_,
@@ -254,8 +372,14 @@ static BENDA: &[Perintah] = &[
             k("k", "blend", A(0.001, 2.)),
             k("benjol", "bumps", A(0., 0.5)),
             k("segitiga", "triangles", B(100., 20_000.)),
-            PUTAR,
             DI,
+            PUTAR,
+            ROT,
+            PADA,
+            SIMETRI,
+            PECAH,
+            BENIH,
+            KOLIDER,
             X,
             Y,
             N_,
@@ -346,6 +470,8 @@ static LAGU: &[Perintah] = &[
                 ]),
             ),
             k("skala", "scale", Pilih(&["mayor", "minor", "major"])),
+            k("manusiawi", "humanize", A(0., 1.)),
+            k("lapis", "stems", Pilih(&["ya", "yes", "tidak", "no"])),
         ],
     },
     Perintah {
@@ -505,7 +631,17 @@ static EFEK: &[Perintah] = &[
     Perintah {
         id: "efek",
         en: "sfx",
-        kunci: &[],
+        // dengan jenis=: satu baris jadi. Tanpa jenis=: disusun dari baris bunyi
+        kunci: &[
+            k(
+                "jenis",
+                "kind",
+                Pilih(&["slash", "hit", "shatter", "pickup", "dash", "explosion"]),
+            ),
+            k("nada", "pitch", A(0.25, 4.0)),
+            k("durasi", "duration", A(0.05, 3.0)),
+            k("benih", "seed", B(1., 1e9)),
+        ],
     },
     Perintah {
         id: "bunyi",
@@ -525,6 +661,89 @@ static EFEK: &[Perintah] = &[
     },
 ];
 
+static VFX: &[Perintah] = &[Perintah {
+    id: "vfx",
+    en: "vfx",
+    kunci: &[
+        k("gaya", "style", Pilih(&["burst", "fire", "slash", "aura"])),
+        k("warna", "color", Warna),
+        k("inti", "core", Warna),
+        k("frame", "frames", B(1., 32.)),
+        k("ukuran", "size", B(16., 256.)),
+        k("seed", "seed", B(1., 1e9)),
+    ],
+}];
+
+static CEL2D: &[Perintah] = &[
+    Perintah {
+        id: "cel2d",
+        en: "cel2d",
+        kunci: &[
+            k("ukuran", "size", B(32., 512.)),
+            k("frame", "frames", B(1., 32.)),
+            k("fps", "fps", B(1., 60.)),
+            k("garis", "outline", Warna),
+            k("tebal", "thickness", A(0., 12.)),
+        ],
+    },
+    Perintah {
+        id: "oval",
+        en: "oval",
+        kunci: &[
+            w("di", "at", D(2, 2, -200., 200.)),
+            w("r", "r", D(2, 2, 0.5, 200.)),
+            k("putar", "rot", A(-360., 360.)),
+            k("bayang", "shade", Warna),
+            k("bob", "bob", D(2, 2, -100., 100.)),
+            k("sway", "sway", D(2, 2, -100., 100.)),
+            k("vis", "vis", D(2, 2, 0., 32.)),
+            k("tanpa_garis", "no_outline", B(0., 1.)),
+            k("pijar", "glow", B(0., 1.)),
+        ],
+    },
+    Perintah {
+        id: "kapsul",
+        en: "capsule",
+        kunci: &[
+            w("p", "p", D(4, 4, -200., 200.)),
+            w("r", "r", D(2, 2, 0.5, 200.)),
+            k("bayang", "shade", Warna),
+            k("bob", "bob", D(2, 2, -100., 100.)),
+            k("sway", "sway", D(2, 2, -100., 100.)),
+            k("vis", "vis", D(2, 2, 0., 32.)),
+            k("tanpa_garis", "no_outline", B(0., 1.)),
+            k("pijar", "glow", B(0., 1.)),
+        ],
+    },
+    Perintah {
+        id: "poli",
+        en: "poly",
+        kunci: &[
+            w("p", "p", Daerah),
+            k("bayang", "shade", Warna),
+            k("ombak", "wave", D(2, 2, -50., 50.)),
+            k("bob", "bob", D(2, 2, -100., 100.)),
+            k("sway", "sway", D(2, 2, -100., 100.)),
+            k("vis", "vis", D(2, 2, 0., 32.)),
+            k("tanpa_garis", "no_outline", B(0., 1.)),
+            k("pijar", "glow", B(0., 1.)),
+        ],
+    },
+    Perintah {
+        id: "tebas",
+        en: "slash",
+        kunci: &[
+            w("di", "at", D(2, 2, -200., 200.)),
+            w("r", "r", D(2, 2, 1., 200.)),
+            w("busur", "arc", D(2, 2, -360., 360.)),
+            k("bayang", "core", Warna),
+            k("bob", "bob", D(2, 2, -100., 100.)),
+            k("sway", "sway", D(2, 2, -100., 100.)),
+            k("vis", "vis", D(2, 2, 0., 32.)),
+        ],
+    },
+];
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Macam {
     Benda,
@@ -532,6 +751,23 @@ pub enum Macam {
     Lagu,
     Gambar,
     Efek,
+    Vfx,
+    Cel2d,
+}
+
+impl Macam {
+    /// nama jenis aset di laporan JSON
+    pub fn nama(self) -> &'static str {
+        match self {
+            Macam::Benda => "object",
+            Macam::Orang => "character",
+            Macam::Lagu => "song",
+            Macam::Gambar => "art",
+            Macam::Efek => "sfx",
+            Macam::Vfx => "vfx",
+            Macam::Cel2d => "cel2d",
+        }
+    }
 }
 
 pub fn daftar_perintah(m: Macam) -> &'static [Perintah] {
@@ -541,6 +777,8 @@ pub fn daftar_perintah(m: Macam) -> &'static [Perintah] {
         Macam::Lagu => LAGU,
         Macam::Gambar => GAMBAR,
         Macam::Efek => EFEK,
+        Macam::Vfx => VFX,
+        Macam::Cel2d => CEL2D,
     }
 }
 
@@ -567,6 +805,7 @@ pub fn warna_sah(s: &str) -> bool {
 }
 
 pub fn macam(teks: &str) -> Macam {
+    let teks = teks.trim_start_matches('\u{feff}');
     match teks
         .lines()
         .filter_map(|b| tanpa_komentar(b).split_whitespace().next())
@@ -576,6 +815,8 @@ pub fn macam(teks: &str) -> Macam {
         Some("lagu" | "song") => Macam::Lagu,
         Some("gambar" | "art") => Macam::Gambar,
         Some("efek" | "sfx") => Macam::Efek,
+        Some("vfx") => Macam::Vfx,
+        Some("cel2d") => Macam::Cel2d,
         _ => Macam::Benda,
     }
 }
@@ -596,7 +837,7 @@ fn jarak(a: &str, b: &str) -> usize {
     }
     r[b.len()]
 }
-fn saran<'a>(salah: &str, pilihan: impl Iterator<Item = &'a str>) -> String {
+pub fn saran<'a>(salah: &str, pilihan: impl Iterator<Item = &'a str>) -> String {
     pilihan
         .map(|p| (jarak(salah, p), p))
         .min()
@@ -702,6 +943,68 @@ fn periksa(j: Jenis, v: &str) -> Result<(), String> {
                         angka(a, -30., 30.)?;
                     }
                 }
+            }
+        }
+        Kapsul => {
+            let t: Vec<&str> = v.split(';').collect();
+            if t.len() > 64 {
+                return Err("paling banyak 64 bola atau kapsul".into());
+            }
+            for x in t {
+                let d: Vec<&str> = x.split(',').collect();
+                let jari = match d.len() {
+                    4 => 3,
+                    8 => 6,
+                    _ => {
+                        return Err(format!(
+                            "'{x}' harus x,y,z,r (bola) atau ax,ay,az,bx,by,bz,r1,r2 (kapsul)"
+                        ));
+                    }
+                };
+                for (i, a) in d.iter().enumerate() {
+                    if i >= jari {
+                        angka(a, 0.01, 10.)?;
+                    } else {
+                        angka(a, -30., 30.)?;
+                    }
+                }
+            }
+        }
+        Cincin => {
+            let t: Vec<&str> = v.split(';').collect();
+            if t.len() < 2 || t.len() > 64 {
+                return Err("loft butuh 2 sampai 64 cincin rx,rz,y".into());
+            }
+            for x in t {
+                let d: Vec<&str> = x.split(',').collect();
+                if d.len() != 3 && d.len() != 4 {
+                    return Err(format!("cincin '{x}' harus rx,rz,y atau rx,rz,y,zc"));
+                }
+                for (i, a) in d.iter().enumerate() {
+                    angka(a, if i < 2 { 0. } else { -JAUH }, JAUH)?;
+                }
+            }
+        }
+        Daerah => {
+            let p: Vec<&str> = v.split(';').collect();
+            if p.len() < 3 || p.len() > 128 {
+                return Err("poligon butuh 3 sampai 128 titik x,y".into());
+            }
+            for x in p {
+                periksa(D(2, 2, -200., 200.), x)?;
+            }
+        }
+        Tempel => {
+            let (bagian, sisi) = v
+                .rsplit_once('.')
+                .filter(|(b, _)| !b.is_empty())
+                .ok_or_else(|| format!("'{v}' harus bagian.sisi, misalnya badan.top"))?;
+            if !SISI.contains(&sisi) {
+                return Err(format!(
+                    "sisi '{sisi}' dari '{bagian}' tidak ada, yang ada: {}{}",
+                    SISI[..6].join(", "),
+                    saran(sisi, SISI.iter().copied())
+                ));
             }
         }
         Cat => {
@@ -824,6 +1127,9 @@ fn baris_seragam(m: Macam, w: &[&str]) -> Result<String, String> {
             if m == Macam::Benda && p.id == "mat" && posisi == 2 && !warna_sah(t) {
                 return Err(format!("warna '{t}' salah, contoh #8f5a2e"));
             }
+            if m == Macam::Cel2d && p.id != "cel2d" && posisi == 2 && !warna_sah(t) {
+                return Err(format!("warna '{t}' salah, contoh #8f5a2e"));
+            }
             if m == Macam::Benda && p.id == "anim" && posisi >= 2 {
                 let (d, s) = t
                     .split_once(':')
@@ -842,6 +1148,14 @@ fn baris_seragam(m: Macam, w: &[&str]) -> Result<String, String> {
             ));
         }
     }
+    if m == Macam::Cel2d && p.id != "cel2d" && posisi < 2 {
+        return Err(format!("'{}' butuh nama dan warna #rrggbb", w[0]));
+    }
+    if ada.contains(&"putar") && ada.contains(&"rot") {
+        return Err(
+            "pakai salah satu: rotate= (x lalu y lalu z) atau rot= (z lalu y lalu x)".into(),
+        );
+    }
     if m == Macam::Benda && p.id == "anim" && posisi < 3 {
         return Err("anim butuh minimal dua detik:sudut".into());
     }
@@ -850,6 +1164,7 @@ fn baris_seragam(m: Macam, w: &[&str]) -> Result<String, String> {
 
 /// Periksa seluruh resep. Berhasil: resep seragam dengan nomor baris yang sama.
 pub fn seragamkan(teks: &str) -> Result<String, String> {
+    let teks = teks.trim_start_matches('\u{feff}');
     if teks.len() > MAKS_BYTE {
         return Err(format!("resep lebih dari {} KB", MAKS_BYTE / 1024));
     }
@@ -862,13 +1177,13 @@ pub fn seragamkan(teks: &str) -> Result<String, String> {
         .filter(|b| {
             matches!(
                 b.split_whitespace().next(),
-                Some("pohon" | "tree" | "lebur" | "blob")
+                Some("pohon" | "tree" | "lebur" | "blob" | "pahat" | "sculpt")
             )
         })
         .count();
     if berat > MAKS_BERAT {
         return Err(format!(
-            "paling banyak {MAKS_BERAT} pohon dan lebur per resep"
+            "paling banyak {MAKS_BERAT} tree, blob, dan sculpt per resep"
         ));
     }
     let (mut o, mut salah, mut isi) = (vec![], vec![], false);
@@ -896,14 +1211,15 @@ pub fn seragamkan(teks: &str) -> Result<String, String> {
         return Err(salah.join("\n"));
     }
     let hasil = o.join("\n");
-    if m == Macam::Efek && hasil.lines().filter(|b| b.starts_with("bunyi")).count() > MAKS_BUNYI {
-        return Err(format!("paling banyak {MAKS_BUNYI} bunyi per efek"));
+    if m == Macam::Efek {
+        periksa_efek(&hasil)?
     }
     if m == Macam::Lagu {
         periksa_lagu(&hasil)?
     }
     if m == Macam::Benda {
-        periksa_tebal(&hasil)?
+        periksa_tebal(&hasil)?;
+        periksa_berat(&hasil)?
     }
     Ok(hasil)
 }
@@ -944,6 +1260,61 @@ fn periksa_lagu(t: &str) -> Result<(), String> {
     }
     if bar as f64 * 240. / bpm > 300. {
         return Err("lagu lebih dari 5 menit".into());
+    }
+    Ok(())
+}
+/// dua cara menulis efek suara tidak boleh bercampur
+fn periksa_efek(t: &str) -> Result<(), String> {
+    let baris = |awal: &'static str| {
+        t.lines()
+            .enumerate()
+            .filter(move |(_, b)| b.split(' ').next() == Some(awal))
+    };
+    if baris("bunyi").count() > MAKS_BUNYI {
+        return Err(format!("paling banyak {MAKS_BUNYI} bunyi per efek"));
+    }
+    let Some((no, _)) = baris("efek").find(|(_, b)| b.contains(" jenis=")) else {
+        return match baris("efek").find(|(_, b)| b.contains('=')) {
+            Some((no, _)) => Err(format!(
+                "baris {}: pitch=, duration=, dan seed= hanya untuk sfx dengan kind=",
+                no + 1
+            )),
+            None => Ok(()),
+        };
+    };
+    if let Some((b, _)) = baris("bunyi").next() {
+        return Err(format!(
+            "baris {}: tone tidak bisa digabung dengan sfx kind= di baris {}. Hapus kind= atau semua tone",
+            b + 1,
+            no + 1
+        ));
+    }
+    match baris("efek").nth(1) {
+        Some((b, _)) => Err(format!(
+            "baris {}: satu file hanya untuk satu sfx. Tulis sfx lain di file sendiri",
+            b + 1
+        )),
+        None => Ok(()),
+    }
+}
+/// batas untuk hal yang mahal kalau diulang di banyak baris
+fn periksa_berat(t: &str) -> Result<(), String> {
+    let (mut pecahan, mut tekstur) = (0., 0);
+    for w in t.lines().flat_map(str::split_whitespace) {
+        if let Some(v) = w.strip_prefix("pecah=") {
+            pecahan += v.parse().unwrap_or(0.)
+        }
+        tekstur += w.starts_with("tekstur=") as usize
+    }
+    if pecahan > MAKS_PECAHAN as f64 {
+        return Err(format!(
+            "paling banyak {MAKS_PECAHAN} potongan fracture per resep"
+        ));
+    }
+    if tekstur > MAKS_TEKSTUR {
+        return Err(format!(
+            "paling banyak {MAKS_TEKSTUR} bahan dengan tex= per resep"
+        ));
     }
     Ok(())
 }

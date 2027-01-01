@@ -121,11 +121,14 @@ fn jenis_hasil(nama: &str) -> Option<&'static str> {
 }
 
 fn laporan(nama: &str, resep: String, l: Result<Laporan, String>) -> Value {
+    let jenis = crate::tabel::macam(&resep).nama();
     match l {
         Ok(l) => {
-            json!({"name": nama, "recipe": resep, "ok": true, "summary": l.ringkas, "warnings": l.peringatan, "files": l.file, "frames": l.frames})
+            json!({"name": nama, "recipe": resep, "kind": jenis, "ok": true, "summary": l.ringkas, "warnings": l.peringatan, "files": l.file, "frames": l.frames, "sheetFrames": l.frame_lembar})
         }
-        Err(e) => json!({"name": nama, "recipe": resep, "ok": false, "error": e, "files": []}),
+        Err(e) => {
+            json!({"name": nama, "recipe": resep, "kind": jenis, "ok": false, "error": e, "files": []})
+        }
     }
 }
 
@@ -251,7 +254,7 @@ fn simpan_gambar(proyek: &Proyek, nama: &str, b: &Value) -> Balasan {
             },
         );
     }
-    let hasil = lukis::susun(nama, b).and_then(|s| {
+    let hasil = lukis::susun(nama, b, &proyek.root).and_then(|s| {
         let l = proyek.simpan_lukisan(nama, &s)?;
         let tepi = if b["smooth"] == json!(true) {
             lukis::buka(&s.resep, &proyek.root)?["outlineCels"].take()

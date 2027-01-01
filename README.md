@@ -43,8 +43,12 @@ What you paint is kept in `name.tangan.aseprite` and appears in the recipe as on
 | 3D object, animal, prop | `mat` | GLB, LODs, sprite PNG | `tong`, `peti`, `kucing`, `robot` |
 | Cartoon character (idle, walk, run, jump, punch, wave) | `character` | GLB, sprite PNG | `budi` |
 | 2D icon, button, tile, pixel art animation with layers, palette and tags | `art` | PNG, `.aseprite`, JSON | `hati`, `tombol`, `rumput`, `koin_putar`, `slime` |
+| 2D visual effect flipbook | `vfx` | PNG, JSON | |
+| Smooth inked 2D sprite animation | `cel2d` | PNG, JSON | |
 | Sound effect | `sfx` | WAV | `koin`, `lompat`, `ledakan` |
 | Music loop | `song` | WAV | `tema` |
+
+Colors and numbers shared by a whole project go in `game.dna` (`palette wall=#555d6b`) and are used in any recipe as `$wall`.
 
 ## Command line
 
@@ -69,7 +73,7 @@ PNG and WAV files import directly. For `.glb` models, install the `com.unity.clo
 
 ## Limits
 
-Low-poly and cartoon style only, with flat colors (no image textures). 2D art recipes are built from simple shapes; detail is painted by hand in the studio. Animals and objects are animated by rotating or moving separate parts, without skinning. No time limit on builds.
+Low-poly and cartoon style only, with flat colors or five built-in procedural textures (no custom image textures). 2D art recipes are built from simple shapes; detail is painted by hand in the studio. Animals and objects are animated by rotating or moving separate parts, without skinning. No time limit on builds.
 
 ## Contributing
 

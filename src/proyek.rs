@@ -79,7 +79,9 @@ impl Proyek {
         if let Some(isi) = &s.tangan {
             tulis(&tangan, isi)?
         }
-        let l = bangun::bangun_dari(nama, &s.resep, &self.root, &tmp.0)?;
+        // lukisannya ada di folder sementara, tapi game.dna tetap dari folder proyek
+        let jadi = crate::dna::terapkan(&s.resep, &self.root)?;
+        let l = bangun::bangun_dari(nama, &jadi, &self.root, &tmp.0)?;
         let pindah = |dari: &str, ke: &Path| {
             std::fs::rename(tmp.0.join(dari), ke)
                 .map_err(|e| format!("tidak bisa menyimpan {}: {e}", ke.display()))

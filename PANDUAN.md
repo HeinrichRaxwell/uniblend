@@ -1,28 +1,31 @@
 Satu perintah per baris: `perintah nama [bahan] kunci=nilai`. Meter, sumbu y ke atas. `# ` = komentar. Kata kunci Indonesia juga diterima.
+Gaya bersama satu proyek: file `game.dna` di folder resep, isinya `nama=nilai` (`palette wall=#555d6b accent=#00e5ff wear=.3`). Pakai `$wall`, `$wear` di resep apa pun
 BENDA
-mat nama #rrggbb roughness=0..1 metallic=0..1
+mat nama #rrggbb roughness=0..1 metallic=0..1 emissive=#rrggbb tex=concrete|metal|wood|brick|stone wear=0..1
+box nama bahan size=x,y,z bevel=
 lathe nama bahan p=r,y;r,y (smooth=2 melengkung, thickness=kulit, arc=derajat, seg)
 band nama bahan follow=nama_lathe y=daftar width= : gelang
-box nama bahan size=x,y,z bevel=
 arch nama bahan radius= length= thickness= seg= : setengah silinder
-cut nama size=x,y,z at=x,y,z : potong kotak dari bagian itu
-tree nama kulit leaves=bahan seed= trunk= crown=x,y,z center=x,y,z clumps= leaf_radius= triangles=
 extrude nama bahan p=x,y;x,y;x,y depth= : garis luar (tidak bersilangan) ditebalkan sepanjang z. Untuk atap pelana, pedang, papan
 pipe nama bahan path=x,y,z;x,y,z radius=r atau r_awal,r_ujung smooth=4 seg= : pipa, tali, ekor, tanduk
+loft nama bahan p=rx,rz,y;rx,rz,y seg= thick= jagged= teeth= : cincin lonjong dari bawah ke atas; thick = berongga, jagged = tepi sobek. Untuk jubah, tudung, rok
 blob nama bahan pieces=x,y,z,r;x,y,z,r,x,y,z,r blend= bumps= triangles= : bola (4 angka) dan kerucut (8 angka) yang melebur. Untuk hewan, batu, awan. Jari-jari minimal 0.03
-rotate=x,y,z : putar atau miringkan bentuk (derajat) sebelum dipindah
-Taruh dan salin: at=x,y,z x=daftar y=daftar n=jumlah melingkar
-hinge nama at=x,y,z axis=x|y|z parts=daftar
-anim nama hinge=nama detik:derajat detik:derajat ...
-sprite nama_anim frames= size= camera=putar,tunduk colors=
+sculpt nama bahan p=x,y,z,r;ax,ay,az,bx,by,bz,r1,r2 cut=(sama) shell= blend= triangles= : seperti blob, tapi bisa berongga dan dicekungkan. Urutan 8 angkanya beda
+tree nama kulit leaves=bahan seed= trunk= crown=x,y,z center=x,y,z clumps= leaf_radius= triangles=
+cut nama size=x,y,z at=x,y,z rotate= : potong kotak dari bagian itu
+Semua bentuk: rotate=x,y,z (derajat, sumbu x dulu lalu y lalu z; rot= urutannya z,y,x) at=x,y,z x=daftar y=daftar n=jumlah melingkar
+Kecuali tree dan band: on=bagian.top|bottom|left|right|front|back (menempel, at= jadi geseran) symmetry=x|z|xz fracture=2..24 seed= (jadi nama_p0, nama_p1, ...; bagian yang dipecah tidak bisa di-cut) collider=mesh
+hinge nama at=x,y,z axis=x|y|z parts=daftar parent=engsel_induk
+anim nama hinge=nama ease=linear|in|out|inout|snap detik:derajat detik:derajat ...
+sprite nama_anim frames= size= camera=putar,tunduk colors= : lembar .png, _normal.png untuk cahaya 2D, .json
+GERAK BENDA DAN HEWAN: badan dan kaki sebagai bagian terpisah, satu hinge per kaki, lalu beberapa baris anim bernama sama jadi satu klip
+anim jalan hinge=kaki_depan 0:-25 .5:25 1:-25
+anim jalan hinge=badan type=move 0:0 .25:.03 .5:0   (nilai = meter sepanjang axis)
 KARAKTER (file sendiri)
 character nama head= jaw= nose= eyes= brows= shoulders= weight= legs= (0.5..2, bawaan 1) hair=messy|buzz|bob|curly|bald
 color skin= hair= shirt= pants= shoes= eyes=
 motion idle walk run jump punch wave
 sprite walk frames=8 size=96
-GERAK BENDA DAN HEWAN: badan dan kaki sebagai bagian terpisah, satu hinge per kaki, lalu beberapa baris anim bernama sama jadi satu klip
-anim jalan hinge=kaki_depan 0:-25 .5:25 1:-25
-anim jalan hinge=badan type=move 0:0 .25:.03 .5:0   (nilai = meter sepanjang axis)
 GAMBAR 2D (file sendiri): ikon, tombol, tile. Piksel, (0,0) kiri atas
 art nama size=64 atau size=lebar,tinggi frames=1 outline=#rrggbb smooth=0|1
 rect color= at=x,y size=w,h radius=    circle color= at=x,y radius=r atau rx,ry
@@ -35,11 +38,18 @@ palette colors=#rrggbb,#rrggbb strict=0|1 : strict menolak warna di luar palet
 tag nama frames=dari,sampai direction=forward|reverse|pingpong ms=   art ms=100 = lama frame, atau satu angka per frame: ms=100,80,200
 layer nama file=aset.tangan.aseprite : lukisan tangan user dari studio. Jangan hapus atau isi bentuk; taruh bentuk di layer lain
 Hasil: .png (lembar mendatar), .aseprite (layer, palet, tag; bisa dibuka di Aseprite), .json
-EFEK SUARA (file sendiri)
-sfx nama
-tone wave=square|sine|saw|triangle|noise freq=300,900 (meluncur) time= vol=0..1 start= decay=
+SPRITE HALUS BERGARIS TINTA (file sendiri): koordinat 0..100, (0,0) kiri atas
+cel2d nama size=128 frames=8 fps=12 outline=#rrggbb thickness=2.6
+oval nama #rrggbb at=x,y r=rx,ry rot=    capsule nama #rrggbb p=x1,y1,x2,y2 r=r1,r2
+poly nama #rrggbb p=x,y;x,y;x,y wave=jarak,fase    slash nama #rrggbb at=x,y r=luar,dalam arc=dari,sampai core=#rrggbb
+Semua bentuk: bob=jarak,fase (naik turun) sway=jarak,fase (kiri kanan) vis=dari,sampai (frame dari 0). Selain slash: shade=#rrggbb no_outline=1 glow=1
+EFEK GAMBAR (file sendiri, satu baris)
+vfx nama style=burst|fire|slash|aura color=#rrggbb core=#rrggbb frames=8 size=64 seed=
+EFEK SUARA (file sendiri), pilih satu cara
+sfx nama kind=slash|hit|shatter|pickup|dash|explosion pitch=.25..4 duration= seed=
+atau `sfx nama` lalu baris: tone wave=square|sine|saw|triangle|noise freq=300,900 (meluncur) time= vol=0..1 start= decay=
 MUSIK (file sendiri)
-song bpm= key=D scale=major|minor
+song bpm= key=D scale=major|minor humanize=0..1 stems=yes (tambahan _calm, _combat, _boss)
 chords 1 5 6 4 (satu per bar)
 melody 8 langkah per bar (- tahan, . diam, | hiasan)
 pluck, bass, pad 16 langkah: angka = nada akor, . = diam

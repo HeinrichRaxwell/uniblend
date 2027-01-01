@@ -190,7 +190,7 @@ fn alat() -> Value {
     json!([
         alat(
             "buat",
-            "Tulis resep dan buat asetnya: model 3D, karakter, gambar 2D, musik, atau efek suara. Balasan: OK, atau GAGAL dan nomor baris.",
+            "Tulis resep dan buat asetnya: model 3D, karakter, gambar 2D, flipbook vfx, sprite cel2d, musik, atau efek suara. Balasan: OK, atau GAGAL dan nomor baris.",
             json!({"nama":s("a-z, 0-9, _"),"resep":s("isi resep lengkap"),"timpa":b("timpa aset bernama sama")}),
             &["nama", "resep"]
         ),
@@ -202,8 +202,8 @@ fn alat() -> Value {
         ),
         alat(
             "lihat",
-            "Resep dan ukuran aset. gambar=true memberi PNG kecil.",
-            json!({"nama":s("aset"),"gambar":b("minta gambar (memakan token)"),"dari":{"type":"string","enum":["depan","samping","atas","putar"]}}),
+            "Resep dan ukuran aset. gambar=true memberi PNG kecil (dari='grid' memberi 4 sudut sekaligus).",
+            json!({"nama":s("aset"),"gambar":b("minta gambar (memakan token)"),"dari":{"type":"string","enum":["depan","samping","belakang","atas","putar","grid"]}}),
             &["nama"]
         ),
         alat(

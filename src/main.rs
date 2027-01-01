@@ -8,7 +8,7 @@ const BANTUAN: &str = "uniblend - aset game dari resep teks
   uniblend                                             (atau klik dua kali) buka studio
   uniblend buat <file.resep> [--ke FOLDER] [--rinci]   buat semua hasil
   uniblend cek <file.resep>                            periksa saja, tanpa menulis
-  uniblend lihat <file.resep> --png FILE [--dari depan|samping|atas|putar]
+  uniblend lihat <file.resep> --png FILE [--dari depan|samping|belakang|atas|putar|grid]
   uniblend ubah <file.resep> NAMA.KUNCI=NILAI...       ganti nilai
   uniblend contoh [NAMA]                               daftar contoh, atau isinya
   uniblend studio [--root FOLDER] [--port 7878]        buka studio di browser
