@@ -26,7 +26,7 @@ terrain rumput color=#5fa844 texture=grass edge=grass depth=4 shade=2
 
 Dari satu atau dua bahan jadi 47 ubin yang semuanya bersambung (`tiles=16` untuk jalan atau pagar selebar satu petak). Contohnya: `padang`, `tebing` (platformer, dengan `cap`), `jalan`. Pakai `from=nama` sebagai ganti `color=`/`texture=` untuk mengisi dengan aset `art` berukuran sama di folder yang sama, termasuk lukisan tangannya; frame berikutnya jadi variasi. Buat ulang tileset setelah aset itu berubah.
 
-- **Godot 4**: taruh `nama.tres` dan `nama.png` di satu folder (jalur gambarnya relatif), pakai `.tres` sebagai TileSet, lalu lukis dengan terrain-nya. Ubin `base` tidak punya terrain: taruh sebagai ubin biasa. Belum ada bentuk tabrakan.
+- **Godot 4**: taruh `nama.tres` dan `nama.png` di satu folder (jalur gambarnya relatif), pakai `.tres` sebagai TileSet, lalu lukis dengan terrain-nya. Ubin `base` tidak punya terrain: taruh sebagai ubin biasa. Bentuk tabrakan hanya ada di ekspor Godot (di bawah), untuk tileset platformer.
 - **Mesin lain**: di `nama.json`, jumlahkan `bits` tetangga yang terisi (n=1, ne=2, e=4, se=8, s=16, sw=32, w=64, nw=128). `index[jumlah]` adalah nomor ubin; kolom = nomor % `columns`, baris = nomor / `columns`. Tambah `variation_step` × k untuk variasi ke-k. `base` adalah ubin dasar, atau null.
 
 ## Pasang
@@ -73,6 +73,25 @@ uniblend lihat slime.resep --teks             # pikselnya sebagai teks
 ```
 
 `gaya` menulis `gaya.json` di folder resep. Sesudahnya `periksa` juga menyebut bagian yang menyimpang dari gaya proyek. Hasil kosong bukan bukti gambarnya bagus: pemeriksa ini memilih diam kalau ragu.
+
+## Ekspor ke Godot 4
+
+```bash
+uniblend ekspor game-saya --ke aset --target godot          # semua resep di game-saya
+uniblend ekspor game-saya slime peti --ke aset --target godot
+```
+
+`--ke` dihitung dari folder resep dan harus ada di dalamnya, jadi simpan resep di proyek Godot (atau di atasnya). Tiap aset menjadi satu folder, misalnya `aset/slime/`:
+
+- `art`, `vfx`, `cel2d`: `.tscn` berisi `AnimatedSprite2D`, satu animasi per tag (`default` kalau tanpa tag), lengkap dengan durasi, ulangan, reverse, dan pingpong.
+- Benda dan karakter: `.glb`; klip yang menyambung berulang, `collider=mesh` menjadi benda statis. Baris `sprite` menjadi `_sprite.tscn` dengan normal map. File `_lod` tidak ikut karena Godot membuatnya sendiri.
+- `tileset`: `.tscn` berisi `TileMapLayer` dengan terrain. Tileset ber-`cap` tanpa `base` juga punya tabrakan rata.
+- `song`: `.wav` dengan titik ulang. Dengan `stems=yes` ada `.tres` `AudioStreamSynchronized`: calm 0 dB, combat dan boss -60 dB. Masing-masing campuran penuh, jadi tukar volumenya, jangan dijumlahkan.
+- `sfx`: `.tres` `AudioStreamRandomizer` dengan sedikit variasi nada.
+
+Filter nearest untuk `art` dan sprite dari 3D, linear untuk `smooth=1`, `vfx`, dan `cel2d`. Titik asal di kaki untuk `art` bertag, `cel2d`, dan sprite dari 3D; di tengah untuk `art` lain, `vfx`, dan kamera yang menunduk lebih dari 60 derajat. Semua berulang kecuali nama sekali jalan (serang, lompat, mati, buka, attack, jump, ...) serta `vfx` `burst` dan `slash`.
+
+Ekspor lagi setelah mengubah resep: hanya file yang berubah yang ditulis, file yang tidak dipakai lagi dibuang, dan uid tetap, jadi scene Anda tidak rusak. Catatannya di `uniblend.json`; ikutkan di git, jangan diubah. `.tscn` yang Anda ubah tidak pernah ditimpa, sedangkan `.tres` yang diubah akan tertimpa kalau asetnya berubah. File buatan Godot (`.import`, tekstur dari GLB) tidak disentuh.
 
 ## Pakai dengan AI agent
 

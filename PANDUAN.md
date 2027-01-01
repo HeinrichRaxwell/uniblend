@@ -59,3 +59,4 @@ chords 1 5 6 4 (satu per bar)
 melody 8 langkah per bar (- tahan, . diam, | hiasan)
 pluck, bass, pad 16 langkah: angka = nada akor, . = diam
 drum 16 langkah: k s h .
+EKSPOR GODOT: ekspor target=godot. Tag, anim, dan sprite berulang, kecuali namanya gerak sekali jalan (attack, jump, hit, die, open, serang, lompat, mati, buka)
