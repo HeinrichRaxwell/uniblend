@@ -3,6 +3,8 @@ use std::process::{Command, Stdio};
 use uniblend::bangun::{self, CONTOH, PANDUAN};
 use uniblend::gaya::Gaya;
 use uniblend::kritik;
+use uniblend::mesin::Target;
+use uniblend::proyek::Proyek;
 use uniblend::studio::Studio;
 
 const BANTUAN: &str = "uniblend - aset game dari resep teks
@@ -15,6 +17,8 @@ const BANTUAN: &str = "uniblend - aset game dari resep teks
   uniblend periksa <file.resep>                        kritik terukur untuk art
   uniblend gaya <file.resep>...                        pelajari gaya proyek dari art yang disetujui
   uniblend ubah <file.resep> NAMA.KUNCI=NILAI...       ganti nilai
+  uniblend ekspor <folder> [ASET...] --ke FOLDER [--target mentah|godot]
+                                                       salin aset (bawaan: semua) ke FOLDER di dalam <folder>
   uniblend contoh [NAMA]                               daftar contoh, atau isinya
   uniblend studio [--root FOLDER] [--port 7878]        buka studio di browser
   uniblend panduan                                     bahasa resep
@@ -129,6 +133,7 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
     a.retain(|x| x != "--rinci");
     let kotak = opsi(&mut a, "--kotak")?;
     let kecil = opsi(&mut a, "--kecil")?;
+    let target = opsi(&mut a, "--target")?;
     let teks = a.iter().any(|x| x == "--teks");
     a.retain(|x| x != "--teks");
     if let Some(x) = a
@@ -219,6 +224,24 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
             let l = bangun::cek_dari(&nama, &baru, asal(&p)).map_err(gagal)?;
             std::fs::write(&p, baru).map_err(|e| (4, format!("{p}: {e}")))?;
             println!("{}", l.ringkas);
+        }
+        "ekspor" => {
+            let folder = PathBuf::from(satu(&a)?);
+            let ke = ke.ok_or((2, "ekspor butuh --ke FOLDER".to_string()))?;
+            let target = Target::baca(target.as_deref().unwrap_or("")).map_err(|e| (2, e))?;
+            if !folder.is_dir() {
+                return Err((4, format!("folder {} tidak ada", folder.display())));
+            }
+            let p = Proyek::buka(&folder).map_err(|e| (4, e))?;
+            let nama = if a.len() > 1 {
+                a[1..].to_vec()
+            } else {
+                p.daftar()
+            };
+            if nama.is_empty() {
+                return Err((1, format!("GAGAL tidak ada resep di {}", folder.display())));
+            }
+            println!("{}", p.ekspor(&nama, &ke, target).map_err(gagal)?.ringkas());
         }
         "contoh" => match a.first() {
             None => {

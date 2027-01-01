@@ -1,5 +1,6 @@
 //! Server MCP lewat stdio: satu pesan JSON-RPC per baris. Stdout hanya untuk pesan MCP.
 use crate::bangun::{self, CONTOH, Laporan, PANDUAN};
+use crate::mesin::Target;
 use crate::proyek::Proyek;
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
@@ -137,11 +138,14 @@ impl Server {
     }
 
     fn ekspor(&self, a: &Value) -> Result<Vec<Value>, String> {
-        let (ke, file) = self.proyek.ekspor(&daftar(a, "nama")?, wajib(a, "ke")?)?;
-        Ok(vec![teks(format!(
-            "OK diekspor ke {ke}: {}",
-            file.join(", ")
-        ))])
+        let target = Target::baca(a["target"].as_str().unwrap_or(""))?;
+        let e = self
+            .proyek
+            .ekspor(&daftar(a, "nama")?, wajib(a, "ke")?, target)?;
+        Ok(vec![teks(match target {
+            Target::Mentah => format!("OK diekspor ke {}: {}", e.ke, e.file.join(", ")),
+            Target::Godot => e.ringkas(),
+        })])
     }
 }
 
@@ -225,8 +229,8 @@ fn alat() -> Value {
         ),
         alat(
             "ekspor",
-            "Buat ulang aset ke folder lain di dalam proyek, misalnya Assets/Aset di Unity.",
-            json!({"nama":l("aset"),"ke":s("folder relatif terhadap --root")}),
+            "Buat ulang aset ke folder lain di dalam proyek. target=godot: siap pakai di Godot 4 (.tscn/.tres per aset); ekspor lagi setelah mengubah aset.",
+            json!({"nama":l("aset"),"ke":s("folder relatif terhadap --root"),"target":{"type":"string","enum":["mentah","godot"]}}),
             &["nama", "ke"]
         ),
         alat(

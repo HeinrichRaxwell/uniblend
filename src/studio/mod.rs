@@ -2,6 +2,7 @@
 //! Server HTTP kecil yang hanya mendengarkan di 127.0.0.1.
 use crate::bangun::{self, CONTOH, Laporan};
 use crate::lukis;
+use crate::mesin::Target;
 use crate::proyek::Proyek;
 use crate::pustaka;
 use crate::tabel;
@@ -278,8 +279,17 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                     Some(l) => l.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
                     None => vec![nama],
                 };
-                return match proyek.ekspor(&banyak, &teks("to")) {
-                    Ok((ke, file)) => json_balas(json!({"ok": true, "to": ke, "files": file})),
+                let hasil = Target::baca(&teks("target"))
+                    .and_then(|t| proyek.ekspor(&banyak, &teks("to"), t));
+                return match hasil {
+                    Ok(e) => json_balas(json!({
+                        "ok": true,
+                        "to": e.ke,
+                        "files": e.file,
+                        "written": e.ditulis,
+                        "removed": e.dihapus,
+                        "notes": e.catatan,
+                    })),
                     Err(e) => galat(400, &e),
                 };
             }

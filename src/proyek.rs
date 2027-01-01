@@ -3,6 +3,7 @@
 use crate::bangun::{self, Laporan};
 use crate::gaya::Gaya;
 use crate::kritik::{self, Temuan};
+use crate::mesin::{Ekspor, MANIFES, Target};
 use std::path::{Component, Path, PathBuf};
 
 pub struct Proyek {
@@ -96,11 +97,18 @@ impl Proyek {
     }
 
     /// buat ulang beberapa aset ke folder lain di dalam proyek
-    pub fn ekspor(&self, nama: &[String], ke: &str) -> Result<(String, Vec<String>), String> {
+    pub fn ekspor(&self, nama: &[String], ke: &str, target: Target) -> Result<Ekspor, String> {
         if nama.is_empty() {
             return Err("'nama' belum ada".into());
         }
+        if target == Target::Godot {
+            return crate::mesin::ekspor(self, nama, ke);
+        }
         let tujuan = self.di_dalam(ke)?;
+        // satu-satunya nama yang hasilnya bisa menimpa manifes ekspor mesin
+        if nama.iter().any(|n| n == "uniblend") && crate::mesin::punya_manifes(&tujuan) {
+            return Err(format!("aset 'uniblend' akan menimpa {MANIFES} di '{ke}'"));
+        }
         // semua dibaca dulu, supaya tidak ada yang tersalin setengah
         let resep = nama
             .iter()
@@ -111,7 +119,12 @@ impl Proyek {
             file.extend(bangun::bangun_dari(n, &r, &tujuan, &self.root)?.file)
         }
         let tampil = tujuan.strip_prefix(&self.root).unwrap_or(&tujuan);
-        Ok((tampil.display().to_string(), file))
+        Ok(Ekspor {
+            ke: tampil.display().to_string(),
+            ditulis: file.clone(),
+            file,
+            ..Default::default()
+        })
     }
 
     /// kritik terukur untuk gambar 2D; ikut menilai gaya kalau proyek punya `gaya.json`
@@ -137,7 +150,7 @@ impl Proyek {
     }
 
     /// folder di dalam proyek; `..`, jalur mutlak, dan symlink yang keluar ditolak
-    fn di_dalam(&self, rel: &str) -> Result<PathBuf, String> {
+    pub(crate) fn di_dalam(&self, rel: &str) -> Result<PathBuf, String> {
         let p = Path::new(rel);
         let keluar = || format!("'{rel}' di luar folder proyek {}", self.root.display());
         if p.components()

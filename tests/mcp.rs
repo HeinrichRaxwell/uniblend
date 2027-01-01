@@ -121,6 +121,23 @@ fn alur_lengkap() {
     for r in &r[6..] {
         assert!(galat(r), "{r}");
     }
+
+    let godot = json!({"nama":["kotak"],"ke":"gd","target":"godot"});
+    let r = kirim(
+        &root,
+        &[
+            panggil(1, "ekspor", godot.clone()),
+            panggil(2, "ekspor", godot),
+            panggil(
+                3,
+                "ekspor",
+                json!({"nama":["kotak"],"ke":"gd","target":"unity"}),
+            ),
+        ],
+    );
+    assert!(teks(&r[0]).contains("ditulis: kotak/kotak.glb"), "{}", r[0]);
+    assert!(teks(&r[1]).contains("0 file ditulis, 1 sama"), "{}", r[1]);
+    assert!(galat(&r[2]) && root.join("gd/uniblend.json").exists());
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(std::env::temp_dir(), root.join("keluar")).unwrap();
