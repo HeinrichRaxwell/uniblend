@@ -1,5 +1,6 @@
 //! Musik dari pola: akor + pola -> not -> WAV yang nyambung saat diulang (+ opsional adaptive stems).
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::f64::consts::TAU;
 
 pub const SR: usize = 44100;
@@ -36,7 +37,9 @@ pub fn buat(t: &str, ke: &str) -> Result<String, String> {
     if ada_lapis && let Some(stem) = ke.strip_suffix(".wav") {
         // kerasnya tidak boleh melebihi versi lengkap, supaya melodinya tidak melompat
         // lebih keras saat game berpindah ke suasana tanpa drum
-        for m in ["calm", "combat", "boss"] {
+        // combat isinya sama dengan versi lengkap
+        std::fs::copy(ke, format!("{stem}_combat.wav")).map_err(|e| e.to_string())?;
+        for m in ["calm", "boss"] {
             buat_mode(t, &format!("{stem}_{m}.wav"), m, gain)?;
         }
         ringkas.push_str(" (+3 adaptive stems: calm, combat, boss)");
@@ -232,6 +235,7 @@ pub fn bunyikan(t: &str, mode: &str, hanya: Option<&str>) -> Result<(Vec<f64>, u
             (akar + skala[d.rem_euclid(7) as usize] + 12 * (d.div_euclid(7) + ok) - 9) as f64 / 12.,
         )
     };
+    let mut simpanan: HashMap<(u8, u64, u64), Vec<f64>> = HashMap::new();
     let mut bunyi = |mulai: usize, f: f64, pj: f64, jenis: u8, v: f64| {
         banyak += 1;
         nomor.set(nomor.get() + 1);
@@ -251,14 +255,14 @@ pub fn bunyikan(t: &str, mode: &str, hanya: Option<&str>) -> Result<(Vec<f64>, u
         };
         let n = ((pj + 0.12) * sr as f64) as usize;
         let mut acak = 22222u32;
-        for i in 0..n {
+        let mut gelombang = |i: usize| {
             let t = i as f64 / sr as f64;
             let env = (t / 0.006).min(1.)
                 * (-t.min(pj) * [2.2, 3.5, 1.2][jenis.min(2) as usize]).exp()
                 // lepasnya mulai dari keras terakhir, jadi tidak ada lompatan
                 * (1. - (t - pj) / 0.12).clamp(0., 1.);
             let ujung = ((pj + 0.12 - t) / 0.03).min(1.);
-            let s = match jenis {
+            match jenis {
                 0 => {
                     let mut a = 0.;
                     for h in [1., 3., 5.] {
@@ -283,7 +287,17 @@ pub fn bunyikan(t: &str, mode: &str, hanya: Option<&str>) -> Result<(Vec<f64>, u
                         * (-t * if j == 4 { 20. } else { 70. }).exp()
                         * ujung
                 }
-            };
+            }
+        };
+        // pola mengulang not yang sama puluhan kali, jadi gelombangnya dihitung sekali saja
+        let kunci = (jenis, f.to_bits(), pj.to_bits());
+        if !simpanan.contains_key(&kunci) {
+            if simpanan.len() >= 128 {
+                simpanan.clear()
+            }
+            simpanan.insert(kunci, (0..n).map(&mut gelombang).collect());
+        }
+        for (i, s) in simpanan[&kunci].iter().enumerate() {
             o[(mulai + i) % total] += s * v
         }
     }; // ekor bunyi dibungkus ke awal supaya loop nyambung
