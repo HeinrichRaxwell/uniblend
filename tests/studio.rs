@@ -124,7 +124,8 @@ fn alur_studio_dan_penjagaannya() {
         "/app.js",
         "/penampil.js",
         "/lukis.js",
-        "/lukis.css",
+        "/gaya.css",
+        "/ikon.js",
         "/api/examples",
         "/api/folder",
     ] {
@@ -186,5 +187,73 @@ fn alur_studio_dan_penjagaannya() {
         post(p, "/api/build", json!({"name":"../x","recipe":resep})).0,
         400
     );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn pustaka_mengelola_aset_tanpa_menghapus_permanen() {
+    let root = std::env::temp_dir().join(format!("uniblend-pustaka-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let s = Studio::baru(&root, 0).unwrap();
+    let p = s.alamat().port();
+    std::thread::spawn(move || s.jalan());
+    let doc = json!({"name":"a","version":null,"source":"art a\n","width":8,"height":8,"ms":[100],"frameMap":[0],
+        "outline":null,"tags":[],"layers":[{"name":"poles","cels":[cel(8, 8, 5)]}]});
+    assert_eq!(post(p, "/api/art", doc).0, 200);
+    let atur = |v: Value| post(p, "/api/manage", v);
+    let nama = || -> Vec<String> {
+        let v: Value = serde_json::from_slice(&get(p, "/api/library").1).unwrap();
+        let mut n: Vec<String> = v
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["name"].as_str().unwrap().into())
+            .collect();
+        n.sort();
+        n
+    };
+    let gambar = std::fs::read(root.join("a.png")).unwrap();
+    assert_eq!(get(p, "/api/thumb?name=a").0, 200);
+    assert_eq!(
+        get(p, "/api/thumb?example=koin").0,
+        404,
+        "suara tidak punya sampul"
+    );
+
+    assert_eq!(
+        atur(json!({"action":"duplicate","name":"a","to":"b"})).0,
+        200
+    );
+    assert_eq!(
+        atur(json!({"action":"duplicate","name":"a","to":"b"})).0,
+        400,
+        "tidak menimpa"
+    );
+    assert_eq!(atur(json!({"action":"rename","name":"a","to":"c"})).0, 200);
+    assert_eq!(nama(), ["b", "c"]);
+    assert!(!root.join("a.png").exists() && !root.join("a.tangan.aseprite").exists());
+    assert_eq!(
+        std::fs::read(root.join("c.png")).unwrap(),
+        gambar,
+        "lukisan ikut pindah"
+    );
+
+    let (_, r) = atur(json!({"action":"delete","name":"c"}));
+    assert_eq!(nama(), ["b"]);
+    assert_eq!(atur(json!({"action":"restore","trash":r["trash"]})).0, 200);
+    assert_eq!(nama(), ["b", "c"]);
+    assert_eq!(std::fs::read(root.join("c.png")).unwrap(), gambar);
+    for t in ["../b-1", "b", "x-1", "..-1"] {
+        assert_eq!(atur(json!({"action":"restore","trash":t})).0, 400, "{t}");
+    }
+    assert_eq!(
+        atur(json!({"action":"rename","name":"b","to":"../x"})).0,
+        400
+    );
+    assert_eq!(
+        post(p, "/api/export", json!({"names":["b","c"],"to":"keluar"})).0,
+        200
+    );
+    assert!(root.join("keluar/b.png").exists() && root.join("keluar/c.png").exists());
     std::fs::remove_dir_all(&root).unwrap();
 }

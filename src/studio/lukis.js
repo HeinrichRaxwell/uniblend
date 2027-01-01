@@ -82,37 +82,6 @@ async function bongkar(s) {
   return cel;
 }
 
-const IKON = {
-  pensil: '.........##.|........#.##|.......#.#.#|......#...#.|.....#...#..|....#...#...|...#...#....|..#...#.....|.##..#......|.#.##.......|.###........|............',
-  hapus: '............|......###...|.....#...#..|....#.....#.|...#.....##.|..#.....##..|.##....##...|.###..##....|..#####.....|...###......|............|.##########.',
-  ember: '....#.......|...#.#......|...#..#.....|...##..#....|..#.#...#...|.#..#....#..|#.........#.|##########.#|.########..#|..######...#|...####.....|....##......',
-  pipet: '........##..|.......####.|.....#.####.|......####..|.....#.##...|....#...##..|...#...#....|..#...#.....|.#...#......|.#..#.......|#.##........|#...........',
-  garis: '..........##|..........##|.........#..|........#...|.......#....|......#.....|.....#......|....#.......|...#........|..#.........|##..........|##..........',
-  kotak: '............|.##########.|.#........#.|.#........#.|.#........#.|.#........#.|.#........#.|.#........#.|.#........#.|.#........#.|.##########.|............',
-  oval: '............|....####....|..##....##..|.#........#.|.#........#.|#..........#|#..........#|.#........#.|.#........#.|..##....##..|....####....|............',
-  bayang: '....####....|..##..####..|.#....#####.|.#....#####.|#.....######|#.....######|#.....######|#.....######|.#....#####.|.#....#####.|..##..####..|....####....',
-  pilih: '##.##..##.##|#..........#|............|#..........#|#..........#|............|............|#..........#|#..........#|............|#..........#|##.##..##.##',
-  tampak: '............|............|....####....|..##....##..|.#...##...#.|#...####...#|#...####...#|.#...##...#.|..##....##..|....####....|............|............',
-  sembunyi: '............|............|............|............|#..........#|.#........#.|..##....##..|.#..####..#.|....#..#....|...#....#...|............|............',
-  putar: '............|..##........|..####......|..######....|..########..|..#########.|..#########.|..########..|..######....|..####......|..##........|............',
-  jeda: '............|..###..###..|..###..###..|..###..###..|..###..###..|..###..###..|..###..###..|..###..###..|..###..###..|..###..###..|..###..###..|............',
-  tambah: '............|.....##.....|.....##.....|.....##.....|.....##.....|.##########.|.##########.|.....##.....|.....##.....|.....##.....|.....##.....|............',
-  salin: '............|.#######....|.#.....#....|.#..#######.|.#..#.....#.|.#..#.....#.|.#..#.....#.|.####.....#.|....#.....#.|....#.....#.|....#######.|............',
-  buang: '............|....####....|.##########.|............|..########..|..#.#..#.#..|..#.#..#.#..|..#.#..#.#..|..#.#..#.#..|..#.#..#.#..|..########..|............',
-  naik: '............|.....##.....|....####....|...######...|..########..|.....##.....|.....##.....|.....##.....|.....##.....|.....##.....|.....##.....|............',
-  turun: '............|.....##.....|.....##.....|.....##.....|.....##.....|.....##.....|.....##.....|..########..|...######...|....####....|.....##.....|............',
-  kiri: '............|............|....#.......|...##.......|..###.......|.##########.|.##########.|..###.......|...##.......|....#.......|............|............',
-  kanan: '............|............|.......#....|.......##...|.......###..|.##########.|.##########.|.......###..|.......##...|.......#....|............|............',
-};
-function ikon(nama) {
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  s.setAttribute('viewBox', '0 0 12 12'); s.setAttribute('aria-hidden', 'true'); s.classList.add('ikon');
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  p.setAttribute('d', IKON[nama].split('|').map((b, y) => [...b].map((c, x) => c === '#' ? `M${x} ${y}h1v1h-1z` : '').join('')).join(''));
-  s.append(p);
-  return s;
-}
-
 const PALET_AWAL = ['#1d1b2a', '#3b3552', '#6b6a85', '#b9bccb', '#f6f2e6', '#5a2336', '#a63a3f', '#e2703a', '#f5b84b', '#fbe88a', '#1f4a43', '#3d8a4e', '#9acb58', '#24437a', '#3f86c4', '#8fd3e0'];
 const ALAT = [
   ['pensil', 'Pensil', 'B'], ['hapus', 'Penghapus', 'E'], ['ember', 'Isi warna', 'G'], ['pipet', 'Ambil warna', 'I'],
@@ -132,7 +101,7 @@ const PETUNJUK = {
 
 function Lukis(pakai) {
   const $ = id => document.getElementById(id);
-  const buat = (tag, props, ...anak) => { const e = Object.assign(document.createElement(tag), props); e.append(...anak); return e; };
+  const buat = el;
   const kanvas = $('kanvas'), ctx = kanvas.getContext('2d');
   let doc = null, versi = null, f = 0, aktif = 0;
   let alat = 'pensil', warna = '#f5b84b', ukuran = 1, isi = false, cerminX = false, cerminY = false;
@@ -202,11 +171,12 @@ function Lukis(pakai) {
 
   // ---- tampilan kanvas
   let papanCatur = null;
+  const warnaTema = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   function polaCatur() {
     if (!papanCatur) {
       const k = buat('canvas', { width: 2, height: 2 }), x = k.getContext('2d');
-      x.fillStyle = '#3b404c'; x.fillRect(0, 0, 2, 2);
-      x.fillStyle = '#414654'; x.fillRect(0, 0, 1, 1); x.fillRect(1, 1, 1, 1);
+      x.fillStyle = warnaTema('--petak1'); x.fillRect(0, 0, 2, 2);
+      x.fillStyle = warnaTema('--petak2'); x.fillRect(0, 0, 1, 1); x.fillRect(1, 1, 1, 1);
       papanCatur = ctx.createPattern(k, 'repeat');
     }
     // petaknya kelipatan piksel gambar, jadi tidak bertabrakan dengan kisi
@@ -216,7 +186,8 @@ function Lukis(pakai) {
   function pas() {
     diatur = false;
     const ruang = ubin ? 3 : 1;
-    z = Math.max(1, Math.floor(Math.min(kanvas.width / (doc.width * ruang + 2), kanvas.height / (doc.height * ruang + 2))));
+    const sisi = 130 * tirus, tegak = 112 * tirus;
+    z = Math.max(1, Math.floor(Math.min((kanvas.width - sisi) / (doc.width * ruang), (kanvas.height - tegak) / (doc.height * ruang))));
     ox = Math.round((kanvas.width - doc.width * z) / 2);
     oy = Math.round((kanvas.height - doc.height * z) / 2);
   }
@@ -248,7 +219,8 @@ function Lukis(pakai) {
       for (let x = 1; x < w; x++) ctx.fillRect(ox + x * z, oy, 1, H);
       for (let y = 1; y < h; y++) ctx.fillRect(ox, oy + y * z, W, 1);
     }
-    ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(ox - 0.5, oy - 0.5, W + 1, H + 1);
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1; ctx.strokeRect(ox - 0.5, oy - 0.5, W + 1, H + 1);
+    $('skala').textContent = Math.round(z / tirus * 100) + '%';
     if (putar) return;
     ctx.fillStyle = 'rgba(242,163,60,.75)';
     if (cerminX) ctx.fillRect(ox + W / 2 - 0.5, oy - 8, 1, H + 16);
@@ -756,38 +728,39 @@ function Lukis(pakai) {
 
   // ---- bilah alat dan pilihannya
   function aturAlat(a) { if (a !== 'pilih') apung = null; alat = a; $('alat').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.alat === a)); opsi(); segar(); }
-  $('alat').replaceChildren(...ALAT.map(([id, nama, tombol]) => {
-    const b = buat('button', { title: `${nama} (${tombol})`, onclick: () => aturAlat(id) }, ikon(id));
-    b.dataset.alat = id; b.setAttribute('aria-label', nama);
-    return b;
+  $('alat').replaceChildren(...ALAT.flatMap(([id, nama, tombol]) => {
+    const b = tombolIkon(id, `${nama} (${tombol})\n${PETUNJUK[id]}`, () => aturAlat(id));
+    b.dataset.alat = id;
+    return ['garis', 'bayang'].includes(id) ? [buat('i'), b] : [b];
   }));
-  const saklar = (teks, nyala, klik, judul) => {
-    const b = buat('button', { className: 'saklar', textContent: teks, onclick: klik, title: judul || '' });
-    b.setAttribute('aria-pressed', nyala);
-    return b;
-  };
+  const saklar = (i, tip, nyala, klik) => tombolIkon(i, tip, klik, { tekan: nyala });
   function opsi() {
-    const o = [];
+    const o = [], garis = () => o.length && o.push(buat('i'));
     if (['pensil', 'hapus', 'bayang', 'garis'].includes(alat)) {
-      const s = buat('input', { type: 'range', min: 1, max: 16, value: ukuran, oninput: () => { aturUkuran(Number(s.value)); $('ukuran').focus(); }, id: 'ukuran' });
-      o.push(buat('label', {}, 'Ukuran ', s, buat('output', { textContent: ukuran })));
+      const s = buat('input', { type: 'range', min: 1, max: 16, value: ukuran, id: 'ukuran', oninput: () => { aturUkuran(Number(s.value)); $('ukuran').focus(); } });
+      o.push(buat('label', {}, 'Ukuran', s, buat('output', { textContent: ukuran })));
     }
-    if (['kotak', 'oval'].includes(alat)) o.push(saklar('Terisi', isi, () => { isi = !isi; opsi(); }));
+    if (['kotak', 'oval'].includes(alat)) o.push(saklar('isi', 'Terisi penuh', isi, () => { isi = !isi; opsi(); }));
     if (alat === 'pilih') {
-      o.push(buat('button', { className: 'btn', textContent: 'Balik datar', onclick: () => balik(false) }), buat('button', { className: 'btn', textContent: 'Balik tegak', onclick: () => balik(true) }));
-      if (pilih) o.push(buat('span', { className: 'redup', textContent: `${pilih.w} x ${pilih.h}` }));
-    } else {
-      o.push(saklar('Cermin kiri-kanan', cerminX, () => { cerminX = !cerminX; opsi(); segar(); }), saklar('Cermin atas-bawah', cerminY, () => { cerminY = !cerminY; opsi(); segar(); }));
+      o.push(buat('span', { className: 'catat', textContent: pilih ? `${pilih.w} x ${pilih.h}` : 'Seluruh layer' }), buat('i'),
+        tombolIkon('cerminX', 'Balik kiri-kanan', () => balik(false)), tombolIkon('cerminY', 'Balik atas-bawah', () => balik(true)),
+        tombolIkon('salin', 'Salin (Ctrl+C)', () => { if (salin()) opsi(); }), tombolIkon('impor', 'Tempel (Ctrl+V)', tempel, { disabled: !papan }),
+        tombolIkon('buang', 'Hapus isi (Delete)', hapusPilihan));
+    } else if (alat === 'pipet') o.push(buat('span', { className: 'catat', textContent: 'Klik warna di gambar' }));
+    else {
+      garis();
+      o.push(saklar('cerminX', 'Cermin kiri-kanan', cerminX, () => { cerminX = !cerminX; opsi(); segar(); }), saklar('cerminY', 'Cermin atas-bawah', cerminY, () => { cerminY = !cerminY; opsi(); segar(); }));
     }
-    o.push(buat('span', { className: 'petunjuk', textContent: PETUNJUK[alat] }));
     $('opsi').replaceChildren(...o);
   }
   function tampilan() {
     $('tampilan').replaceChildren(
-      saklar('Kisi', kisi, () => { kisi = !kisi; tampilan(); segar(); }, 'Garis antar piksel'),
-      saklar('Ubin', ubin, () => { ubin = !ubin; pasDulu = true; tampilan(); segar(); }, 'Ulangi gambar 3 x 3 untuk memeriksa sambungan tile'),
-      buat('button', { className: 'btn', textContent: 'Pas', title: 'Paskan ke layar (0)', onclick: () => { pas(); segar(); } }),
-    );
+      saklar('kisi', 'Garis antar piksel', kisi, () => { kisi = !kisi; tampilan(); segar(); }),
+      saklar('ubin', 'Ulangi 3 x 3\nUntuk memeriksa sambungan tile', ubin, () => { ubin = !ubin; pasDulu = true; tampilan(); segar(); }),
+      buat('i'), tombolIkon('kurang', 'Perkecil (-)', () => perbesar(-1)),
+      buat('button', { id: 'skala', label: 'Paskan ke layar', data: { tip: 'Paskan ke layar (0)' }, onclick: () => { pas(); segar(); } }),
+      tombolIkon('tambah', 'Perbesar (+)', () => perbesar(1)));
+    segar();
   }
 
   // ---- palet
@@ -804,9 +777,11 @@ function Lukis(pakai) {
       b.style.background = h; b.setAttribute('aria-label', 'Warna ' + h); b.setAttribute('aria-pressed', h === warna);
       return b;
     }));
-    $('tambahWarna').disabled = doc.strict || doc.palette.includes(warna);
-    $('buangWarna').disabled = !doc.palette.includes(warna) || doc.palette.length < 2;
-    $('gradasi').disabled = doc.strict;
+    const ada = doc.palette.includes(warna);
+    $('aksiWarna').replaceChildren(
+      tombolIkon('bayang', 'Buat gradasi\nTambah bayangan dan cahaya dari warna ini', () => masukPalet(gradasi(warna)), { id: 'gradasi', disabled: doc.strict }),
+      ada ? tombolIkon('buang', 'Hapus dari palet', buangWarna, { disabled: doc.palette.length < 2 })
+        : tombolIkon('tambah', 'Tambah ke palet', () => masukPalet([warna]), { disabled: doc.strict }));
     $('ketat').checked = doc.strict;
     $('pakaiTepi').checked = !!doc.outline;
     $('warnaTepi').value = doc.outline || '#1d1b2a'; $('warnaTepi').disabled = !doc.outline;
@@ -817,9 +792,7 @@ function Lukis(pakai) {
   };
   $('warna').oninput = e => pilihWarna(e.target.value);
   $('kode').onchange = e => { const v = e.target.value.trim().toLowerCase().replace(/^#?/, '#'); if (/^#[0-9a-f]{6}$/.test(v)) pilihWarna(v); else palet(); };
-  $('tambahWarna').onclick = () => masukPalet([warna]);
-  $('gradasi').onclick = () => masukPalet(gradasi(warna));
-  $('buangWarna').onclick = () => {
+  const buangWarna = () => {
     const p = doc.palette.filter(h => h !== warna); warna = p[0]; ubah({ palette: p, paletteFixed: true });
   };
   $('ketat').onchange = e => {
@@ -865,26 +838,38 @@ function Lukis(pakai) {
     if (j < 0 || j >= a.length) return;
     [a[i], a[j]] = [a[j], a[i]]; ubah({ layers: a });
   }
-  const tombolIkon = (i, nama, klik, mati) => { const b = buat('button', { title: nama, onclick: klik, disabled: !!mati }, ikon(i)); b.setAttribute('aria-label', nama); return b; };
+  function miniLapis(l) {
+    const k = document.querySelector(`#lapisan [data-id="${l.id}"] canvas`), c = l.cels[f];
+    if (!k) return;
+    const x = k.getContext('2d');
+    x.clearRect(0, 0, k.width, k.height);
+    if (c) x.putImageData(new ImageData(new Uint8ClampedArray(c), doc.width, doc.height), 0, 0);
+  }
+  const ukuranMini = s => { const m = s / Math.max(doc.width, doc.height); return `width:${doc.width * m}px;height:${doc.height * m}px`; };
   function lapisan() {
     $('lapisan').replaceChildren(...[...doc.layers].reverse().map(l => {
-      const nama = buat('button', { className: 'nama', title: 'Klik dua kali untuk mengganti nama', onclick: () => { aktif = l.id; apung = null; pita(); lapisan(); segar(); } }, buat('span', { textContent: l.name }));
-      if (!l.hand) nama.append(buat('small', { textContent: 'resep' }));
-      const b = buat('li', { className: l.id === layer().id ? 'on' : '' }, tombolIkon(l.visible ? 'tampak' : 'sembunyi', l.visible ? 'Sembunyikan' : 'Tampilkan', () => ubahLapis(l.id, { visible: !l.visible })), nama);
-      nama.ondblclick = () => {
-        const i = buat('input', { value: l.name });
+      const nama = buat('span', { textContent: l.name });
+      const b = buat('button', { className: 'pilihLapis', onclick: () => { if (aktif !== l.id) { aktif = l.id; apung = null; pita(); tandaiLapis(); segar(); } } },
+        buat('span', { className: 'mini' }, buat('canvas', { width: doc.width, height: doc.height, style: ukuranMini(26) })), nama, l.hand ? null : buat('small', { textContent: 'resep' }));
+      b.ondblclick = () => {
+        const i = buat('input', { value: l.name, label: 'Nama layer' });
         let batal = false;
         i.onblur = () => { const n = namaUnik(i.value, doc.layers.filter(x => x.id !== l.id)); if (!batal && n !== l.name) ubahLapis(l.id, { name: n }); else lapisan(); };
         i.onkeydown = e => { if (e.key === 'Enter') i.blur(); if (e.key === 'Escape') { batal = true; i.blur(); } };
-        nama.replaceWith(i); i.focus(); i.select();
+        b.replaceWith(i); i.focus(); i.select();
       };
-      return b;
+      return buat('li', { data: { id: l.id } }, b, tombolIkon(l.visible ? 'tampak' : 'sembunyi', l.visible ? 'Sembunyikan' : 'Tampilkan', () => ubahLapis(l.id, { visible: !l.visible })));
     }));
+    doc.layers.forEach(miniLapis);
+    tandaiLapis();
+  }
+  function tandaiLapis() {
     const l = layer(), i = indeks(), n = doc.layers.length;
+    $('lapisan').querySelectorAll('li').forEach(b => b.classList.toggle('on', Number(b.dataset.id) === l.id));
     $('aksiLapis').replaceChildren(
-      tombolIkon('tambah', 'Layer baru', aksiLapis.tambah, n >= 16), tombolIkon('salin', 'Gandakan layer', aksiLapis.salin, n >= 16),
-      tombolIkon('naik', 'Naikkan layer', aksiLapis.naik, i === n - 1), tombolIkon('turun', 'Turunkan layer', aksiLapis.turun, i === 0),
-      tombolIkon('buang', 'Hapus layer', aksiLapis.buang, n < 2));
+      tombolIkon('turun', 'Turunkan layer', aksiLapis.turun, { disabled: i === 0 }), tombolIkon('naik', 'Naikkan layer', aksiLapis.naik, { disabled: i === n - 1 }),
+      tombolIkon('salin', 'Gandakan layer', aksiLapis.salin, { disabled: n >= 16 }), tombolIkon('buang', 'Hapus layer', aksiLapis.buang, { disabled: n < 2 }),
+      tombolIkon('tambah', 'Layer baru', aksiLapis.tambah, { disabled: n >= 16 }));
     $('pekat').value = Math.round(l.opacity * 100); $('nilaiPekat').textContent = Math.round(l.opacity * 100) + '%';
     $('campur').value = l.blend;
     $('pekat').disabled = $('campur').disabled = doc.strict;
@@ -919,34 +904,37 @@ function Lukis(pakai) {
       susunFrame(a => { const b = [...a]; [b[i], b[j]] = [b[j], b[i]]; return b; }, null, j);
     },
   };
-  function keFrame(i) { f = (i + doc.ms.length) % doc.ms.length; apung = null; garisWaktu(); segar(); }
+  function keFrame(i) { f = (i + doc.ms.length) % doc.ms.length; apung = null; garisWaktu(); doc.layers.forEach(miniLapis); segar(); }
   function gambarMini(i) {
     const k = $('frame').children[i] && $('frame').children[i].querySelector('canvas');
     if (!k) return;
     const x = k.getContext('2d');
     x.clearRect(0, 0, k.width, k.height); x.drawImage(rata(i).kanvas, 0, 0);
+    if (i === f) miniLapis(layer());
   }
+  const gambarPutar = () => {
+    $('putar').replaceChildren(ikon(putar ? 'jeda' : 'putar'));
+    $('putar').setAttribute('aria-label', putar ? 'Jeda' : 'Putar'); $('putar').dataset.tip = (putar ? 'Jeda' : 'Putar') + ' (Enter)';
+  };
   function garisWaktu() {
     const n = doc.ms.length;
-    $('putar').replaceChildren(ikon(putar ? 'jeda' : 'putar'));
-    $('putar').setAttribute('aria-label', putar ? 'Jeda' : 'Putar');
-    $('putar').disabled = n < 2;
-    $('frame').replaceChildren(...doc.ms.map((_, i) => {
-      const s = Math.min(44 / doc.width, 44 / doc.height), k = buat('canvas', { width: doc.width, height: doc.height });
-      k.style.width = doc.width * s + 'px'; k.style.height = doc.height * s + 'px';
-      const b = buat('button', { className: i === f ? 'on' : '', onclick: () => { berhenti(); keFrame(i); } }, k, buat('span', { textContent: i + 1 }));
-      b.setAttribute('aria-label', `Frame ${i + 1}`); b.setAttribute('aria-pressed', i === f);
-      return b;
-    }));
+    $('waktu').classList.toggle('satu', n < 2);
+    gambarPutar();
+    const gulir = $('frame').scrollLeft;
+    $('frame').replaceChildren(...doc.ms.map((_, i) => buat('button', { className: i === f ? 'on' : '', label: `Frame ${i + 1}`, tekan: i === f, onclick: () => { berhenti(); keFrame(i); } },
+      buat('span', { className: 'mini' }, buat('canvas', { width: doc.width, height: doc.height, style: ukuranMini(42) })), String(i + 1))));
+    $('frame').scrollLeft = gulir;
     doc.ms.forEach((_, i) => gambarMini(i));
     $('aksiFrame').replaceChildren(
-      tombolIkon('tambah', 'Frame kosong', () => aksiFrame.tambah(false), n >= 32), tombolIkon('salin', 'Gandakan frame', () => aksiFrame.tambah(true), n >= 32),
-      tombolIkon('kiri', 'Geser frame ke kiri', () => aksiFrame.geser(-1), f === 0), tombolIkon('kanan', 'Geser frame ke kanan', () => aksiFrame.geser(1), f === n - 1),
-      tombolIkon('buang', 'Hapus frame', aksiFrame.buang, n < 2),
-      saklar('Bayangan frame', bawang, () => { bawang = !bawang; garisWaktu(); segar(); }, 'Tampilkan frame sebelum dan sesudahnya samar-samar'));
+      tombolIkon('tambah', n < 2 ? 'Mulai animasi\nTambah frame kosong' : 'Frame kosong', () => aksiFrame.tambah(false), { disabled: n >= 32 }),
+      tombolIkon('salin', 'Gandakan frame', () => aksiFrame.tambah(true), { disabled: n >= 32 }),
+      ...(n < 2 ? [buat('span', { className: 'lama', textContent: 'Tambah frame untuk membuat animasi', style: 'align-self:center;margin-left:6px' })] : [
+        tombolIkon('kiri', 'Geser frame ke kiri', () => aksiFrame.geser(-1), { disabled: f === 0 }), tombolIkon('kanan', 'Geser frame ke kanan', () => aksiFrame.geser(1), { disabled: f === n - 1 }),
+        tombolIkon('buang', 'Hapus frame', aksiFrame.buang),
+        saklar('bawang', 'Bayangan frame\nTampilkan frame sebelum dan sesudahnya', bawang, () => { bawang = !bawang; garisWaktu(); segar(); })]));
     $('lama').value = doc.ms[f];
-    $('tag').replaceChildren(...doc.tags.map((t, i) => buat('button', { className: 'btn', textContent: `${t.name} ${t.from + 1}-${t.to + 1}`, title: 'Klik untuk memutar, klik dua kali untuk mengubah', onclick: () => mulai(t), ondblclick: () => dialogTag(i) })),
-      buat('button', { className: 'btn', textContent: 'Animasi baru', onclick: () => dialogTag(-1) }));
+    $('tag').replaceChildren(...doc.tags.map((t, i) => buat('button', { className: 'btn', data: { tip: 'Klik untuk memutar\nKlik dua kali untuk mengubah' }, onclick: () => mulai(t), ondblclick: () => dialogTag(i) }, t.name, buat('small', { textContent: `${t.from + 1}-${t.to + 1}` }))),
+      tombolIkon('tambah', 'Beri nama animasi', () => dialogTag(-1)));
   }
   $('lama').onchange = e => {
     const v = Math.min(10000, Math.max(10, Math.round(Number(e.target.value)) || 100));
@@ -967,7 +955,7 @@ function Lukis(pakai) {
       [...$('frame').children].forEach((c, j) => c.classList.toggle('on', j === f));
       putar = setTimeout(tik, doc.ms[f]); segar();
     };
-    tik(); $('putar').replaceChildren(ikon('jeda')); $('putar').setAttribute('aria-label', 'Jeda');
+    tik(); gambarPutar();
   }
   function dialogTag(i) {
     berhenti();
@@ -1031,6 +1019,7 @@ function Lukis(pakai) {
   return {
     buka, baru, muatUlang, undo, redo, simpan,
     nama: () => doc && doc.name,
+    gantiTema() { papanCatur = null; segar(); },
     tutup() { clearTimeout(tunda); clearTimeout(putar); putar = 0; doc = null; kotor = false; konflik = false; },
   };
 }

@@ -1,8 +1,9 @@
 //! Studio: halaman web lokal untuk melihat, mengubah, dan mengekspor aset.
 //! Server HTTP kecil yang hanya mendengarkan di 127.0.0.1.
-use crate::bangun::{CONTOH, Laporan};
+use crate::bangun::{self, CONTOH, Laporan};
 use crate::lukis;
 use crate::proyek::Proyek;
+use crate::pustaka;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -14,7 +15,8 @@ const HALAMAN: &str = include_str!("index.html");
 const PENAMPIL: &str = include_str!("penampil.js");
 const APLIKASI: &str = include_str!("app.js");
 const EDITOR: &str = include_str!("lukis.js");
-const GAYA: &str = include_str!("lukis.css");
+const IKON: &str = include_str!("ikon.js");
+const GAYA: &str = include_str!("gaya.css");
 const MAKS_BADAN: usize = 128 * 1024;
 /// gambar dikirim sebagai piksel, jadi jauh lebih besar dari resep
 const MAKS_GAMBAR: usize = 32 << 20;
@@ -123,9 +125,11 @@ fn jenis_hasil(nama: &str) -> Option<&'static str> {
 fn laporan(nama: &str, resep: String, l: Result<Laporan, String>) -> Value {
     match l {
         Ok(l) => {
-            json!({"name": nama, "recipe": resep, "ok": true, "summary": l.ringkas, "warnings": l.peringatan, "files": l.file, "frames": l.frames})
+            json!({"name": nama, "kind": pustaka::jenis(&resep), "recipe": resep, "ok": true, "summary": l.ringkas, "warnings": l.peringatan, "files": l.file, "frames": l.frames})
         }
-        Err(e) => json!({"name": nama, "recipe": resep, "ok": false, "error": e, "files": []}),
+        Err(e) => {
+            json!({"name": nama, "kind": pustaka::jenis(&resep), "recipe": resep, "ok": false, "error": e, "files": []})
+        }
     }
 }
 
@@ -135,13 +139,31 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
         return galat(403, "host tidak dikenal");
     }
     let (jalur, tanya) = p.jalur.split_once('?').unwrap_or((&p.jalur, ""));
+    if p.metode == "GET" && jalur == "/api/thumb" {
+        // bisa lama untuk model berat, jadi tidak menahan proyek
+        let (resep, root) = {
+            let q = proyek.lock().unwrap_or_else(|e| e.into_inner());
+            let n = tanya.split('&').next().unwrap_or("");
+            let r = match n.split_once('=') {
+                Some(("name", n)) => q.baca(n).ok(),
+                Some(("example", n)) => CONTOH.iter().find(|c| c.0 == n).map(|c| c.2.to_string()),
+                _ => None,
+            };
+            (r, q.root.clone())
+        };
+        return match resep.map(|r| pustaka::sampul(&r, &root)) {
+            Some(Ok(d)) => balas(200, "image/png", d),
+            _ => galat(404, "tidak ada gambar"),
+        };
+    }
     let proyek = proyek.lock().unwrap_or_else(|e| e.into_inner());
     match (p.metode.as_str(), jalur) {
         ("GET", "/") => balas(200, "text/html; charset=utf-8", HALAMAN),
         ("GET", "/app.js") => balas(200, "text/javascript; charset=utf-8", APLIKASI),
         ("GET", "/penampil.js") => balas(200, "text/javascript; charset=utf-8", PENAMPIL),
         ("GET", "/lukis.js") => balas(200, "text/javascript; charset=utf-8", EDITOR),
-        ("GET", "/lukis.css") => balas(200, "text/css; charset=utf-8", GAYA),
+        ("GET", "/ikon.js") => balas(200, "text/javascript; charset=utf-8", IKON),
+        ("GET", "/gaya.css") => balas(200, "text/css; charset=utf-8", GAYA),
         ("GET", "/api/art") => {
             let nama = tanya.strip_prefix("name=").unwrap_or("");
             match proyek.baca(nama) {
@@ -157,18 +179,20 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
             Err(e) => galat(404, &e),
         },
         ("GET", "/api/folder") => json_balas(json!(proyek.root.display().to_string())),
+        ("GET", "/api/library") => json_balas(proyek.pustaka()),
         ("GET", "/api/assets") => json_balas(json!(proyek.daftar())),
         ("GET", "/api/examples") => json_balas(json!(
             CONTOH
                 .iter()
-                .map(|c| json!({"name": c.0, "about": c.1, "recipe": c.2}))
+                .map(|c| json!({"name": c.0, "about": c.1, "recipe": c.2, "kind": pustaka::jenis(c.2)}))
                 .collect::<Vec<_>>()
         )),
         ("GET", "/api/asset") => {
             let nama = tanya.strip_prefix("name=").unwrap_or("");
             match proyek.baca(nama) {
                 Ok(r) => {
-                    let l = proyek.simpan(nama, &r);
+                    // hanya hasilnya yang dibuat ulang; resepnya tidak disentuh
+                    let l = bangun::bangun(nama, &r, &proyek.root);
                     json_balas(laporan(nama, r, l))
                 }
                 Err(e) => galat(404, &e),
@@ -186,7 +210,7 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                 _ => galat(404, "tidak ada"),
             }
         }
-        ("POST", "/api/build" | "/api/export" | "/api/art" | "/api/import") => {
+        ("POST", "/api/build" | "/api/export" | "/api/art" | "/api/import" | "/api/manage") => {
             // formulir dari situs lain tidak bisa mengirim JSON tanpa izin CORS
             if !p.jenis.starts_with("application/json") {
                 return galat(415, "harus application/json");
@@ -211,8 +235,26 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
             if jalur == "/api/art" {
                 return simpan_gambar(&proyek, &nama, &b);
             }
+            if jalur == "/api/manage" {
+                let ke = teks("to");
+                let r = match b["action"].as_str() {
+                    Some("rename") => proyek.ganti_nama(&nama, &ke).map(|_| json!({"name": ke})),
+                    Some("duplicate") => proyek.gandakan(&nama, &ke).map(|_| json!({"name": ke})),
+                    Some("delete") => proyek.buang(&nama).map(|t| json!({"trash": t})),
+                    Some("restore") => proyek
+                        .pulihkan(&teks("trash"))
+                        .map(|n| json!({"name": n})),
+                    _ => Err("'action' tidak dikenal".into()),
+                };
+                return r.map_or_else(|e| galat(400, &e), json_balas);
+            }
             if jalur == "/api/export" {
-                return match proyek.ekspor(&[nama], &teks("to")) {
+                // satu aset (`name`) atau beberapa (`names`)
+                let banyak: Vec<String> = match b["names"].as_array() {
+                    Some(l) => l.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+                    None => vec![nama],
+                };
+                return match proyek.ekspor(&banyak, &teks("to")) {
                     Ok((ke, file)) => json_balas(json!({"ok": true, "to": ke, "files": file})),
                     Err(e) => galat(400, &e),
                 };

@@ -317,6 +317,22 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize, sumber: &Path) -> Result<Ve
     std::fs::read(&ke).map_err(|e| e.to_string())
 }
 
+/// gambar untuk kartu aset: frame pertama gambar 2D, atau model dari sudut miring
+pub fn sampul(teks: &str, sumber: &Path) -> Result<Vec<u8>, String> {
+    if tabel::macam(teks) != Macam::Gambar {
+        return gambar(teks, "putar", 256, sumber);
+    }
+    let seragam = tabel::seragamkan(teks)?;
+    let g = aman(|| crate::seni::gambar(&seragam, &|b| lukisan(sumber, b), false))?;
+    let (w, lebar) = (g.isi.w * 4, g.isi.w * g.n * 4);
+    let px: Vec<u8> = g
+        .piksel
+        .chunks(lebar)
+        .flat_map(|b| b[..w].iter().copied())
+        .collect();
+    crate::seni::png(g.isi.w, g.isi.h, &px)
+}
+
 /// contoh yang ikut di dalam program
 pub const CONTOH: &[(&str, &str, &str)] = &[
     (

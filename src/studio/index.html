@@ -4,119 +4,113 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UniBlend Studio</title>
-<style>
-:root { --bg:#15171c; --panel:#1e2128; --line:#2d313b; --text:#e7e9ee; --dim:#9aa0ad; --accent:#f2a33c; --bad:#ff7b72; }
-* { box-sizing:border-box; }
-body { margin:0; font:14px/1.45 system-ui,sans-serif; background:var(--bg); color:var(--text); height:100vh; display:grid; grid-template-columns:200px 1fr 380px; grid-template-rows:48px 1fr; }
-header { grid-column:1/4; display:flex; align-items:center; gap:12px; padding:0 16px; border-bottom:1px solid var(--line); }
-header b { color:var(--accent); font-size:16px; }
-nav, aside, main { min-height:0; overflow:auto; }
-nav { border-right:1px solid var(--line); padding:8px; }
-nav h2 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:12px 6px 4px; }
-nav button { display:block; width:100%; text-align:left; background:none; border:0; color:var(--text); padding:6px 8px; border-radius:6px; }
-nav button:hover, nav button.on { background:var(--panel); }
-nav button.on { color:var(--accent); }
-main { display:flex; flex-direction:column; min-width:0; }
-#view { flex:1; min-height:240px; position:relative; }
-#view canvas { width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
-#bar { display:flex; gap:8px; align-items:center; padding:8px 12px; border-top:1px solid var(--line); flex-wrap:wrap; }
-#extra { display:flex; gap:12px; flex-wrap:wrap; padding:0 12px 12px; align-items:flex-end; }
-#extra figure { margin:0; color:var(--dim); font-size:12px; }
-#extra canvas { background:#2a2e37; border-radius:8px; image-rendering:pixelated; display:block; }
-aside { border-left:1px solid var(--line); display:flex; flex-direction:column; padding:12px; gap:8px; }
-textarea { flex:1; min-height:220px; resize:none; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px; font:12px/1.5 ui-monospace,monospace; white-space:pre; }
-input, select, .btn { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; }
-.btn { cursor:pointer; }
-.btn.main { background:var(--accent); border-color:var(--accent); color:#1b1206; font-weight:600; }
-.row { display:flex; gap:8px; } .row input { flex:1; min-width:0; }
-#status { white-space:pre-wrap; font-size:13px; color:var(--dim); max-height:140px; overflow:auto; }
-#status.bad { color:var(--bad); }
-a { color:var(--accent); }
-@media (max-width:860px) { body { grid-template-columns:1fr; grid-template-rows:48px auto 60vh auto; height:auto; } header { grid-column:1; } nav, aside { border:0; } }
-#folder { margin-left:auto; font-size:12px; opacity:.6; }
-</style>
-<link rel="stylesheet" href="/lukis.css">
+<link rel="stylesheet" href="/gaya.css">
 </head>
-<body>
-<header><b>UniBlend Studio</b><span id="title"></span>
+<body data-mode="pustaka">
+<header id="kepala">
+  <a id="rumah" href="#/" aria-label="Pustaka UniBlend">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="a" d="M3 3h12v12H3z"/><path class="b" d="M9 9h12v12H9z"/><path class="c" d="M9 9h6v6H9z"/></svg>
+    <b>UniBlend</b>
+  </a>
+  <span id="jejak" class="aset"><span id="judul"></span><span id="jenis"></span></span>
   <div class="kanan">
     <span id="simpanan" role="status"></span>
-    <button class="btn hanya2d" id="undo" title="Ctrl+Z">Urungkan</button>
-    <button class="btn hanya2d" id="redo" title="Ctrl+Y">Ulangi</button>
-    <button class="saklar hanya2d" id="lihatResep" aria-pressed="false">Resep</button>
-    <span id="folder"></span>
+    <button class="ik dua" id="undo" data-ikon="undo" data-tip="Urungkan (Ctrl+Z)" aria-label="Urungkan"></button>
+    <button class="ik dua" id="redo" data-ikon="redo" data-tip="Ulangi (Ctrl+Y)" aria-label="Ulangi"></button>
+    <button class="ik dua" id="lihatResep" data-ikon="resep" data-tip="Resep teks" aria-label="Resep teks" aria-pressed="false"></button>
+    <button class="ik" id="tema" data-ikon="tema" data-tip="Ganti tema terang atau gelap" aria-label="Ganti tema"></button>
+    <button class="btn utama aset" id="bukaEkspor" popovertarget="menuEkspor">Ekspor</button>
   </div>
 </header>
-<nav>
-  <div class="mulai"><button class="btn" id="gambarBaru">Gambar baru</button><button class="btn" id="impor">Impor gambar</button></div>
-  <input type="file" id="pilihFile" accept=".aseprite,.ase,.png" hidden>
-  <h2>Aset saya</h2><div id="assets"></div>
-  <h2>Contoh</h2><div id="examples"></div>
-</nav>
-<main>
-  <div id="view"><canvas id="gl"></canvas></div>
-  <div id="bar">
-    <label>Animasi <select id="clip"></select></label>
-  </div>
-  <div id="extra"></div>
-  <section id="art" aria-label="Editor gambar 2D">
-    <div id="atas"><div id="opsi"></div><div id="tampilan"></div></div>
-    <div id="pita" role="alert" hidden></div>
-    <div id="alat" role="toolbar" aria-label="Alat" aria-orientation="vertical"></div>
-    <div id="meja"><canvas id="kanvas" aria-label="Kanvas gambar"></canvas><span id="posisi"></span><span id="ukuranGambar"></span></div>
-    <div id="waktu">
-      <div class="baris">
-        <button id="putar"></button>
-        <div class="ikon-baris" id="aksiFrame"></div>
-        <label>Lama <input type="number" id="lama" min="10" max="10000" step="10"> ms</label>
-        <label><input type="checkbox" id="semuaFrame" checked> semua frame</label>
-        <div id="tag"></div>
-      </div>
-      <div id="frame"></div>
+
+<main id="pustaka">
+  <div class="bilah">
+    <h1>Pustaka</h1>
+    <label class="cari"><span data-ikon="cari"></span><input id="cari" type="search" placeholder="Cari aset" aria-label="Cari aset"></label>
+    <div id="saring" role="group" aria-label="Saring jenis"></div>
+    <div class="ujung">
+      <button class="btn" id="impor">Impor gambar</button>
+      <button class="btn utama" id="buatBaru">Buat aset</button>
     </div>
-  </section>
+    <input type="file" id="pilihFile" accept=".aseprite,.ase,.png" hidden>
+  </div>
+  <ul id="kartu"></ul>
+  <div id="hampa" hidden></div>
+  <h2>Mulai dari contoh</h2>
+  <ul id="contoh"></ul>
+  <p id="folder"></p>
 </main>
-<aside>
-  <div id="panel2d">
-    <section>
-      <h2>Warna</h2>
-      <div class="row"><input type="color" id="warna" aria-label="Pilih warna"><input id="kode" aria-label="Kode warna" maxlength="7" spellcheck="false"></div>
-      <div id="swatch"></div>
-      <div class="tombol">
-        <button class="btn" id="tambahWarna" title="Tambahkan warna ini ke palet">Tambah</button>
-        <button class="btn" id="gradasi" title="Tambah bayangan dan cahaya dari warna ini ke palet">Buat gradasi</button>
-        <button class="btn" id="buangWarna">Hapus</button>
-      </div>
-      <label class="centang"><input type="checkbox" id="ketat"> Kunci palet</label>
-      <label class="centang"><input type="checkbox" id="pakaiTepi"> Garis tepi otomatis <input type="color" id="warnaTepi" aria-label="Warna garis tepi"></label>
-    </section>
-    <section>
-      <h2>Layer</h2>
-      <ul id="lapisan"></ul>
-      <div class="ikon-baris" id="aksiLapis"></div>
-      <div class="sifat">
-        <label for="pekat">Opacity</label><input type="range" id="pekat" min="0" max="100"><span id="nilaiPekat"></span>
-        <label for="campur">Blend</label><select id="campur"><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="add">Add</option></select>
-      </div>
-    </section>
+
+<main id="kerja">
+  <div id="panggung">
+    <div id="pita" role="alert" hidden></div>
+    <div id="art">
+      <canvas id="kanvas" aria-label="Kanvas gambar"></canvas>
+      <div id="alat" class="apung" role="toolbar" aria-label="Alat" aria-orientation="vertical"></div>
+      <div id="opsi" class="apung" role="group" aria-label="Pilihan alat"></div>
+      <div id="tampilan" class="apung" role="group" aria-label="Tampilan"></div>
+      <div id="info"><span id="ukuranGambar"></span><span id="posisi"></span></div>
+    </div>
+    <div id="view"><canvas id="gl" aria-label="Pratinjau 3D"></canvas><div id="klip" class="apung" role="group" aria-label="Animasi"></div><div id="extra"></div></div>
+    <div id="dengar"><canvas id="ombak" aria-label="Bentuk gelombang"></canvas>
+      <div class="putaran"><button class="ik besar" id="putarSuara" aria-label="Putar"></button><button class="ik" id="ulangSuara" data-ikon="ulang" data-tip="Ulangi terus" aria-label="Ulangi terus" aria-pressed="false"></button><span id="waktuSuara"></span></div>
+      <audio id="suara"></audio></div>
   </div>
-  <div id="panelResep">
-    <div class="row"><input id="name" placeholder="nama_aset" aria-label="Nama aset"><button class="btn main" id="build">Buat</button></div>
-    <textarea id="recipe" spellcheck="false" aria-label="Resep"></textarea>
-  </div>
-  <div id="status">Pilih contoh di kiri, beri nama, lalu tekan Buat.</div>
+  <section id="waktu" aria-label="Animasi">
+    <div class="kendali"><button class="ik besar" id="putar"></button><div id="aksiFrame"></div>
+      <label class="lama"><input type="number" id="lama" min="10" max="10000" step="10" aria-label="Lama frame"> ms</label>
+      <label class="centang kecil"><input type="checkbox" id="semuaFrame" checked> semua</label></div>
+    <div id="frame"></div>
+    <div id="tag"></div>
+  </section>
+  <aside id="inspektur">
+    <div id="panel2d">
+      <section>
+        <h2>Warna</h2>
+        <div class="warna"><input type="color" id="warna" aria-label="Pilih warna"><input id="kode" aria-label="Kode warna" maxlength="7" spellcheck="false"><span id="aksiWarna"></span></div>
+        <div id="swatch"></div>
+        <label class="centang"><input type="checkbox" id="ketat"> Kunci palet</label>
+        <label class="centang"><input type="checkbox" id="pakaiTepi"> Garis tepi otomatis <input type="color" id="warnaTepi" aria-label="Warna garis tepi"></label>
+      </section>
+      <section>
+        <div class="judul"><h2>Layer</h2><div id="aksiLapis"></div></div>
+        <ul id="lapisan"></ul>
+        <div class="sifat">
+          <label for="pekat">Opacity</label><input type="range" id="pekat" min="0" max="100"><span id="nilaiPekat"></span>
+          <label for="campur">Blend</label><select id="campur"><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="add">Add</option></select>
+        </div>
+      </section>
+    </div>
+    <div id="panelResep">
+      <div class="judul"><h2>Resep</h2><button class="btn utama" id="build" data-tip="Ctrl+Enter">Terapkan</button></div>
+      <textarea id="recipe" spellcheck="false" aria-label="Resep"></textarea>
+    </div>
+    <div id="status" role="status"></div>
+  </aside>
+</main>
+
+<div id="pilihan" class="apung" hidden></div>
+<div id="kabar" role="status"></div>
+<div id="menu" popover role="menu"></div>
+<div id="menuEkspor" popover>
+  <h2>Ekspor</h2>
+  <p>Unduh satu file:</p>
   <div id="files"></div>
-  <div class="row"><input id="to" value="ekspor" aria-label="Folder ekspor"><button class="btn" id="export">Ekspor</button></div>
-</aside>
+  <form id="formEkspor"><label for="to">Atau salin semuanya ke folder di dalam proyek:</label>
+    <div class="row"><input id="to" value="ekspor" required><button class="btn">Salin</button></div></form>
+</div>
+
 <dialog id="dialogBaru" aria-labelledby="judulBaru"><form>
-  <h2 id="judulBaru">Gambar baru</h2>
-  <label>Nama aset <input name="nama" required pattern="[a-z0-9_]{1,64}" title="huruf kecil, angka, dan _" placeholder="nama_aset" autocomplete="off"></label>
-  <div class="row" id="ukuranBaru">
-    <label>Lebar <input name="lebar" type="number" min="4" max="512" value="32" required></label>
-    <label>Tinggi <input name="tinggi" type="number" min="4" max="512" value="32" required></label>
+  <h2 id="judulBaru">Buat aset</h2>
+  <div id="pilihJenis" role="radiogroup" aria-label="Jenis aset"></div>
+  <label>Nama <input name="nama" required pattern="[a-z0-9_]{1,64}" title="huruf kecil, angka, dan _" placeholder="nama_aset" autocomplete="off"></label>
+  <div id="ukuranBaru">
+    <div class="pracetak" id="pracetak" role="group" aria-label="Ukuran umum"></div>
+    <div class="row"><label>Lebar <input name="lebar" type="number" min="4" max="512" value="32" required></label>
+      <label>Tinggi <input name="tinggi" type="number" min="4" max="512" value="32" required></label></div>
   </div>
-  <p id="salahBaru" role="alert"></p>
-  <div class="akhir"><button type="button" class="btn" data-tutup>Batal</button><button class="btn main">Buat</button></div>
+  <p class="salah" id="salahBaru" role="alert"></p>
+  <div class="akhir"><button type="button" class="btn" data-tutup>Batal</button><button class="btn utama">Buat</button></div>
 </form></dialog>
 <dialog id="dialogTag" aria-labelledby="judulTag"><form>
   <h2 id="judulTag">Animasi</h2>
@@ -126,8 +120,9 @@ a { color:var(--accent); }
     <label>Sampai frame <input name="sampai" type="number" min="1" required></label>
   </div>
   <label>Arah <select name="arah"><option value="forward">Maju</option><option value="reverse">Mundur</option><option value="pingpong">Bolak-balik</option></select></label>
-  <div class="akhir"><button type="button" class="btn" id="buangTag">Hapus</button><button type="button" class="btn" data-tutup>Batal</button><button class="btn main">Simpan</button></div>
+  <div class="akhir"><button type="button" class="btn" id="buangTag">Hapus</button><button type="button" class="btn" data-tutup>Batal</button><button class="btn utama">Simpan</button></div>
 </form></dialog>
+<script src="/ikon.js"></script>
 <script src="/penampil.js"></script>
 <script src="/lukis.js"></script>
 <script src="/app.js"></script>

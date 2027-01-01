@@ -11,6 +11,7 @@ mod lukis;
 pub mod mcp;
 mod orang;
 pub mod proyek;
+mod pustaka;
 mod resep;
 mod seni;
 pub mod studio;

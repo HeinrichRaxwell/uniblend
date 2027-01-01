@@ -1,7 +1,7 @@
 // Penampil GLB kecil untuk file buatan UniBlend: hierarki, warna bahan, engsel, dan tulang.
 'use strict';
 function Penampil(canvas) {
-  const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
+  const gl = canvas.getContext('webgl2', { antialias: true });
   if (!gl) return null;
   const shader = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o);
     if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
@@ -65,9 +65,10 @@ function Penampil(canvas) {
 
   function gambar(now) {
     requestAnimationFrame(gambar);
+    if (!canvas.clientWidth) return; // ruang 3D sedang tidak tampil
     const w = canvas.clientWidth * devicePixelRatio | 0, h = canvas.clientHeight * devicePixelRatio | 0;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    gl.viewport(0, 0, w, h); gl.clearColor(0.10, 0.11, 0.14, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (!scene || !h) return;
     gl.enable(gl.DEPTH_TEST); gl.useProgram(prog);
     const t = (now - mulai) / 1000;
