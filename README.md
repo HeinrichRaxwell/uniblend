@@ -40,6 +40,8 @@ What you paint is kept in `name.tangan.aseprite` and appears in the recipe as on
 
 Any layer can move without being redrawn: pick a motion in the Layer section, or press **Hidupkan gambar** on a one-frame drawing. See [Motion from one still drawing](#motion-from-one-still-drawing).
 
+3D objects open in an animation editor: click a part, drag its rings, and the pose is stored as a key on the timeline. Parts that are still fixed can be given a pivot, and motion on one side can be mirrored to the other.
+
 ## What you can make
 
 | Asset | First line of the recipe | Output | Examples |

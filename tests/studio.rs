@@ -126,6 +126,7 @@ fn alur_studio_dan_penjagaannya() {
         "/lukis.js",
         "/gerak.js",
         "/suara.js",
+        "/rangka.js",
         "/gaya.css",
         "/ikon.js",
         "/api/examples",

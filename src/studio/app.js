@@ -39,12 +39,12 @@ const pakaiRuang = mode => ({
   terlihat: () => document.body.dataset.mode === mode,
   tersimpan(r) {
     if (document.activeElement !== $('recipe')) $('recipe').value = r.recipe;
-    status(r.warnings.join('\n')); berkas(r.files);
+    status(r.warnings.join('\n')); berkas(r.files); if (mode === 'model') gambarSprite(r.files);
   },
 });
-const editor = Lukis(pakaiRuang('dua')), suara = Suara(pakaiRuang('suara'));
+const editor = Lukis(pakaiRuang('dua')), suara = Suara(pakaiRuang('suara')), rangka = penampil && Rangka(pakaiRuang('model'), penampil);
 /// editor yang sedang dipakai; tanpa aset terbuka, simpan dan undo-nya tidak berbuat apa-apa
-const ruang = () => document.body.dataset.mode === 'suara' ? suara : editor;
+const ruang = () => ({ suara, model: rangka })[document.body.dataset.mode] || editor;
 
 // ---- tema
 function tema(t) { document.documentElement.dataset.tema = t; try { localStorage.tema = t; } catch { /* tidak diingat */ } editor.gantiTema(); suara.gambar(); }
@@ -196,18 +196,18 @@ function lembar(url, nama, sisi = 96, jumlah = 0) {
   img.src = url;
   return el('figure', {}, c, nama || '');
 }
-function klip(l) {
-  const k = $('klip');
-  const pilih = i => { penampil.putar(i); [...k.children].forEach((b, j) => b.setAttribute('aria-pressed', j === i + 1)); };
-  k.replaceChildren(...(l.length ? ['Diam', ...l] : []).map((n, i) => el('button', { className: 'pil', textContent: n, tekan: i === 0, onclick: () => pilih(i - 1) })));
+function gambarSprite(files) {
+  sprite.forEach(clearInterval); sprite = [];
+  $('extra').replaceChildren(...files.filter(f => f.endsWith('.png') && !f.endsWith('_normal.png')).map(f => lembar(`/file/${f}?v=${Date.now()}`, f)));
 }
 async function tampilkan(a, tetap) {
   status(a.ok ? [a.summary, ...a.warnings].join('\n') : a.error, !a.ok);
   $('jenis').textContent = JENIS[a.kind] || a.kind;
-  if (!a.ok) { if (!tetap) { suara.tutup(); mode('model'); klip([]); $('extra').replaceChildren(); if (penampil) penampil.kosong(); berkas([]); } return; }
+  if (!a.ok) { if (!tetap) { suara.tutup(); if (rangka) rangka.tutup(); mode('model'); bukaResep(true); $('extra').replaceChildren(); if (penampil) penampil.kosong(); berkas([]); } return; }
   sprite.forEach(clearInterval); sprite = [];
   berkas(a.files);
   const url = f => `/file/${f}?v=${Date.now()}`;
+  if (rangka && !(tetap && rangka.nama() === a.name)) rangka.tutup();
   if (a.frames) {
     suara.tutup(); mode('dua');
     if (tetap && editor.nama() === a.name) await editor.muatUlang(); else { bukaResep(false); await editor.buka(a.name); }
@@ -226,12 +226,13 @@ async function tampilkan(a, tetap) {
     return $('sprite').replaceChildren(lembar(url(a.name + '.png'), '', 384, a.sheetFrames));
   }
   if (a.kind === 'tileset') { mode('petak'); return petak(a, url, tetap); }
-  mode('model');
-  $('extra').replaceChildren(...a.files.filter(f => f.endsWith('.png') && !f.endsWith('_normal.png')).map(f => lembar(url(f), f)));
-  if (!penampil) return status('Browser ini tidak mendukung WebGL2, jadi pratinjau 3D tidak tampil.', true);
+  mode('model'); gambarSprite(a.files);
+  if (!penampil) { bukaResep(true); return status('Browser ini tidak mendukung WebGL2, jadi pratinjau 3D tidak tampil.', true); }
   if (!glb) return penampil.kosong();
-  const l = await penampil.muat(url(glb), tetap);
-  if (l) klip(l);
+  if (tetap && rangka.nama() === a.name) return rangka.muatUlang();
+  bukaResep(false);
+  await penampil.muat(url(glb), false);
+  await rangka.buka(a.name);
 }
 $('build').onclick = async () => {
   const nama = terbuka;
@@ -301,7 +302,7 @@ async function rute() {
   const ini = ruang();
   if (ini.nama() && ini.nama() !== nama && !await ini.simpan()) { location.hash = '#/a/' + ini.nama(); return kabar('Selesaikan dulu perubahan di aset ini.'); }
   suara.henti();
-  if (!nama) { editor.tutup(); suara.tutup(); sprite.forEach(clearInterval); sprite = []; terbuka = null; simpanan(''); if (penampil) penampil.kosong(); mode('pustaka'); document.title = 'UniBlend Studio'; return muatPustaka(); }
+  if (!nama) { editor.tutup(); suara.tutup(); if (rangka) rangka.tutup(); sprite.forEach(clearInterval); sprite = []; terbuka = null; simpanan(''); if (penampil) penampil.kosong(); mode('pustaka'); document.title = 'UniBlend Studio'; return muatPustaka(); }
   if (nama === ini.nama()) return;
   try {
     const a = await api('/api/asset?name=' + nama);

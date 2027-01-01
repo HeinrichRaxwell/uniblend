@@ -697,8 +697,8 @@ anim ayun hinge=poros ease=out 0:0 1:90
             .unwrap() as usize;
         let kf_count = gltf["accessors"][input_acc]["count"].as_u64().unwrap();
         assert_eq!(
-            kf_count, 9,
-            "ease=out harus sub-sample 1 segmen menjadi 9 keyframe halus"
+            kf_count, 16,
+            "ease=out harus sub-sample 1 segmen 90 derajat menjadi 16 keyframe, 6 derajat per ruas"
         );
     }
 

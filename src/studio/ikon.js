@@ -1,6 +1,7 @@
 'use strict';
 // Ikon studio, digambar untuk UniBlend di kisi 20 x 20. `f:` berarti diisi, selain itu garis.
 const IKON = {
+  rotasi: 'M15.5 7A6.5 6.5 0 1 0 16.5 10.5|M16.5 3.5V7.5H12.5', geser: 'M10 3v14|M3 10h14|M7.5 5.5L10 3l2.5 2.5|M7.5 14.5L10 17l2.5-2.5|M5.5 7.5L3 10l2.5 2.5|M14.5 7.5L17 10l-2.5 2.5', kunci: 'M10 4l6 6-6 6-6-6z',
   pensil: 'M4 16l1-4 8.5-8.5 3 3L8 15z|M11.5 5.5l3 3', hapus: 'M7.5 16.5L3 12l8-8 6 6-6.5 6.5z|M7 8l6 6|M7.5 16.5H17',
   ember: 'M8.5 3.5L15 10l-6 6-6-6 6-6|M3.4 10h11.4|M17 12.5v3.5', pipet: 'M10 6l4 4|M12 8l4.2-4.2|M11 7l-7 7v2.5h2.5l7-7',
   garis: 'M4 16L16 4', kotak: 'M3.5 4.5h13v11h-13z', oval: 'M10 4a7 6 0 1 0 0 12a7 6 0 1 0 0-12z',

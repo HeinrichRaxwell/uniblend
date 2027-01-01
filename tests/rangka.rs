@@ -111,11 +111,12 @@ fn editor_menulis_balik_tanpa_menyentuh_baris_lain() {
     {
         buat(n, r);
         let (st, j) = simpan(n, buka(n));
-        assert_eq!(
-            (st, j["recipe"].as_str().unwrap()),
-            (200, r.replace("\r\n", "\n").as_str()),
-            "{n}"
-        );
+        assert_eq!((st, j["recipe"].as_str().unwrap()), (200, *r), "{n}");
+    }
+
+    for r in [BENDA.replace('\n', "\r\n"), format!("\u{feff}{BENDA}")] {
+        buat("b", &r);
+        assert_eq!(simpan("b", buka("b")).1["recipe"], json!(r));
     }
 
     buat("a", BENDA);

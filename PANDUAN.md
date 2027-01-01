@@ -16,7 +16,7 @@ cut nama size=x,y,z at=x,y,z rotate= : potong kotak dari bagian itu
 Semua bentuk: rotate=x,y,z (derajat, sumbu x dulu lalu y lalu z; rot= urutannya z,y,x) at=x,y,z x=daftar y=daftar n=jumlah melingkar
 Kecuali tree dan band: on=bagian.top|bottom|left|right|front|back (menempel, at= jadi geseran) symmetry=x|z|xz fracture=2..24 seed= (jadi nama_p0, nama_p1, ...; bagian yang dipecah tidak bisa di-cut) collider=mesh
 hinge nama at=x,y,z axis=x|y|z parts=daftar parent=engsel_induk
-anim nama hinge=nama ease=linear|in|out|inout|snap detik:derajat detik:derajat ...
+anim nama hinge=nama axis=x|y|z (bawaan: sumbu engsel; boleh beberapa baris dengan sumbu beda) ease=linear|in|out|inout|snap detik:derajat detik:derajat ...
 sprite nama_anim frames= size= camera=putar,tunduk colors= : lembar .png, _normal.png untuk cahaya 2D, .json
 GERAK BENDA DAN HEWAN: badan dan kaki sebagai bagian terpisah, satu hinge per kaki, lalu beberapa baris anim bernama sama jadi satu klip
 anim jalan hinge=kaki_depan 0:-25 .5:25 1:-25

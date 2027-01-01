@@ -1323,8 +1323,11 @@ fn ukuran_gerak(g: &str) -> (usize, f32) {
 /// gerakan jadi sebagai keyframe yang bisa diubah: satu jalur per sumbu yang benar-benar dipakai
 pub fn jadi_jalur(g: &str) -> Vec<Jalur> {
     let (nk, lama) = ukuran_gerak(g);
-    // lompat dan pukul punya perubahan tajam, jadi kuncinya tidak dikurangi
-    let n = if nk > 17 { nk - 1 } else { 8 };
+    // gerakan pelan cukup 8 ruas; yang cepat atau tajam butuh kunci lebih rapat
+    let n = match g {
+        "idle" | "diam" | "walk" | "jalan" | "run" | "lari" => 8,
+        _ => nk.max(17) - 1,
+    };
     let waktu = |i: usize| (i as f64 / n as f64 * lama as f64 * 1000.).round() / 1000.;
     let ps: Vec<_> = (0..=n)
         .filter_map(|i| pose(g, i as f64 / n as f64))

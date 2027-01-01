@@ -13,6 +13,7 @@ use std::path::Path;
 
 pub const SUMBU: [&str; 3] = ["x", "y", "z"];
 const KURVA: [&str; 5] = ["linear", "in", "out", "inout", "snap"];
+const BOM: char = '\u{feff}';
 const MAKS_KUNCI: usize = 128;
 const MAKS_JALUR: usize = 400;
 
@@ -97,10 +98,12 @@ impl Jalur {
         for w in self.kunci.windows(2) {
             let ((t0, v0), (t1, v1)) = (w[0], w[1]);
             // putaran besar akan diambil jalan pendeknya kalau tidak dicacah
-            let besar = !self.geser && (v1 - v0).abs() >= 170.;
-            let n = if self.kurva != "linear" || rapat || besar {
-                8.max(((v1 - v0).abs() / 45.).ceil() as usize * besar as usize)
-                    .min(64)
+            let beda = if self.geser { 0. } else { (v1 - v0).abs() };
+            let n = if self.kurva != "linear" || rapat {
+                // paling jauh kira-kira 6 derajat per ruas, supaya kurvanya tidak patah-patah
+                8.max((beda / 6.).ceil() as usize).min(64)
+            } else if beda >= 170. {
+                (beda / 45.).ceil().min(64.) as usize
             } else {
                 1
             };
@@ -358,14 +361,13 @@ fn nama_sah(n: &str) -> Result<&str, String> {
 }
 
 struct Tulis {
-    klip: String,
     sasaran: String,
     sumbu: usize,
     geser: bool,
     kurva: String,
     kunci: Vec<(f64, f64)>,
 }
-fn baca_jalur(klip: &str, v: &Value) -> Result<Tulis, String> {
+fn baca_jalur(v: &Value) -> Result<Tulis, String> {
     let sumbu = teks(v, "axis")?;
     let kurva = v["ease"].as_str().unwrap_or("linear");
     let mut kunci = larik(v, "keys")?
@@ -380,7 +382,6 @@ fn baca_jalur(klip: &str, v: &Value) -> Result<Tulis, String> {
         return Err("dua kunci berada di waktu yang sama".into());
     }
     Ok(Tulis {
-        klip: nama_sah(klip)?.into(),
         sasaran: teks(v, "target")?.into(),
         sumbu: SUMBU
             .iter()
@@ -406,7 +407,8 @@ fn kunci_teks(k: &[(f64, f64)]) -> String {
 /// Dokumen editor menjadi resep. Hanya baris `anim`, `hinge`, dan nama klip di `sprite` atau
 /// `motion` yang bisa berubah; `source` adalah resep asal dokumen itu.
 pub fn susun(d: &Value, sumber: &Path) -> Result<String, String> {
-    let asal = teks(d, "source")?;
+    let utuh = teks(d, "source")?;
+    let asal = utuh.trim_start_matches(BOM);
     let m = tabel::macam(asal);
     if !matches!(m, Macam::Benda | Macam::Orang) {
         return Err("resep asal bukan model 3D".into());
@@ -501,7 +503,7 @@ pub fn susun(d: &Value, sumber: &Path) -> Result<String, String> {
         }
         nama_klip.push(n);
         for t in larik(k, "tracks")? {
-            let j = baca_jalur(n, t)?;
+            let j = baca_jalur(t)?;
             let sumbu_bawaan = if orang {
                 tulang(&j.sasaran).ok_or(format!("tulang '{}' tidak ada", j.sasaran))?;
                 0
@@ -645,8 +647,15 @@ pub fn susun(d: &Value, sumber: &Path) -> Result<String, String> {
             .map_or(0, |i| i + 1);
         o.splice(i..i, baru.into_iter().map(Some));
     }
+    // tanda awal berkas dan jenis ganti baris dipertahankan
+    let baris_baru = if asal.contains("\r\n") { "\r\n" } else { "\n" };
+    let awal = if utuh.starts_with(BOM) {
+        "\u{feff}"
+    } else {
+        ""
+    };
     let o: Vec<String> = o.into_iter().flatten().collect();
-    Ok(o.join("\n") + "\n")
+    Ok(format!("{awal}{}{baris_baru}", o.join(baris_baru)))
 }
 /// nama bagian dari resep: satu kata tanpa tanda yang punya arti di resep
 fn nama_bagian(n: &str) -> Result<&str, String> {
