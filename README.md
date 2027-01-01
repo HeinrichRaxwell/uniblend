@@ -34,6 +34,8 @@ Open http://127.0.0.1:7878 to edit recipes, rotate models, play animations, spri
 
 2D assets open in a pixel editor: pencil, eraser, fill, line, rectangle, ellipse, palette shading, select and move, mirror, layers, frames, onion skin, tile preview and a palette with automatic outline. It imports `.aseprite` and `.png`.
 
+Music opens in a step grid: melody, pluck, bass, pad and drums, with a chord menu above every bar. Only notes of the chosen scale are offered, and notes that fit the chord are lighter. Sound effects get sliders, an envelope drawing and **Variasi**, which plays six similar sounds to choose from. Edits are saved into the recipe; untouched lines, comments and `$variables` stay as they were.
+
 What you paint is kept in `name.tangan.aseprite` and appears in the recipe as one line, `layer name file=...`. An AI agent can keep editing the other layers as text while your painting stays. If it changes the asset while you have it open, the editor reloads and the change can be undone.
 
 ## What you can make
@@ -75,7 +77,7 @@ uniblend lihat chest.resep --png chest.png
 
 ### Critique and project style
 
-For `art` recipes only.
+`periksa` works on `art`, `song` and `sfx`; the other two are for `art` only.
 
 ```bash
 uniblend periksa slime.resep                  # measured problems, where they are, and a fix
@@ -85,9 +87,22 @@ uniblend lihat slime.resep --teks             # the pixels as text
 
 `periksa` looks for stray pixels, uneven stair-steps, nubs on circles, pillow shading, banding, large flat areas, weak contrast, near-duplicate colors, ramps without hue shift, clipped shapes, thin silhouettes and animation errors (volume, foot position, duplicate frames, loop seam). It prefers to miss a problem over raising a false one, so an empty result is not proof of good art.
 
+For sound it reports a bass or a held melody note that clashes with the chord, a melody without rests or with too wide a range, a loop that does not lead back to its start, parts that drown the melody, and effects that are too quiet, late, shrill or too low for small speakers.
+
 `gaya` writes `gaya.json` next to the recipes. After that, `periksa` also reports where an asset differs from the approved ones: outline, palette, tones, hue shift, contrast, light direction and size. Do not name an asset `gaya` in such a folder.
 
 `lihat --teks` lists a color legend and then rows such as `14 5:2a8b.`: row 14 from column 5, two `a`, eight `b`, one empty. Later frames list only what changed. Crop with `--kotak x,y,w,h`, shrink with `--kecil N`. For the bundled examples it is about as long as the PNG in base64 (0.55 to 1.14 times); what it adds is exact positions.
+
+### Music and sound helpers
+
+```bash
+uniblend gubah tema.resep akor --suasana sedih   # write a chord progression (ceria, tenang, megah, sedih, tegang)
+uniblend gubah tema.resep melodi --seed 2        # write a melody that follows the chords
+uniblend gubah koin.resep variasi                # list six variations of an effect
+uniblend gubah koin.resep variasi --pilih 3      # keep one
+```
+
+The same input and seed always give the same result. The chosen mood also sets the scale.
 
 ## AI agents (MCP)
 

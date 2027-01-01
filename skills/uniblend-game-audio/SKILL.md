@@ -12,7 +12,7 @@ song bpm=$bpm key=$key scale=$scale humanize=0.25 stems=yes
 chords 1 6 7 1
 melody 1 - 3 5 6 5 3 2 | 1 - 5 - 4 3 2 . | 6 - 5 4 3 4 5 - | 7 - 6 5 1 - . .
 pluck 1.3.5.3.1.5.3.5.
-bass 1.1.1...6.6.7...
+bass 1.1.1...5.5.1...
 drum k.h.s.h.k.k.s.hh
 ```
 Output otomatis: `bgm.wav`, `bgm_calm.wav` (eksplorasi), `bgm_combat.wav` (pertarungan), `bgm_boss.wav` (intensitas boss).
