@@ -165,7 +165,6 @@ GAGAL baris 2: kunci 'bevl' tidak dikenal di 'box'. Maksudnya 'bevel'?
 | `src/` | program |
 | `contoh/` | resep, ikut tertanam di program |
 | `tests/` | uji, termasuk pembanding dua mesin (Sculta) |
-| `uji-sculta/` | benda yang sama ditulis langsung untuk Sculta, dan pengukur mesh |
 
 Cara ikut menyumbang: [CONTRIBUTING.md](CONTRIBUTING.md).
 
