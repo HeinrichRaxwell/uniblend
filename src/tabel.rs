@@ -302,6 +302,7 @@ static BENDA: &[Perintah] = &[
         en: "anim",
         kunci: &[
             w("engsel", "hinge", N),
+            k("sumbu", "axis", Pilih(&["x", "y", "z"])),
             k(
                 "jenis",
                 "type",
@@ -445,6 +446,24 @@ static ORANG: &[Perintah] = &[
         id: "gerak",
         en: "motion",
         kunci: &[],
+    },
+    Perintah {
+        id: "anim",
+        en: "anim",
+        kunci: &[
+            w("tulang", "bone", Pilih(crate::rangka::NAMA_TULANG)),
+            k("sumbu", "axis", Pilih(&["x", "y", "z"])),
+            k(
+                "jenis",
+                "type",
+                Pilih(&["putar", "geser", "rotate", "move"]),
+            ),
+            k(
+                "kurva",
+                "ease",
+                Pilih(&["linear", "in", "out", "inout", "snap"]),
+            ),
+        ],
     },
     Perintah {
         id: "sprite",
@@ -1197,7 +1216,7 @@ fn baris_seragam(m: Macam, w: &[&str]) -> Result<String, String> {
             if m == Macam::Cel2d && p.id != "cel2d" && posisi == 2 && !warna_sah(t) {
                 return Err(format!("warna '{t}' salah, contoh #8f5a2e"));
             }
-            if m == Macam::Benda && p.id == "anim" && posisi >= 2 {
+            if matches!(m, Macam::Benda | Macam::Orang) && p.id == "anim" && posisi >= 2 {
                 let (d, s) = t
                     .split_once(':')
                     .ok_or_else(|| format!("'{t}' harus detik:sudut"))?;
@@ -1223,7 +1242,7 @@ fn baris_seragam(m: Macam, w: &[&str]) -> Result<String, String> {
             "pakai salah satu: rotate= (x lalu y lalu z) atau rot= (z lalu y lalu x)".into(),
         );
     }
-    if m == Macam::Benda && p.id == "anim" && posisi < 3 {
+    if matches!(m, Macam::Benda | Macam::Orang) && p.id == "anim" && posisi < 3 {
         return Err("anim butuh minimal dua detik:sudut".into());
     }
     Ok(o.join(" "))

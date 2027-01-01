@@ -1,9 +1,10 @@
 //! Penulis GLB (hierarki, bahan, UV, animasi) dan lembar sprite dari model yang sama.
+use crate::rangka::{self, Jalur};
 use crate::{
     geo::*,
-    resep::{Adegan, Anim, Sprite},
+    resep::{Adegan, Sprite},
 };
-use glam::{DMat4, DQuat, DVec3, dvec3};
+use glam::{DMat4, DVec3, dvec3};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -46,36 +47,6 @@ fn pojok(m: &Mesh, batas: f64) -> Vec<([usize; 3], [DVec3; 3])> {
                         .normalize_or(n)
                 }),
             ))
-        }
-    }
-    o
-}
-/// kemajuan 0..1 sesudah ease=
-fn lengkung(kurva: &str, u: f64) -> f64 {
-    match kurva {
-        "in" => u.powi(3),
-        "out" => 1. - (1. - u).powi(3),
-        "inout" if u < 0.5 => 4. * u.powi(3),
-        "inout" => 1. - (2. - 2. * u).powi(3) / 2.,
-        "snap" if u < 0.15 => u * 0.2,
-        "snap" => 1. - (1. - (u - 0.15) / 0.85).powi(4),
-        _ => u,
-    }
-}
-/// kunci animasi siap tulis; ruas ber-ease dicacah karena glTF hanya menyambung lurus
-fn kunci_halus(a: &Anim) -> Vec<(f64, f64)> {
-    let langkah = if a.kurva == "linear" { 1 } else { 8 };
-    let mut o = vec![a.kunci[0]];
-    for w in a.kunci.windows(2) {
-        let ((t0, v0), (t1, v1)) = (w[0], w[1]);
-        for i in 1..=langkah {
-            let u = i as f64 / langkah as f64;
-            // ujung ruas ditulis persis, tanpa sisa pembulatan
-            o.push(if i == langkah {
-                (t1, v1)
-            } else {
-                (t0 + (t1 - t0) * u, v0 + (v1 - v0) * lengkung(&a.kurva, u))
-            })
         }
     }
     o
@@ -240,7 +211,8 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
         }
         // engsel tanpa bentuk tetap perlu node kalau ada yang menempel padanya atau digerakkan
         let penting = g.is_some_and(|i| {
-            d.engsel.iter().any(|e| e.induk == Some(i)) || d.anim.iter().any(|a| a.engsel == i)
+            d.engsel.iter().any(|e| e.induk == Some(i))
+                || d.anim.iter().any(|a| a.jalur.sasaran == i)
         });
         if prim.is_empty() && !penting {
             continue;
@@ -274,22 +246,34 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
         .iter()
         .map(|klip| {
             let (mut samplers, mut channels) = (vec![], vec![]);
-            for a in d.anim.iter().filter(|a| a.nama == *klip) {
-                let Some(nd) = engsel_node[a.engsel] else {
+            // baris dengan engsel dan jenis yang sama (sumbu berbeda) menjadi satu saluran
+            let mut saluran: Vec<Vec<&Jalur>> = vec![];
+            for j in d.anim.iter().filter(|a| a.nama == *klip).map(|a| &a.jalur) {
+                match saluran
+                    .iter_mut()
+                    .find(|s| s[0].sasaran == j.sasaran && s[0].geser == j.geser)
+                {
+                    Some(s) => s.push(j),
+                    None => saluran.push(vec![j]),
+                }
+            }
+            for s in saluran {
+                let (engsel, geser) = (s[0].sasaran, s[0].geser);
+                let Some(nd) = engsel_node[engsel] else {
                     continue;
                 };
-                let (e, diam) = (&d.engsel[a.engsel], posisi_engsel(d, Some(a.engsel)));
+                let diam = posisi_engsel(d, Some(engsel));
                 let (mut t, mut r): (Vec<f32>, Vec<f32>) = (vec![], vec![]);
-                for (waktu, nilai) in kunci_halus(a) {
+                for waktu in rangka::cacah(&s) {
                     t.push(waktu as f32);
-                    if a.geser {
-                        r.extend((diam + e.sumbu * nilai).as_vec3().to_array())
+                    let j = s.iter().copied();
+                    if geser {
+                        r.extend((diam + rangka::geseran(j, waktu)).as_vec3().to_array())
                     } else {
-                        let q = DQuat::from_axis_angle(e.sumbu, nilai.to_radians());
-                        r.extend(q.as_quat().to_array())
+                        r.extend(rangka::putaran(j, waktu).as_quat().to_array())
                     }
                 }
-                let (jalur, tipe) = if a.geser {
+                let (jalur, tipe) = if geser {
                     ("translation", "VEC3")
                 } else {
                     ("rotation", "VEC4")
@@ -376,33 +360,21 @@ pub fn glb(d: &Adegan, ke: &str, rasio: f32) -> usize {
 }
 /// sprite: model 3D digambar langsung di ukuran piksel akhir, warnanya dikunci ke tangga warna tiap bahan
 pub fn sprite(d: &Adegan, s: &Sprite, ke: &str) -> String {
-    let klip: Vec<_> = d.anim.iter().filter(|a| a.nama == s.anim).collect();
-    let akhir = klip
+    let klip: Vec<&Jalur> = d
+        .anim
         .iter()
-        .map(|a| a.kunci.last().unwrap().0)
-        .fold(0., f64::max);
+        .filter(|a| a.nama == s.anim)
+        .map(|a| &a.jalur)
+        .collect();
+    let akhir = klip.iter().map(|a| a.akhir()).fold(0., f64::max);
     let lokal = |f: usize, e: usize| -> DMat4 {
         let t = akhir * f as f64 / (s.frame.max(2) - 1) as f64;
-        let (mut putar, mut geser) = (DMat4::IDENTITY, DMat4::IDENTITY);
-        for a in klip.iter().filter(|a| a.engsel == e) {
-            let i = a
-                .kunci
-                .windows(2)
-                .position(|w| t <= w[1].0 + 1e-9)
-                .unwrap_or(a.kunci.len() - 2);
-            let (p, q) = (a.kunci[i], a.kunci[i + 1]);
-            let u = ((t - p.0) / (q.0 - p.0)).clamp(0., 1.);
-            let v = p.1 + (q.1 - p.1) * lengkung(&a.kurva, u);
-            let engsel = &d.engsel[a.engsel];
-            if a.geser {
-                geser = DMat4::from_translation(engsel.sumbu * v)
-            } else {
-                putar = DMat4::from_translation(engsel.di)
-                    * DMat4::from_quat(DQuat::from_axis_angle(engsel.sumbu, v.to_radians()))
-                    * DMat4::from_translation(-engsel.di)
-            }
-        }
-        geser * putar
+        let milik = || klip.iter().copied().filter(|j| j.sasaran == e);
+        let di = d.engsel[e].di;
+        DMat4::from_translation(rangka::geseran(milik(), t))
+            * DMat4::from_translation(di)
+            * DMat4::from_quat(rangka::putaran(milik(), t))
+            * DMat4::from_translation(-di)
     };
     // gerak engsel induk ikut menggerakkan anaknya
     let pose = |f: usize, mut e: Option<usize>| -> DMat4 {

@@ -6,6 +6,7 @@ use crate::lukis;
 use crate::mesin::Target;
 use crate::proyek::Proyek;
 use crate::pustaka;
+use crate::rangka;
 use crate::suara;
 use crate::tabel;
 use serde_json::{Value, json};
@@ -177,9 +178,13 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
         ("GET", "/suara.js") => balas(200, "text/javascript; charset=utf-8", SUARA),
         ("GET", "/ikon.js") => balas(200, "text/javascript; charset=utf-8", IKON),
         ("GET", "/gaya.css") => balas(200, "text/css; charset=utf-8", GAYA),
-        ("GET", "/api/art" | "/api/sound") => {
+        ("GET", "/api/art" | "/api/sound" | "/api/rig") => {
             let nama = tanya.strip_prefix("name=").unwrap_or("");
-            let buka = if jalur == "/api/art" { lukis::buka } else { suara::buka };
+            let buka = match jalur {
+                "/api/art" => lukis::buka,
+                "/api/sound" => suara::buka,
+                _ => rangka::buka,
+            };
             match proyek.baca(nama) {
                 Ok(r) => match buka(&r, &proyek.root) {
                     Ok(d) => json_balas(d),
@@ -244,7 +249,7 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                 _ => galat(404, "tidak ada"),
             }
         }
-        ("POST", "/api/build" | "/api/export" | "/api/art" | "/api/sound" | "/api/compose" | "/api/import" | "/api/manage" | "/api/style") => {
+        ("POST", "/api/build" | "/api/export" | "/api/art" | "/api/sound" | "/api/rig" | "/api/compose" | "/api/import" | "/api/manage" | "/api/style") => {
             // formulir dari situs lain tidak bisa mengirim JSON tanpa izin CORS
             if !p.jenis.starts_with("application/json") {
                 return galat(415, "harus application/json");
@@ -283,8 +288,11 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
             if jalur == "/api/art" {
                 return simpan_gambar(&proyek, &nama, &b);
             }
+            if jalur == "/api/rig" {
+                return simpan_teks(&proyek, &nama, &b, rangka::susun);
+            }
             if jalur == "/api/sound" {
-                return simpan_suara(&proyek, &nama, &b);
+                return simpan_teks(&proyek, &nama, &b, suara::susun);
             }
             if jalur == "/api/compose" {
                 // mahal, tapi tidak menyentuh file: proyek dilepas supaya studio tetap lancar
@@ -362,11 +370,17 @@ fn cek_versi(proyek: &Proyek, nama: &str, b: &Value) -> Result<(), Balasan> {
     Ok(())
 }
 
-fn simpan_suara(proyek: &Proyek, nama: &str, b: &Value) -> Balasan {
+/// simpan dokumen editor yang hasilnya hanya resep
+fn simpan_teks(
+    proyek: &Proyek,
+    nama: &str,
+    b: &Value,
+    susun: fn(&Value, &Path) -> Result<String, String>,
+) -> Balasan {
     if let Err(g) = cek_versi(proyek, nama, b) {
         return g;
     }
-    let hasil = suara::susun(b, &proyek.root).and_then(|r| proyek.simpan(nama, &r).map(|l| (r, l)));
+    let hasil = susun(b, &proyek.root).and_then(|r| proyek.simpan(nama, &r).map(|l| (r, l)));
     match hasil {
         Ok((r, l)) => json_balas(json!({
             "ok": true,

@@ -3,6 +3,7 @@
 // angka 3.14 dan 6.2832 sengaja dibiarkan: menggantinya mengubah isi file hasil
 #![allow(clippy::approx_constant)]
 use crate::geo::Acak;
+use crate::rangka::{self, Jalur};
 use glam::{DMat4, DQuat, DVec3, dvec3};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -267,6 +268,8 @@ pub struct Sifat {
     pub rambut: String,
     pub warna: BTreeMap<String, String>,
     pub gerak: Vec<String>,
+    /// animasi buatan sendiri: nama dan jalur tulangnya
+    pub klip: Vec<(String, Vec<Jalur>)>,
     pub detail: usize,
     pub sprite: Vec<crate::resep::Sprite>,
 }
@@ -1293,19 +1296,117 @@ fn pose(g: &str, t: f64) -> Option<(Vec<(usize, DQuat)>, f64)> {
         _ => return None,
     })
 }
-pub fn posekan(o: &Kisi, sd: &[DVec3; 19], g: &str, t: f64) -> Vec<DVec3> {
-    let (r, dy) = pose(g, t).unwrap();
+/// nama gerakan jadi
+pub const GERAK: [&str; 6] = ["idle", "walk", "run", "jump", "punch", "wave"];
+/// nama Indonesia dan Inggris dari gerakan yang sama
+pub fn sama_gerak(a: &str, b: &str) -> bool {
+    let i = |n: &str| {
+        let id = ["diam", "jalan", "lari", "lompat", "pukul", "lambai"];
+        GERAK
+            .iter()
+            .position(|x| *x == n)
+            .or_else(|| id.iter().position(|x| *x == n))
+    };
+    a == b || i(a).is_some() && i(a) == i(b)
+}
+/// banyak kunci dan lama satu putaran gerakan jadi
+fn ukuran_gerak(g: &str) -> (usize, f32) {
+    match g {
+        "diam" | "idle" => (9, 2.4),
+        "jalan" | "walk" => (17, 1.0),
+        "lari" | "run" => (17, 0.6),
+        "lompat" | "jump" => (25, 1.0),
+        "pukul" | "punch" => (21, 0.8),
+        _ => (17, 1.6),
+    }
+}
+/// gerakan jadi sebagai keyframe yang bisa diubah: satu jalur per sumbu yang benar-benar dipakai
+pub fn jadi_jalur(g: &str) -> Vec<Jalur> {
+    let (nk, lama) = ukuran_gerak(g);
+    // lompat dan pukul punya perubahan tajam, jadi kuncinya tidak dikurangi
+    let n = if nk > 17 { nk - 1 } else { 8 };
+    let waktu = |i: usize| (i as f64 / n as f64 * lama as f64 * 1000.).round() / 1000.;
+    let ps: Vec<_> = (0..=n)
+        .filter_map(|i| pose(g, i as f64 / n as f64))
+        .collect();
+    let mut o = vec![];
+    let mut tambah = |sasaran, sumbu, geser, v: Vec<f64>| {
+        let teliti = if geser { 1000. } else { 10. };
+        let v: Vec<f64> = v.iter().map(|x| (x * teliti).round() / teliti).collect();
+        if v.iter().all(|x| *x == 0.) {
+            return;
+        }
+        // kunci di tengah garis lurus tidak membawa apa-apa
+        let batas = if geser { 0.0015 } else { 0.25 };
+        let kunci = (0..=n)
+            .filter(|i| {
+                *i == 0
+                    || *i == n
+                    || (v[*i] - (v[i - 1] + v[i + 1]) / 2.).abs() > batas
+                    || (v[*i] - v[0]).abs() > batas && v[i - 1] != v[i + 1]
+            })
+            .map(|i| (waktu(i), v[i]))
+            .collect();
+        o.push(Jalur {
+            sasaran,
+            sumbu,
+            geser,
+            kunci,
+            kurva: "linear".into(),
+        })
+    };
+    for j in 0..ps.first().map_or(0, |p| p.0.len()) {
+        let sudut: Vec<[f64; 3]> = ps
+            .iter()
+            .map(|p| {
+                let (z, y, x) = p.0[j].1.to_euler(glam::EulerRot::ZYX);
+                [x, y, z].map(f64::to_degrees)
+            })
+            .collect();
+        for s in 0..3 {
+            tambah(ps[0].0[j].0, s, false, sudut.iter().map(|a| a[s]).collect())
+        }
+    }
+    tambah(0, 1, true, ps.iter().map(|p| p.1).collect());
+    o
+}
+pub fn sendi(s: &Sifat) -> [DVec3; 19] {
+    let mut r = s.clone();
+    r.detail = 0;
+    rakit(&r).2
+}
+pub fn induk(i: usize) -> Option<usize> {
+    usize::try_from(IND[i]).ok()
+}
+/// satu baris `anim` karakter yang sudah seragam
+pub fn baca_anim(b: &str) -> Result<(String, Jalur), String> {
+    let w: Vec<&str> = b.split_whitespace().collect();
+    let k: BTreeMap<&str, &str> = w.iter().filter_map(|t| t.split_once('=')).collect();
+    let pos: Vec<&str> = w.iter().copied().filter(|t| !t.contains('=')).collect();
+    let nama = pos.get(1).ok_or("nama animasi belum ada")?;
+    let t = k.get("tulang").ok_or("'bone=' belum ada")?;
+    let i = rangka::tulang(t).ok_or(format!("tulang '{t}' tidak ada"))?;
+    Ok((nama.to_string(), Jalur::baca(i, 0, &k, &pos[2..])?))
+}
+/// pose satu klip pada `u` (0 sampai 1), dari gerakan jadi atau buatan sendiri
+fn pose_klip(s: &Sifat, g: &str, u: f64) -> Option<(Vec<(usize, DQuat)>, DVec3)> {
+    let Some((_, l)) = s.klip.iter().find(|k| k.0 == g) else {
+        return pose(g, u).map(|p| (p.0, dvec3(0., p.1, 0.)));
+    };
+    let t = u * l.iter().map(Jalur::akhir).fold(0., f64::max);
+    let putar = (0..19)
+        .filter(|i| l.iter().any(|j| j.sasaran == *i && !j.geser))
+        .map(|i| (i, rangka::putaran(l.iter().filter(|j| j.sasaran == i), t)))
+        .collect();
+    Some((putar, rangka::geseran(l.iter(), t)))
+}
+pub fn posekan(s: &Sifat, o: &Kisi, sd: &[DVec3; 19], g: &str, t: f64) -> Vec<DVec3> {
+    let (r, geser) = pose_klip(s, g, t).unwrap();
     let mut m = [DMat4::IDENTITY; 19];
     for i in 0..19 {
         let q = r.iter().find(|a| a.0 == i).map_or(DQuat::IDENTITY, |a| a.1);
-        let l = DMat4::from_translation(
-            sd[i]
-                + if i == 0 {
-                    dvec3(0., dy, 0.)
-                } else {
-                    DVec3::ZERO
-                },
-        ) * DMat4::from_quat(q)
+        let l = DMat4::from_translation(sd[i] + if i == 0 { geser } else { DVec3::ZERO })
+            * DMat4::from_quat(q)
             * DMat4::from_translation(-sd[i]);
         m[i] = if IND[i] < 0 {
             l
@@ -1531,23 +1632,11 @@ pub fn glb(s: &Sifat, ke: &str) -> (String, usize) {
         })
         .collect();
     node.push(json!({"name":"tubuh","mesh":0,"skin":0}));
-    let an: Vec<Value> = s
+    let mut an: Vec<Value> = s
         .gerak
         .iter()
         .map(|g| {
-            let (nk, lama) = if g == "diam" || g == "idle" {
-                (9, 2.4)
-            } else if g == "jalan" || g == "walk" {
-                (17, 1.0)
-            } else if g == "lari" || g == "run" {
-                (17, 0.6)
-            } else if g == "lompat" || g == "jump" {
-                (25, 1.0)
-            } else if g == "pukul" || g == "punch" {
-                (21, 0.8)
-            } else {
-                (17, 1.6)
-            };
+            let (nk, lama) = ukuran_gerak(g);
             let ts: Vec<f32> = (0..nk).map(|i| i as f32 / (nk - 1) as f32 * lama).collect();
             let ai = taruh(
                 fb(&ts),
@@ -1587,6 +1676,52 @@ pub fn glb(s: &Sifat, ke: &str) -> (String, usize) {
             json!({"name":g,"samplers":sm,"channels":ch})
         })
         .collect();
+    for (nama, l) in &s.klip {
+        let (mut sm, mut ch) = (vec![], vec![]);
+        for (i, geser) in (0..19).flat_map(|i| [(i, false), (i, true)]) {
+            let j: Vec<&Jalur> = l
+                .iter()
+                .filter(|j| j.sasaran == i && j.geser == geser)
+                .collect();
+            if j.is_empty() {
+                continue;
+            }
+            let ts = rangka::cacah(&j);
+            let r: Vec<f32> = ts
+                .iter()
+                .flat_map(|t| {
+                    let j = j.iter().copied();
+                    if geser {
+                        (sd[0] + rangka::geseran(j, *t))
+                            .as_vec3()
+                            .to_array()
+                            .to_vec()
+                    } else {
+                        rangka::putaran(j, *t).as_quat().to_array().to_vec()
+                    }
+                })
+                .collect();
+            let tf: Vec<f32> = ts.iter().map(|t| *t as f32).collect();
+            let ai = taruh(
+                fb(&tf),
+                None,
+                json!({"componentType":5126,"count":tf.len(),"type":"SCALAR","min":[tf[0]],"max":[tf[tf.len()-1]]}),
+            );
+            let (tipe, jalan) = if geser {
+                ("VEC3", "translation")
+            } else {
+                ("VEC4", "rotation")
+            };
+            let ao = taruh(
+                fb(&r),
+                None,
+                json!({"componentType":5126,"count":tf.len(),"type":tipe}),
+            );
+            ch.push(json!({"sampler":sm.len(),"target":{"node":i,"path":jalan}}));
+            sm.push(json!({"input":ai,"output":ao}))
+        }
+        an.push(json!({"name":nama,"samplers":sm,"channels":ch}))
+    }
     let mut g = json!({"asset":{"version":"2.0","generator":"resep (uji coba)"},"scene":0,"scenes":[{"nodes":[0,19]}],"nodes":node,"skins":[{"inverseBindMatrices":aib,"skeleton":0,"joints":(0..19).collect::<Vec<_>>()}],"meshes":[{"name":"tubuh","primitives":prim,"weights":vec![0.0; morf.len()],"extras":{"targetNames":morf.iter().map(|m| m.0).collect::<Vec<_>>()}}],"materials":wr.iter().map(|(n, c, k)| json!({"name":n,"pbrMetallicRoughness":{"baseColorFactor":[c[0],c[1],c[2],1.0],"roughnessFactor":k,"metallicFactor":0.0}})).collect::<Vec<_>>(),"accessors":ac,"bufferViews":bv,"buffers":[{"byteLength":bin.len().next_multiple_of(4)}]});
     if !an.is_empty() {
         g["animations"] = json!(an)
@@ -1632,7 +1767,12 @@ pub fn glb(s: &Sifat, ke: &str) -> (String, usize) {
             c.arah_salah,
             c.gepeng,
             morf.len(),
-            s.gerak.join(","),
+            s.gerak
+                .iter()
+                .chain(s.klip.iter().map(|k| &k.0))
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(","),
             z.len() / 1024
         ),
         bad,
@@ -1669,6 +1809,7 @@ pub fn baca(t: &str) -> Result<(String, Sifat), String> {
         rambut: "acak".into(),
         warna: BTreeMap::new(),
         gerak: vec![],
+        klip: vec![],
         detail: 2,
         sprite: vec![],
     };
@@ -1684,9 +1825,6 @@ pub fn baca(t: &str) -> Result<(String, Sifat), String> {
         }
         if l[0] == "sprite" {
             let g = l.get(1).ok_or(e("gerak belum ada".into()))?.to_string();
-            if pose(&g, 0.).is_none() {
-                return Err(e(format!("gerak '{g}' tidak ada")));
-            }
             let a = |n: &str, b: f64| {
                 l.iter().find_map(|x| x.strip_prefix(n)).map_or(Ok(b), |v| {
                     v.parse().map_err(|_| e(format!("'{v}' bukan angka")))
@@ -1699,6 +1837,28 @@ pub fn baca(t: &str) -> Result<(String, Sifat), String> {
                 kamera: (a("putar=", 60.)?, a("tunduk=", 8.)?),
                 warna: 4,
             });
+            continue;
+        }
+        if l[0] == "anim" {
+            let (n, j) = baca_anim(b).map_err(e)?;
+            if j.geser && j.sasaran != 0 {
+                return Err(e("type=move hanya untuk bone=hips".into()));
+            }
+            let k = match s.klip.iter().position(|k| k.0 == n) {
+                Some(i) => &mut s.klip[i].1,
+                None => {
+                    s.klip.push((n.clone(), vec![]));
+                    &mut s.klip.last_mut().unwrap().1
+                }
+            };
+            if k.iter()
+                .any(|x| (x.sasaran, x.sumbu, x.geser) == (j.sasaran, j.sumbu, j.geser))
+            {
+                return Err(e(format!(
+                    "klip '{n}' sudah menggerakkan tulang itu di sumbu itu"
+                )));
+            }
+            k.push(j);
             continue;
         }
         let mulai = if l[0] == "orang" { 2 } else { 1 };
@@ -1747,6 +1907,18 @@ pub fn baca(t: &str) -> Result<(String, Sifat), String> {
             }
         }
     }
+    if let Some((n, _)) = s.klip.iter().find(|k| s.gerak.contains(&k.0)) {
+        return Err(format!(
+            "'{n}' ada di motion dan di anim. Hapus salah satu, atau ganti nama anim-nya"
+        ));
+    }
+    if let Some(q) = s
+        .sprite
+        .iter()
+        .find(|q| pose_klip(&s, &q.anim, 0.).is_none())
+    {
+        return Err(format!("sprite memakai gerak '{}' yang tidak ada", q.anim));
+    }
     Ok((nama, s))
 }
 /// sprite gerakan: badan diputar rangka, lalu digambar langsung di ukuran piksel akhir
@@ -1757,7 +1929,7 @@ pub fn sprite(s: &Sifat, q: &crate::resep::Sprite, ke: &str) -> String {
     let wr = warna(s);
     let fr: Vec<Vec<(crate::geo::Mesh, usize, f64)>> = (0..q.frame)
         .map(|f| {
-            let v = posekan(&o, &sd, &q.anim, f as f64 / q.frame as f64);
+            let v = posekan(s, &o, &sd, &q.anim, f as f64 / q.frame as f64);
             (0..wr.len())
                 .filter(|b| *b != 10)
                 .map(|b| {

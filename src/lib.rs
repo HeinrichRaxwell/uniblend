@@ -22,6 +22,7 @@ mod orang;
 mod peta;
 pub mod proyek;
 mod pustaka;
+mod rangka;
 mod resep;
 mod seni;
 mod sprite2d;

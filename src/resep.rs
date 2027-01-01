@@ -1,5 +1,6 @@
 //! Pembaca resep benda. Masukannya sudah diperiksa dan diseragamkan oleh `tabel`.
 use crate::geo::*;
+use crate::rangka::Jalur;
 use glam::{DMat4, DVec2, DVec3, dvec2, dvec3};
 use std::collections::BTreeMap;
 
@@ -29,11 +30,8 @@ pub struct Engsel {
 }
 pub struct Anim {
     pub nama: String,
-    pub engsel: usize,
-    pub kunci: Vec<(f64, f64)>,
-    /// true: nilai kunci adalah meter di sepanjang sumbu, bukan derajat
-    pub geser: bool,
-    pub kurva: String,
+    /// `sasaran` adalah nomor engsel
+    pub jalur: Jalur,
 }
 #[derive(Clone)]
 pub struct Sprite {
@@ -452,32 +450,19 @@ pub fn baca(teks: &str) -> Result<Adegan, String> {
                         .iter()
                         .position(|x| x.nama == e)
                         .ok_or(format!("engsel '{e}' tidak ada"))?;
-                    let kunci = pos[2..]
-                        .iter()
-                        .map(|t| {
-                            let (x, y) = t
-                                .split_once(':')
-                                .ok_or(format!("'{t}' harus detik:sudut"))?;
-                            Ok((ang(x)?, ang(y)?))
-                        })
-                        .collect::<Result<Vec<_>, String>>()?;
-                    if !kunci.windows(2).all(|w| w[0].0 < w[1].0) {
-                        return Err("waktu harus naik".into());
+                    let bawaan = (0..3).find(|j| d.engsel[i].sumbu[*j] > 0.5).unwrap_or(0);
+                    let jalur = Jalur::baca(i, bawaan, &k, &pos[2..])?;
+                    if d.anim.iter().any(|x| {
+                        x.nama == nama
+                            && x.jalur.sasaran == i
+                            && x.jalur.geser == jalur.geser
+                            && x.jalur.sumbu == jalur.sumbu
+                    }) {
+                        return Err(format!(
+                            "klip '{nama}' sudah menggerakkan engsel '{e}' di sumbu itu"
+                        ));
                     }
-                    let geser = matches!(k.get("jenis"), Some(&"geser" | &"move"));
-                    if d.anim
-                        .iter()
-                        .any(|x| x.nama == nama && x.engsel == i && x.geser == geser)
-                    {
-                        return Err(format!("klip '{nama}' sudah menggerakkan engsel '{e}'"));
-                    }
-                    d.anim.push(Anim {
-                        nama,
-                        engsel: i,
-                        kunci,
-                        geser,
-                        kurva: k.get("kurva").copied().unwrap_or("linear").to_string(),
-                    });
+                    d.anim.push(Anim { nama, jalur });
                     return Ok(());
                 }
                 "sprite" => {
