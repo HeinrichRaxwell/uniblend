@@ -51,7 +51,7 @@ pub fn dari_base64(s: &str) -> Result<Vec<u8>, String> {
 }
 
 /// semua file lukisan yang disebut resep; `$nama` harus sudah terisi
-fn berkas_lukisan(resep: &str) -> BTreeSet<String> {
+pub(crate) fn berkas_lukisan(resep: &str) -> BTreeSet<String> {
     resep
         .lines()
         .filter_map(|b| {
@@ -113,15 +113,18 @@ fn tag_json(t: &[Tag]) -> Value {
 
 /// dokumen untuk editor
 pub fn buka(resep: &str, sumber: &Path) -> Result<Value, String> {
+    buka_dengan(resep, sumber, &|b: &str| bangun::lukisan(sumber, b))
+}
+/// seperti `buka`, dengan lukisan tangan dari mana saja (misalnya yang belum disimpan)
+pub(crate) fn buka_dengan(resep: &str, sumber: &Path, muat: &seni::Muat) -> Result<Value, String> {
     if tabel::macam(resep) != Macam::Gambar {
         return Err("aset ini bukan gambar 2D".into());
     }
     let seragam = tabel::seragamkan(&dna::terapkan(resep, sumber)?)?;
-    let muat = |b: &str| bangun::lukisan(sumber, b);
     // editor melukis di pose asli dan menghitung gerak sendiri, sama seperti mesin
-    let g = seni::gambar_untuk(&seragam, &muat, Tujuan::Diam)?;
+    let g = seni::gambar_untuk(&seragam, muat, Tujuan::Diam)?;
     let jadi = if g.bergerak {
-        Some(seni::gambar(&seragam, &muat, true)?)
+        Some(seni::gambar(&seragam, muat, true)?)
     } else {
         None
     };
@@ -187,13 +190,13 @@ pub fn impor(data: &[u8]) -> Result<Value, String> {
     }))
 }
 
-fn perintah(baris: &str) -> Option<&'static Perintah> {
+pub(crate) fn perintah(baris: &str) -> Option<&'static Perintah> {
     let p = tabel::tanpa_komentar(baris).split_whitespace().next()?;
     tabel::daftar_perintah(Macam::Gambar)
         .iter()
         .find(|x| x.id == p || x.en == p)
 }
-fn nama_kunci(p: &Perintah, id: &str) -> [&'static str; 2] {
+pub(crate) fn nama_kunci(p: &Perintah, id: &str) -> [&'static str; 2] {
     p.kunci
         .iter()
         .find(|k| k.id == id)
@@ -624,20 +627,15 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
             Value::Null => None,
             _ => {
                 let t = larik(l, "anchor")?;
-                let t = t.iter().map(|x| bilangan(x, "anchor"));
-                let t = t.collect::<Result<Vec<_>, _>>()?;
-                if t.len() != 2 || t.iter().any(|x| *x > 511) {
+                let t: Vec<i64> = t.iter().filter_map(Value::as_i64).collect();
+                if t.len() != 2 || t.iter().any(|x| x.abs() > 1024) {
                     return Err(format!("titik tumpu layer '{baru}' salah"));
                 }
                 Some(t)
             }
         };
         let lama = nilai(&kepala, plapis, "tumpu").map(|s| titik_tumpu(&s));
-        if lama
-            != tumpu
-                .as_ref()
-                .map(|t| t.iter().map(|x| *x as i64).collect())
-        {
+        if lama != tumpu {
             let s = tumpu.as_ref().map(|t| format!("{},{}", t[0], t[1]));
             kepala = pasang(&kepala, plapis, "tumpu", s);
         }
@@ -719,8 +717,17 @@ pub fn susun(nama: &str, d: &Value, folder: &Path) -> Result<Susunan, String> {
             peringatan: vec![],
         })?)
     };
-    Ok(Susunan {
-        resep: o.join("\n") + "\n",
-        tangan,
-    })
+    let mut resep = o.join("\n") + "\n";
+    // undo di editor: dokumen yang sama persis kembali ke teks yang sama persis
+    if let Some(t) = d["exact"].as_str()
+        && dna::terapkan(t, folder).is_ok_and(|t| {
+            tabel::macam(&t) == Macam::Gambar
+                && berkas_lukisan(&t)
+                    .iter()
+                    .all(|b| tangan.is_some() && *b == format!("{nama}{TANGAN}"))
+        })
+    {
+        resep = t.into()
+    }
+    Ok(Susunan { resep, tangan })
 }

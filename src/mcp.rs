@@ -109,10 +109,18 @@ impl Server {
         let lama = self.proyek.baca(nama)?;
         let (ganti, hapus) = (daftar(a, "ganti")?, daftar(a, "hapus")?);
         let tambah = a["tambah"].as_str().unwrap_or("");
-        if ganti.is_empty() && hapus.is_empty() && tambah.is_empty() {
-            return Err("tidak ada yang diubah: isi ganti, tambah, atau hapus".into());
+        let (kanvas, warna) = (a["kanvas"].as_str(), daftar(a, "warna")?);
+        let piksel = kanvas.is_some() || !warna.is_empty();
+        if ganti.is_empty() && hapus.is_empty() && tambah.is_empty() && !piksel {
+            return Err(
+                "tidak ada yang diubah: isi ganti, tambah, hapus, kanvas, atau warna".into(),
+            );
         }
         let baru = crate::ubah::ubah(&lama, &ganti, tambah, &hapus)?;
+        if piksel {
+            let s = crate::kanvas::ubah(nama, &baru, &self.proyek.root, kanvas, &warna)?;
+            return Ok(vec![laporan(&self.proyek.simpan_lukisan(nama, &s)?)]);
+        }
         Ok(vec![laporan(&self.proyek.simpan(nama, &baru)?)])
     }
 
@@ -228,7 +236,7 @@ fn alat() -> Value {
         alat(
             "ubah",
             "Ganti nilai di aset yang ada tanpa mengirim ulang resep. Semua berlaku atau tidak sama sekali.",
-            json!({"nama":s("aset"),"ganti":l("misalnya badan.bevel=.04 atau kayu.warna=#a0703c"),"tambah":s("baris baru di akhir"),"hapus":l("nama bagian yang dihapus")}),
+            json!({"nama":s("aset"),"ganti":l("misalnya badan.bevel=.04 atau kayu.warna=#a0703c"),"tambah":s("baris baru di akhir"),"hapus":l("nama bagian yang dihapus"),"kanvas":s("art: lebar,tinggi,jangkar (bawaan tengah; kiri_atas, bawah, ...) atau pas,pinggir. Semua koordinat dan lukisan ikut"),"warna":l("art: #lama=#baru di semua frame, layer, dan palet")}),
             &["nama"]
         ),
         alat(

@@ -103,6 +103,7 @@ enum Bentuk {
     Bintik {
         peluang: f64,
         seed: u64,
+        asal: (i64, i64),
     },
 }
 enum Isi {
@@ -110,7 +111,13 @@ enum Isi {
     /// piksel satu per satu
     Titik(Vec<(f64, f64)>, Option<[u8; 3]>),
     /// ember cat: daerah sewarna yang tersambung dengan titik ini
-    Ember(usize, usize, Option<[u8; 3]>),
+    Ember {
+        x: i64,
+        y: i64,
+        /// x, y, w, h: cat tidak mengalir keluar dari kotak ini
+        dalam: Option<[i64; 4]>,
+        warna: Option<[u8; 3]>,
+    },
     /// dua warna berselang-seling di dalam kotak
     Arsir {
         x: i64,
@@ -121,6 +128,7 @@ enum Isi {
         dua: Option<[u8; 3]>,
         pekat: f64,
         acak: Option<u64>,
+        asal: (i64, i64),
     },
 }
 struct Operasi {
@@ -187,9 +195,14 @@ fn kena(b: &Bentuk, px: f64, py: f64) -> bool {
                 (((px - a.0) * dx + (py - a.1) * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0., 1.);
             (px - a.0 - u * dx).hypot(py - a.1 - u * dy) <= l / 2.
         }),
-        Bentuk::Bintik { peluang, seed } => {
+        Bentuk::Bintik {
+            peluang,
+            seed,
+            asal,
+        } => {
             // acak tetap per piksel, jadi tile dan hasil ulangnya sama
-            acak(px.floor() as u64, py.floor() as u64, *seed) < *peluang
+            let (x, y) = (px.floor() as i64 - asal.0, py.floor() as i64 - asal.1);
+            acak(x as u64, y as u64, *seed) < *peluang
         }
     }
 }
@@ -244,7 +257,7 @@ fn blok(k: &mut Kanvas, bw: usize, sampel: usize, x: usize, y: usize, c: Option<
 }
 
 fn kerjakan(k: &mut Kanvas, isi: &Isi, w: usize, h: usize, sampel: usize) {
-    let (bw, bh) = (w * sampel, h * sampel);
+    let bw = w * sampel;
     match isi {
         Isi::Bentuk(b, c) => {
             let (x0, y0, x1, y1) = batas(b, w as f64, h as f64);
@@ -267,10 +280,25 @@ fn kerjakan(k: &mut Kanvas, isi: &Isi, w: usize, h: usize, sampel: usize) {
                 }
             }
         }
-        Isi::Ember(x, y, c) => {
-            if *x >= w || *y >= h {
+        Isi::Ember {
+            x,
+            y,
+            dalam,
+            warna: c,
+        } => {
+            // batas aliran dalam titik kanvas; tanpa `within=` seluruh gambar
+            let [dx, dy, dw, dh] = dalam.unwrap_or([0, 0, w as i64, h as i64]);
+            let jepit = |v: i64, m: usize| v.clamp(0, m as i64) as usize;
+            let (x0, y0) = (jepit(dx, w), jepit(dy, h));
+            let (x1, y1) = (jepit(dx + dw, w), jepit(dy + dh, h));
+            if *x < 0 || *y < 0 {
                 return;
             }
+            let (x, y) = (jepit(*x, w), jepit(*y, h));
+            if x < x0 || y < y0 || x >= x1 || y >= y1 {
+                return;
+            }
+            let (x0, y0, x1, y1) = (x0 * sampel, y0 * sampel, x1 * sampel, y1 * sampel);
             let mulai = (y * sampel + sampel / 2) * bw + x * sampel + sampel / 2;
             let lama = k[mulai];
             if lama == *c {
@@ -281,10 +309,10 @@ fn kerjakan(k: &mut Kanvas, isi: &Isi, w: usize, h: usize, sampel: usize) {
             while let Some(i) = antre.pop() {
                 let (x, y) = (i % bw, i / bw);
                 let tetangga = [
-                    (x > 0).then(|| i - 1),
-                    (x + 1 < bw).then(|| i + 1),
-                    (y > 0).then(|| i - bw),
-                    (y + 1 < bh).then(|| i + bw),
+                    (x > x0).then(|| i - 1),
+                    (x + 1 < x1).then(|| i + 1),
+                    (y > y0).then(|| i - bw),
+                    (y + 1 < y1).then(|| i + bw),
                 ];
                 for j in tetangga.into_iter().flatten() {
                     if k[j] == lama {
@@ -303,14 +331,20 @@ fn kerjakan(k: &mut Kanvas, isi: &Isi, w: usize, h: usize, sampel: usize) {
             dua,
             pekat,
             acak: seed,
+            asal,
         } => {
             const BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
             for py in (*y).max(0)..(y + tinggi).min(h as i64) {
                 for px in (*x).max(0)..(x + lebar).min(w as i64) {
                     let (px, py) = (px as usize, py as usize);
                     let nilai = match seed {
-                        Some(s) => acak(px as u64, py as u64, *s),
-                        None => (BAYER[(py % 4) * 4 + px % 4] as f64 + 0.5) / 16.,
+                        Some(s) => {
+                            acak((px as i64 - asal.0) as u64, (py as i64 - asal.1) as u64, *s)
+                        }
+                        None => {
+                            let sel = |p: usize, a: i64| (p as i64 - a).rem_euclid(4) as usize;
+                            (BAYER[sel(py, asal.1) * 4 + sel(px, asal.0)] as f64 + 0.5) / 16.
+                        }
                     };
                     if nilai < *pekat {
                         blok(k, bw, sampel, px, py, *satu)
@@ -500,6 +534,9 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
         let salah = |p: &str| format!("baris {}: {p}", no + 1);
         let nama = || token.get(1).filter(|t| !t.contains('=')).copied();
         let di = n("di", "0,0");
+        // titik awal pola: pola yang bergantung posisi ikut bergeser bersama gambarnya
+        let asal = n("asal", "0,0");
+        let asal = (asal[0].floor() as i64, asal[1].floor() as i64);
         let mut cat = |kunci: &str| -> Result<Option<[u8; 3]>, String> {
             let s = k
                 .get(kunci)
@@ -618,6 +655,7 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                 Bentuk::Bintik {
                     peluang: n("peluang", "0.1")[0],
                     seed: n("seed", "1")[0] as u64,
+                    asal,
                 },
                 cat("warna")?,
             ),
@@ -626,10 +664,16 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                 cat("warna")?,
             ),
             "ember" => {
-                if di[0] < 0. || di[1] < 0. {
+                let dalam = n("dalam", "");
+                if dalam.is_empty() && (di[0] < 0. || di[1] < 0.) {
                     return Err(salah("titik ember harus di dalam gambar"));
                 }
-                Isi::Ember(di[0] as usize, di[1] as usize, cat("warna")?)
+                Isi::Ember {
+                    x: di[0].floor() as i64,
+                    y: di[1].floor() as i64,
+                    dalam: (dalam.len() == 4).then(|| [0, 1, 2, 3].map(|i| dalam[i] as i64)),
+                    warna: cat("warna")?,
+                }
             }
             "arsir" => {
                 let s = n("s", "8,8");
@@ -646,6 +690,7 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                     },
                     pekat: n("peluang", "0.5")[0],
                     acak: (k.get("pola") == Some(&"random")).then(|| n("seed", "1")[0] as u64),
+                    asal,
                 }
             }
             x => return Err(salah(&format!("perintah '{x}' tidak dikenal"))),
@@ -731,7 +776,7 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                 x1.saturating_sub(x0) * y1.saturating_sub(y0) * titik.div_ceil(4)
             }
             Isi::Titik(p, _) => p.len(),
-            Isi::Ember(..) => w * h,
+            Isi::Ember { .. } => w * h,
             Isi::Arsir { .. } => w * h,
         })
         .sum::<usize>()

@@ -82,44 +82,47 @@ async function bongkar(s) {
   return cel;
 }
 
-// ---- gabungan layer, sama rumusnya dengan mesin di seni.rs. `cels` sejajar dengan d.layers
+// ---- gabungan layer, sama rumusnya dengan mesin di seni.rs. `cels` sejajar dengan d.layers.
+// Dikerjakan layer demi layer: piksel bening dilewati dan piksel penuh disalin sebagai satu bilangan,
+// jadi 512 x 512 dengan banyak layer tetap muat di satu gambar layar.
+function tumpukCel(o, o32, c, pekat, m, w, x0, y0, x1, y1) {
+  const c32 = new Uint32Array(c.buffer, c.byteOffset, c.length / 4), cara = ['normal', 'multiply', 'screen', 'add'].indexOf(m), biasa = cara < 1;
+  for (let y = y0; y < y1; y++) for (let j = y * w + x0, akhir = y * w + x1; j < akhir; j++) {
+    const v = c32[j];
+    if (v < 0x1000000) continue;
+    const i = j * 4, sa = kali(v >>> 24, pekat), a = o[i + 3];
+    if (biasa && sa === 255 && (!a || a === 255)) { o32[j] = v; continue; }
+    if (!sa) continue;
+    if (!a) { o32[j] = v; o[i + 3] = sa; continue; }
+    const ra = sa + a - kali(sa, a);
+    for (let k = i; k < i + 3; k++) {
+      const bc = o[k], sc = c[k];
+      const h = biasa ? sc : cara === 1 ? kali(bc, sc) : cara === 2 ? bc + sc - kali(bc, sc) : bc + sc > 255 ? 255 : bc + sc;
+      o[k] = bc + ((kali(255 - a, sc) + kali(a, h) - bc) * sa / ra | 0);
+    }
+    o[i + 3] = ra;
+  }
+}
 function gabung(d, cels, celTepi, o, x0, y0, x1, y1) {
-  const w = d.width, L = d.layers.map((l, i) => ({ ...l, cel: cels[i] })).filter(l => l.visible && l.cel);
-  const tepi = d.smooth && d.outline ? celTepi : null;
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-    const i = (y * w + x) * 4;
-    let r = 0, g = 0, b = 0, a = 0;
-    if (tepi) { r = tepi[i]; g = tepi[i + 1]; b = tepi[i + 2]; a = tepi[i + 3]; }
-    for (const l of L) {
-      const c = l.cel, sa = kali(c[i + 3], Math.round(l.opacity * 255));
-      if (!sa) continue;
-      if (!a) { r = c[i]; g = c[i + 1]; b = c[i + 2]; a = sa; continue; }
-      const ra = sa + a - kali(sa, a), m = l.blend;
-      const campur = (bc, sc) => {
-        const h = m === 'multiply' ? kali(bc, sc) : m === 'screen' ? bc + sc - kali(bc, sc) : m === 'add' ? Math.min(255, bc + sc) : sc;
-        const s = kali(255 - a, sc) + kali(a, h);
-        return bc + Math.trunc((s - bc) * sa / ra);
-      };
-      r = campur(r, c[i]); g = campur(g, c[i + 1]); b = campur(b, c[i + 2]); a = ra;
-    }
-    o[i] = r; o[i + 1] = g; o[i + 2] = b; o[i + 3] = a;
+  const w = d.width, h = d.height, L = d.layers.map((l, i) => ({ l, cel: cels[i] })).filter(q => q.l.visible && q.cel);
+  const tepi = d.smooth && d.outline ? celTepi : null, o32 = new Uint32Array(o.buffer, o.byteOffset, w * h);
+  const t32 = tepi && new Uint32Array(tepi.buffer, tepi.byteOffset, w * h);
+  for (let y = y0; y < y1; y++) if (t32) o32.set(t32.subarray(y * w + x0, y * w + x1), y * w + x0); else o32.fill(0, y * w + x0, y * w + x1);
+  for (const { l, cel } of L) tumpukCel(o, o32, cel, Math.round(l.opacity * 255), l.blend, w, x0, y0, x1, y1);
+  if (!d.outline || tepi) return;
+  // garis tepi: titik kosong di dekat titik berisi. Isi dihitung dulu, satu piksel lebih lebar
+  const t = keRgb(d.outline), warna = (t[0] | t[1] << 8 | t[2] << 16 | 255 << 24) >>> 0, B = x1 - x0 + 2, ada = new Uint8Array(B * (y1 - y0 + 2));
+  for (const { cel } of L) {
+    const c32 = new Uint32Array(cel.buffer, cel.byteOffset, w * h);
+    for (let y = Math.max(0, y0 - 1); y < Math.min(h, y1 + 1); y++) for (let x = Math.max(0, x0 - 1), j = (y - y0 + 1) * B + x - x0 + 1, i = y * w + x; x < Math.min(w, x1 + 1); x++, i++, j++) if (c32[i] > 0xffffff) ada[j] = 1;
   }
-  if (d.outline && !tepi) {
-    const t = keRgb(d.outline), h = d.height;
-    const ada = (x, y) => x >= 0 && y >= 0 && x < w && y < h && L.some(l => l.cel[(y * w + x) * 4 + 3]);
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-      if (!ada(x, y) && (ada(x - 1, y) || ada(x + 1, y) || ada(x, y - 1) || ada(x, y + 1))) {
-        const i = (y * w + x) * 4;
-        o[i] = t[0]; o[i + 1] = t[1]; o[i + 2] = t[2]; o[i + 3] = 255;
-      }
-    }
-  }
+  for (let y = y0; y < y1; y++) for (let x = x0, j = (y - y0 + 1) * B + 1; x < x1; x++, j++) if (!ada[j] && (ada[j - 1] || ada[j + 1] || ada[j - B] || ada[j + B])) o32[y * w + x] = warna;
 }
 
 const PALET_AWAL = ['#1d1b2a', '#3b3552', '#6b6a85', '#b9bccb', '#f6f2e6', '#5a2336', '#a63a3f', '#e2703a', '#f5b84b', '#fbe88a', '#1f4a43', '#3d8a4e', '#9acb58', '#24437a', '#3f86c4', '#8fd3e0'];
 const ALAT = [
   ['pensil', 'Pensil', 'B'], ['hapus', 'Penghapus', 'E'], ['ember', 'Isi warna', 'G'], ['pipet', 'Ambil warna', 'I'],
-  ['garis', 'Garis', 'L'], ['kotak', 'Kotak', 'R'], ['oval', 'Oval', 'O'], ['bayang', 'Bayangan', 'D'], ['pilih', 'Pilih dan pindah', 'M'],
+  ['garis', 'Garis', 'L'], ['kotak', 'Kotak', 'R'], ['oval', 'Oval', 'O'], ['bayang', 'Bayangan', 'D'], ['pilih', 'Pilih dan ubah', 'M'], ['kanvas', 'Ukuran kanvas', 'K'],
 ];
 const PETUNJUK = {
   pensil: 'Klik kanan menghapus. Shift menyambung garis dari titik terakhir.',
@@ -130,7 +133,8 @@ const PETUNJUK = {
   kotak: 'Shift membuat persegi.',
   oval: 'Shift membuat lingkaran.',
   bayang: 'Menggelapkan satu tingkat memakai warna palet. Klik kanan atau Shift menerangkan.',
-  pilih: 'Tarik untuk memilih, tarik lagi di dalamnya untuk memindah. Ctrl+C, Ctrl+V, Delete.',
+  pilih: 'Pilih daerah, lalu tarik untuk memindah, memutar, atau membesarkan. Q laso, W warna mirip, F satu objek, T seluruh isi layer.',
+  kanvas: 'Tarik tepi gambar atau ketik ukurannya. Semua frame dan layer ikut.',
 };
 
 function Lukis(pakai) {
@@ -140,10 +144,12 @@ function Lukis(pakai) {
   let doc = null, versi = null, f = 0, aktif = 0;
   let alat = 'pensil', warna = '#f5b84b', ukuran = 1, isi = false, cerminX = false, cerminY = false;
   let bawang = false, ubin = false, kisi = true;
-  let pilih = null, apung = null, papan = null, goresan = null, geserTampilan = null, tikus = null, titikAkhir = null, spasi = false;
+  let pilih = null, apung = null, goresan = null, geserTampilan = null, tikus = null, titikAkhir = null, spasi = false;
   let z = 1, ox = 0, oy = 0, pasDulu = true, diatur = false; // diatur: pengguna sudah memperbesar atau menggeser sendiri
   let urung = [], ulang = [];
   let kotor = false, menyimpan = null, tunda = 0, putar = 0, putarTag = null, konflik = false, urutan = 0, idBaru = 1;
+  let tekanan = false, adaPena = false, jari = new Map(), cubit = null;
+  const teksAsli = new WeakMap(); // dokumen yang sama persis dengan resep di disk, supaya undo mengembalikan teksnya apa adanya
   let tembolok = [[], []], lihatGerak = false, pilihTumpu = false, tambahGerak = 0, terjadwal = false, tirus = 1, sorot = null, tundaPeriksa = 0;
 
   const layer = () => doc.layers.find(l => l.id === aktif) || doc.layers[doc.layers.length - 1];
@@ -172,10 +178,20 @@ function Lukis(pakai) {
       rect = null;
     }
     const [x0, y0, x1, y1] = sama && rect ? [Math.max(0, rect[0] - 1), Math.max(0, rect[1] - 1), Math.min(w, rect[2] + 1), Math.min(h, rect[3] + 1)] : [0, 0, w, h];
+    if (x1 <= x0 || y1 <= y0) return e; // goresannya seluruhnya di luar kanvas
     gabung(doc, celTampil(doc, fr, asli), celTepi(doc, fr, asli), e.img.data, x0, y0, x1, y1);
-    e.kanvas.getContext('2d').putImageData(e.img, 0, 0);
+    e.kanvas.getContext('2d').putImageData(e.img, 0, 0, x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
     e.t = t;
     return e;
+  }
+
+  /// Ganti cel dengan salinan yang isinya masih sama. Gabungannya tidak perlu dihitung ulang seluruhnya;
+  /// sesudah ini cukup `rata(f, kotak yang berubah)`.
+  function tetapSama(kerja) {
+    const asli = poseAsli() || !adaGerak(), e = tembolok[asli ? 0 : 1][f], t = e && tanda(doc, f, asli);
+    const sah = e && e.t.length === t.length && e.t.every((v, i) => v === t[i]);
+    kerja();
+    if (sah) e.t = tanda(doc, f, asli);
   }
 
   // ---- tampilan kanvas
@@ -202,7 +218,15 @@ function Lukis(pakai) {
   }
   function lukis() {
     terjadwal = false;
-    if (!doc || !kanvas.width) return;
+    if (!doc || !kanvas.width) return ruangKanvas.gambar();
+    ruangKanvas.sebelumGambar();
+    // warna yang sedang dicoba hanya tampil di layar
+    const asli = doc;
+    doc = ruangWarna.pratinjau() || doc;
+    try { lukisIsi(); } finally { doc = asli; }
+    ruangKanvas.gambar();
+  }
+  function lukisIsi() {
     if (pasDulu) { pas(); pasDulu = false; }
     const { width: w, height: h } = doc, W = w * z, H = h * z;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -244,20 +268,13 @@ function Lukis(pakai) {
     ctx.fillStyle = 'rgba(242,163,60,.75)';
     if (cerminX) ctx.fillRect(ox + W / 2 - 0.5, oy - 8, 1, H + 16);
     if (cerminY) ctx.fillRect(ox - 8, oy + H / 2 - 0.5, W + 16, 1);
-    if (pilih) {
-      for (const [c, o] of [['#000', 0], ['#fff', 4]]) {
-        ctx.strokeStyle = c; ctx.setLineDash([4, 4]); ctx.lineDashOffset = o;
-        ctx.strokeRect(ox + pilih.x * z + 0.5, oy + pilih.y * z + 0.5, pilih.w * z - 1, pilih.h * z - 1);
-      }
-      ctx.setLineDash([]);
-    }
     if (sorot && sorot.frame === f) {
       ctx.strokeStyle = '#000'; ctx.lineWidth = 4 * tirus; const t = 3 * tirus;
       ctx.strokeRect(ox + sorot.x * z - t, oy + sorot.y * z - t, sorot.w * z + 2 * t, sorot.h * z + 2 * t);
       ctx.strokeStyle = warnaTema('--aksen'); ctx.lineWidth = 2 * tirus; ctx.strokeRect(ox + sorot.x * z - t, oy + sorot.y * z - t, sorot.w * z + 2 * t, sorot.h * z + 2 * t);
       ctx.lineWidth = 1;
     }
-    if (tikus && !geserTampilan && alat !== 'pilih') {
+    if (tikus && !geserTampilan && !cubit && alat !== 'pilih' && alat !== 'kanvas') {
       const s = ['pensil', 'hapus', 'bayang', 'garis'].includes(alat) ? ukuran : 1, o = s >> 1;
       ctx.strokeStyle = '#000'; ctx.strokeRect(ox + (tikus[0] - o) * z - 0.5, oy + (tikus[1] - o) * z - 0.5, s * z + 1, s * z + 1);
       ctx.strokeStyle = '#fff'; ctx.strokeRect(ox + (tikus[0] - o) * z + 0.5, oy + (tikus[1] - o) * z + 0.5, s * z - 1, s * z - 1);
@@ -303,17 +320,21 @@ function Lukis(pakai) {
   }
   function langkah(dari, ke) {
     if (!dari.length || goresan) return;
-    ke.push(potret());
-    ({ doc, f, aktif } = dari.pop());
-    apung = null;
-    if (pilih && (pilih.x + pilih.w > doc.width || pilih.y + pilih.h > doc.height)) pilih = null;
+    const s = dari.pop(), { width: w0, height: h0 } = doc;
+    // langkah yang mengubah pilihan membawa pilihannya, juga piksel asli yang sedang melayang
+    ke.push('pilih' in s ? { ...potret(), pilih, apung } : potret());
+    ({ doc, f, aktif } = s);
+    if ('pilih' in s) ({ pilih, apung } = s);
+    else if (w0 !== doc.width || h0 !== doc.height) { pilih = null; apung = null; }
+    if (w0 !== doc.width || h0 !== doc.height) { pasDulu = true; ruangKanvas.ulang(); }
+    ruangKanvas.tutupTawaran();
     berubah(); panel();
   }
   const undo = () => langkah(urung, ulang), redo = () => langkah(ulang, urung);
 
   async function bungkus(d) {
     return {
-      name: d.name, version: versi, source: d.source, width: d.width, height: d.height, ms: d.ms, frameMap: d.frameMap,
+      name: d.name, version: versi, source: d.source, exact: teksAsli.get(d), width: d.width, height: d.height, ms: d.ms, frameMap: d.frameMap,
       outline: d.outline, smooth: d.smooth, palette: d.palette, paletteFixed: d.paletteFixed, strict: d.strict, tags: d.tags,
       layers: await Promise.all(d.layers.map(async l => ({
         name: l.name, opacity: l.opacity, blend: l.blend, visible: l.visible, move: l.move, anchor: l.anchor,
@@ -331,13 +352,13 @@ function Lukis(pakai) {
       pakai.simpanan('Menyimpan');
       try {
         const r = await pakai.api('/api/art', await bungkus(d));
-        versi = r.version;
+        versi = r.version; teksAsli.set(d, r.recipe);
         if (u === urutan) { kotor = false; pakai.simpanan('Tersimpan'); }
         else tunda = setTimeout(simpan, 300);
         pakai.tersimpan(r); jadwalPeriksa();
         if (d.smooth && r.outlineCels) {
           const [t, diam] = await Promise.all([r.outlineCels, r.outlineStill].map(l => Promise.all(l.map(bongkar))));
-          if (doc === d) { doc = { ...doc, outlineCels: t, outlineStill: diam }; segar(); if (!putar) garisWaktu(); }
+          if (doc === d) { doc = { ...doc, outlineCels: t, outlineStill: diam }; teksAsli.set(doc, r.recipe); segar(); if (!putar) garisWaktu(); }
         }
         // frame kosong baru: bentuk resep yang tampil di semua frame ikut muncul di sana
         if (d.frameMap.includes(null) && d.layers.some(l => !l.hand)) {
@@ -374,18 +395,20 @@ function Lukis(pakai) {
   async function ambil(nama) {
     const j = await pakai.api('/api/art?name=' + encodeURIComponent(nama));
     const d = await jadiDoc(j, nama);
-    d.versi = j.version;
+    d.versi = j.version; teksAsli.set(d, j.recipe);
     return d;
   }
   function pasangDoc(d, baru) {
     versi = d.versi; delete d.versi;
     if (baru) {
+      ruangKanvas.ulang(true);
       urung = []; ulang = []; f = 0; pilih = null; pasDulu = true;
       // warna yang sudah ada di gambar lebih berguna daripada warna bawaan
       if (!d.palette.includes(warna)) warna = d.palette[Math.min(2, d.palette.length - 1)] || warna;
     }
     const nama = !baru && doc && doc.layers.some(l => l.id === aktif) ? layer().name : null;
-    doc = d; apung = null; kotor = false; konflik = false; tembolok = [[], []]; lihatGerak = pilihTumpu = false; titikAkhir = null;
+    if (!baru && doc && (d.width !== doc.width || d.height !== doc.height)) pilih = null;
+    doc = d; apung = null; kotor = false; ruangKanvas.ulang(); ruangWarna.ulang(); konflik = false; tembolok = [[], []]; lihatGerak = pilihTumpu = false; titikAkhir = null;
     f = Math.min(f, d.ms.length - 1);
     const tangan = d.layers.filter(l => l.hand);
     aktif = (d.layers.find(l => l.name === nama) || tangan[tangan.length - 1] || d.layers[d.layers.length - 1]).id;
@@ -486,20 +509,31 @@ function Lukis(pakai) {
   // ---- alat
   let topeng = [[0, 0]];
   function aturUkuran(n) {
-    ukuran = Math.min(16, Math.max(1, n));
-    const r = ukuran / 2, o = ukuran >> 1;
-    topeng = [];
-    for (let y = 0; y < ukuran; y++) for (let x = 0; x < ukuran; x++) {
-      if (ukuran < 3 || (x + 0.5 - r) ** 2 + (y + 0.5 - r) ** 2 <= r * r + 0.3) topeng.push([x - o, y - o]);
-    }
+    ukuran = Math.min(16, Math.max(1, n)); topeng = topengBulat(ukuran);
     opsi(); segar();
+  }
+  function topengBulat(n) {
+    const r = n / 2, o = n >> 1, t = [];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      if (n < 3 || (x + 0.5 - r) ** 2 + (y + 0.5 - r) ** 2 <= r * r + 0.3) t.push([x - o, y - o]);
+    }
+    return t;
+  }
+  /// tekanan pena mengatur tebal goresan; tetikus dan jari selalu setebal pilihan
+  function ikutTekanan(e) {
+    if (ukuran > 1) topeng = topengBulat(tekanan && e.pointerType === 'pen' ? Math.max(1, Math.round(ukuran * Math.min(1, e.pressure * 1.25))) : ukuran);
   }
   function tiap(x, y, kerja) {
     const { width: w, height: h } = doc;
     const satu = (x, y) => {
       if (ubin) { x = ((x % w) + w) % w; y = ((y % h) + h) % h; }
-      if (x < 0 || y < 0 || x >= w || y >= h) return;
-      if (pilih && (x < pilih.x || y < pilih.y || x >= pilih.x + pilih.w || y >= pilih.y + pilih.h)) return;
+      if (x < 0 || y < 0 || x >= w || y >= h) {
+        // dicatat supaya kanvas bisa ditawarkan membesar tanpa kehilangan goresannya
+        const g = goresan;
+        if (g.luar && !pilih && x > -512 && y > -512 && x < 1024 && y < 1024) g.batal ? g.luar.delete(x + ',' + y) : g.luar.set(x + ',' + y, [x, y]);
+        return;
+      }
+      if (pilih && !diPilihan(pilih, x, y, f)) return;
       const r = goresan.rect;
       r[0] = Math.min(r[0], x); r[1] = Math.min(r[1], y); r[2] = Math.max(r[2], x + 1); r[3] = Math.max(r[3], y + 1);
       kerja((y * w + x) * 4);
@@ -542,7 +576,7 @@ function Lukis(pakai) {
     const siku = Math.abs(a[0] - x) === 1 && Math.abs(a[1] - y) === 1 && (b[0] === a[0] || b[1] === a[1]) && (b[0] === x || b[1] === y);
     if (siku && !j.some((p, i) => i !== n - 1 && p[0] === b[0] && p[1] === b[1])) {
       j.splice(n - 1, 1);
-      tiap(b[0], b[1], i => goresan.cel.set(goresan.dasar.subarray(i, i + 4), i));
+      goresan.batal = true; tiap(b[0], b[1], i => goresan.cel.set(goresan.dasar.subarray(i, i + 4), i)); goresan.batal = false;
       for (const p of j.slice(-4)) titik(p[0], p[1]);
     }
   }
@@ -561,7 +595,7 @@ function Lukis(pakai) {
     const { width: w, height: h } = doc, { cel, dasar, warna: c } = goresan;
     if (x < 0 || y < 0 || x >= w || y >= h) return;
     const p = new Uint32Array(dasar.buffer, dasar.byteOffset, w * h), cari = p[y * w + x];
-    const di = (x, y) => !pilih || (x >= pilih.x && y >= pilih.y && x < pilih.x + pilih.w && y < pilih.y + pilih.h);
+    const di = (x, y) => !pilih || diPilihan(pilih, x, y, f);
     goresan.rect = [0, 0, w, h];
     if (semua) { for (let i = 0; i < w * h; i++) if (p[i] === cari && di(i % w, i / w | 0)) cel.set(c, i * 4); return; }
     const sudah = new Uint8Array(w * h), antre = [y * w + x];
@@ -592,8 +626,20 @@ function Lukis(pakai) {
     return true;
   }
   /// lukisan yang bergerak disimpan sekali: melukis di frame mana pun mengubah lukisan yang tampil
-  const frameCel = (l = layer()) => l.hand ? sumberCel(gerakAktif(doc, l), l.cels, f) : f;
-  const miniTerkait = () => layer().move ? doc.ms.forEach((_, i) => gambarMini(i)) : gambarMini(f);
+  const frameCel = (l = layer(), fr = f) => l.hand ? sumberCel(gerakAktif(doc, l), l.cels, fr) : fr;
+  /// gambar kecil di garis waktu: frame yang tampil langsung, sisanya satu per satu supaya tidak tersendat
+  let antreMini = [], tundaMini = 0;
+  function miniNanti(l) {
+    for (const i of l) if (i === f) gambarMini(i); else if (!antreMini.includes(i)) antreMini.push(i);
+    const lanjut = () => {
+      tundaMini = 0;
+      if (!doc) { antreMini = []; return; }
+      if (!goresan && antreMini.length) gambarMini(antreMini.shift());
+      if (antreMini.length) tundaMini = setTimeout(lanjut, goresan ? 200 : 0);
+    };
+    if (antreMini.length && !tundaMini) tundaMini = setTimeout(lanjut, 0);
+  }
+  const miniTerkait = (l = [f]) => miniNanti(layer().move ? doc.ms.map((_, i) => i) : l);
   function celBaru() {
     const c = layer().cels[frameCel()];
     return c ? c.slice() : new Uint8Array(doc.width * doc.height * 4);
@@ -609,8 +655,9 @@ function Lukis(pakai) {
     goresan = {
       alat: a, sebelum, cel, dasar: cel.slice(), x0: x, y0: y, px: x, py: y, jejak: [], sudah: new Set(), peta: new Map(),
       warna: hapus ? [0, 0, 0, 0] : [...keRgb(warna), 255], memakai: !hapus && a !== 'bayang', arah: kanan || shift ? 1 : -1, rect: [1e9, 1e9, 0, 0],
+      luar: !hapus && ['pensil', 'garis', 'kotak', 'oval'].includes(a) ? new Map() : null,
     };
-    taruhCel(cel);
+    tetapSama(() => taruhCel(cel));
     if (a === 'ember') ember(x, y, shift);
     else if (['garis', 'kotak', 'oval'].includes(a)) gerakGoresan(x, y, false);
     else if (shift && titikAkhir && a !== 'bayang') jalur(...titikAkhir, x, y, titik);
@@ -628,11 +675,12 @@ function Lukis(pakai) {
         else if (Math.abs(dy) > 2 * Math.abs(dx)) x = g.x0;
         else { x = g.x0 + m * Math.sign(dx); y = g.y0 + m * Math.sign(dy); }
       }
-      g.cel.set(g.dasar); g.rect = [1e9, 1e9, 0, 0];
+      g.cel.set(g.dasar); g.rect = [1e9, 1e9, 0, 0]; if (g.luar) g.luar.clear();
       if (g.alat === 'garis') jalur(g.x0, g.y0, x, y, titik); else bentuk(g.x0, g.y0, x, y);
       const r = g.rect;
       rata(f, [Math.min(lama[0], r[0]), Math.min(lama[1], r[1]), Math.max(lama[2], r[2]), Math.max(lama[3], r[3])]);
     } else if (g.alat !== 'ember') {
+      g.rect = [1e9, 1e9, 0, 0]; // hanya ruas yang baru digabung ulang, bukan seluruh goresan
       jalur(g.px, g.py, x, y, g.alat === 'pensil' && ukuran === 1 ? titikRapi : titik);
       rata(f, g.rect);
     }
@@ -640,77 +688,14 @@ function Lukis(pakai) {
   }
   function akhiriGoresan() {
     const g = goresan; goresan = null;
-    if (g.cel.every((v, i) => v === g.dasar[i])) { doc = g.sebelum.doc; segar(); return; }
+    const a = piksel32(g.cel), b = piksel32(g.dasar);
+    let beda = false;
+    for (let i = 0; i < a.length && !beda; i++) beda = a[i] !== b[i];
+    if (!beda) { doc = g.sebelum.doc; segar(); return; }
     titikAkhir = [g.px, g.py];
     catat(g.sebelum);
     if (g.memakai && !doc.palette.includes(warna)) { doc = { ...doc, palette: [...doc.palette, warna], paletteFixed: true }; palet(); }
-    berubah(); miniTerkait();
-  }
-
-  // ---- pilihan
-  function angkat() {
-    const c = layer().cels[frameCel()];
-    if (apung && apung.hasil === c && apung.x === pilih.x && apung.y === pilih.y) return;
-    const { width: W } = doc, { x, y, w, h } = pilih, dasar = celBaru(), data = new Uint8Array(w * h * 4);
-    for (let j = 0; j < h; j++) {
-      const i = ((y + j) * W + x) * 4;
-      data.set(dasar.subarray(i, i + w * 4), j * w * 4); dasar.fill(0, i, i + w * 4);
-    }
-    apung = { dasar, data, w, h };
-  }
-  function letakkan(x, y) {
-    const { width: W, height: H } = doc, { dasar, data, w, h } = apung, cel = dasar.slice();
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const X = x + i, Y = y + j, s = (j * w + i) * 4;
-      if (X >= 0 && Y >= 0 && X < W && Y < H && data[s + 3]) cel.set(data.subarray(s, s + 4), (Y * W + X) * 4);
-    }
-    taruhCel(cel);
-    pilih = { x, y, w, h }; apung = { ...apung, hasil: cel, x, y };
-  }
-  function pindahPilihan(dx, dy) {
-    if (!bolehLukis()) return;
-    catat(); angkat(); letakkan(pilih.x + dx, pilih.y + dy); berubah(); miniTerkait();
-  }
-  function salin() {
-    if (!layer().cels[frameCel()]) return false;
-    const p = pilih || { x: 0, y: 0, w: doc.width, h: doc.height };
-    const data = new Uint8Array(p.w * p.h * 4), c = layer().cels[frameCel()], { width: W, height: H } = doc;
-    for (let j = 0; j < p.h; j++) for (let i = 0; i < p.w; i++) {
-      const X = p.x + i, Y = p.y + j;
-      if (X >= 0 && Y >= 0 && X < W && Y < H) data.set(c.subarray((Y * W + X) * 4, (Y * W + X) * 4 + 4), (j * p.w + i) * 4);
-    }
-    papan = { w: p.w, h: p.h, data, x: p.x, y: p.y };
-    return true;
-  }
-  function hapusPilihan() {
-    if (!bolehLukis() || !layer().cels[frameCel()]) return;
-    catat();
-    const c = celBaru(), p = pilih || { x: 0, y: 0, w: doc.width, h: doc.height };
-    for (let y = Math.max(0, p.y); y < Math.min(doc.height, p.y + p.h); y++) {
-      c.fill(0, (y * doc.width + Math.max(0, p.x)) * 4, (y * doc.width + Math.min(doc.width, p.x + p.w)) * 4);
-    }
-    taruhCel(c); berubah(); miniTerkait();
-  }
-  function tempel() {
-    if (!papan || !bolehLukis()) return;
-    catat(); aturAlat('pilih');
-    apung = { dasar: celBaru(), data: papan.data, w: papan.w, h: papan.h };
-    letakkan(papan.x, papan.y); berubah(); miniTerkait();
-  }
-  function balik(tegak) {
-    if (!bolehLukis() || !layer().cels[frameCel()]) return;
-    catat();
-    const semula = pilih;
-    pilih = pilih || { x: 0, y: 0, w: doc.width, h: doc.height };
-    angkat();
-    const { w, h, data } = apung, o = new Uint8Array(data.length);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const s = ((tegak ? h - 1 - y : y) * w + (tegak ? x : w - 1 - x)) * 4;
-      o.set(data.subarray(s, s + 4), (y * w + x) * 4);
-    }
-    apung = { ...apung, data: o }; letakkan(pilih.x, pilih.y);
-    if (!semula) { pilih = null; apung = null; }
-    berubah(); miniTerkait();
+    berubah(); miniTerkait(); ruangKanvas.sesudahGoresan(g);
   }
 
   // ---- penunjuk
@@ -719,8 +704,41 @@ function Lukis(pakai) {
     const r = kanvas.getBoundingClientRect(), x = (e.clientX - r.left) * tirus, y = (e.clientY - r.top) * tirus;
     return [Math.floor((x - ox) / z), Math.floor((y - oy) / z), x, y];
   };
+  const titikAntara = e => { const l = e.getCoalescedEvents ? e.getCoalescedEvents() : []; return (l.length ? l : [e]).map(t => [...posisi(t), t]); };
+  // ---- dua jari: menggeser dan memperbesar. Goresan yang baru saja dimulai jari pertama dibatalkan
+  function mulaiCubit() {
+    if (goresan) {
+      if (goresan.alat === 'tunggu' || goresanPena) return; // telapak tangan saat memakai pena
+      if (Date.now() - goresanMulai < 350 || !['pensil', 'hapus', 'bayang', 'ember'].includes(goresan.alat)) batalkan(); else lepas();
+    }
+    const [a, b] = [...jari.values()];
+    geserTampilan = null; diatur = true;
+    cubit = { jarak: Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, z, ox, oy };
+  }
+  function gerakCubit() {
+    const [a, b] = [...jari.values()];
+    if (!a || !b) return;
+    const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+    z = Math.min(96, Math.max(1, Math.round(cubit.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / cubit.jarak)));
+    ox = Math.round(x - (cubit.x - cubit.ox) * z / cubit.z); oy = Math.round(y - (cubit.y - cubit.oy) * z / cubit.z);
+    segar();
+  }
+  function batalkan() {
+    if (!goresan) return;
+    if (goresan.cel) { doc = goresan.sebelum.doc; goresan = null; segar(); } else if (goresan.alat === 'pipet') goresan = null; else ruangKanvas.batal();
+  }
+  let goresanMulai = 0, goresanPena = false, penunjuk = null;
   kanvas.addEventListener('pointerdown', e => {
-    if (!doc || goresan || geserTampilan) return;
+    if (!doc) return;
+    if (e.pointerType === 'pen' && !adaPena) { adaPena = true; opsi(); }
+    if (e.pointerType === 'touch') {
+      const [, , X, Y] = posisi(e);
+      jari.set(e.pointerId, [X, Y]); kanvas.setPointerCapture(e.pointerId);
+      if (jari.size === 2 && !cubit) return mulaiCubit();
+      if (cubit || jari.size > 1) return;
+    }
+    if (goresan || geserTampilan) return;
+    goresanMulai = Date.now(); goresanPena = e.pointerType === 'pen'; penunjuk = e.pointerId;
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     kanvas.setPointerCapture(e.pointerId);
     if (putar) berhenti();
@@ -732,24 +750,22 @@ function Lukis(pakai) {
       if (x >= 0 && y >= 0 && x < doc.width && y < doc.height) { ubahLapis(layer().id, { anchor: [x, y] }); mulai(null); } else gerakan();
       return;
     }
-    if (alat === 'pipet' || e.altKey) { goresan = { alat: 'pipet' }; pipet(x, y); return; }
     // posisi piksel di pose yang bergerak bukan tempat aslinya, jadi kembali dulu ke pose asli
-    if (lihatGerak && adaGerak()) { lihatGerak = false; tampilan(); return; }
-    if (alat === 'pilih') {
-      const di = pilih && x >= pilih.x && y >= pilih.y && x < pilih.x + pilih.w && y < pilih.y + pilih.h;
-      if (di && !bolehLukis()) return;
-      goresan = { alat: 'pilih', pindah: di, x0: x, y0: y, asal: pilih, sebelum: potret() };
-      if (!di) { pilih = null; apung = null; }
-      segar(); return;
-    }
+    if (lihatGerak && adaGerak() && alat !== 'pipet' && !e.altKey) { lihatGerak = false; tampilan(); return; }
+    if (ruangKanvas.turun(e, x, y, sx, sy)) return;
+    if (alat === 'pipet' || e.altKey) { goresan = { alat: 'pipet' }; pipet(x, y); return; }
+    ikutTekanan(e);
     if (bolehLukis()) mulaiGoresan(x, y, e.button === 2, e.shiftKey);
   });
   kanvas.addEventListener('pointermove', e => {
     if (!doc) return;
     const [x, y, sx, sy] = posisi(e);
+    if (jari.has(e.pointerId)) { jari.set(e.pointerId, [sx, sy]); if (cubit) return gerakCubit(); }
+    if ((goresan || geserTampilan) && e.pointerId !== penunjuk) return;
     tikus = [x, y];
     $('posisi').textContent = x >= 0 && y >= 0 && x < doc.width && y < doc.height ? `${x}, ${y}` : '';
     if (geserTampilan) { ox = Math.round(geserTampilan.ox + sx - geserTampilan.sx); oy = Math.round(geserTampilan.oy + sy - geserTampilan.sy); return segar(); }
+    if (ruangKanvas.gerak(e, x, y, sx, sy)) return;
     if (!goresan) return segar();
     if (goresan.alat === 'pipet') return pipet(x, y);
     if (goresan.alat === 'pilih') {
@@ -766,19 +782,19 @@ function Lukis(pakai) {
       }
       return segar();
     }
-    const titikAntara = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-    for (const t of titikAntara.length ? titikAntara : [e]) { const [a, b] = posisi(t); gerakGoresan(a, b, e.shiftKey); }
+    for (const [a, b, , , t] of titikAntara(e)) { ikutTekanan(t); gerakGoresan(a, b, e.shiftKey); }
   });
-  function lepas() {
-    geserTampilan = null;
-    if (!goresan) return;
-    if (goresan.alat === 'pipet') { goresan = null; return; }
-    if (goresan.alat === 'pilih') {
-      const g = goresan; goresan = null;
-      if (g.pindah && g.jalan) { catat(g.sebelum); berubah(); miniTerkait(); }
-      opsi(); return segar();
+  function lepas(e) {
+    if (e && e.pointerType === 'touch') {
+      jari.delete(e.pointerId);
+      // sesudah mencubit, jari yang tersisa tidak ikut menggambar
+      if (cubit) { if (!jari.size) cubit = null; return; }
     }
-    akhiriGoresan();
+    if (e && (goresan || geserTampilan) && e.pointerId !== penunjuk) return;
+    geserTampilan = null;
+    if (!goresan || ruangKanvas.lepas()) return;
+    if (goresan.alat === 'pipet') { goresan = null; return; }
+    akhiriGoresan(); topeng = topengBulat(ukuran);
   }
   kanvas.addEventListener('pointerup', lepas);
   kanvas.addEventListener('pointercancel', lepas);
@@ -787,11 +803,11 @@ function Lukis(pakai) {
   kanvas.addEventListener('wheel', e => { e.preventDefault(); if (doc) { const [, , x, y] = posisi(e); perbesar(-e.deltaY, x, y); } }, { passive: false });
 
   // ---- bilah alat dan pilihannya
-  function aturAlat(a) { if (a !== 'pilih') apung = null; alat = a; $('alat').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.alat === a)); opsi(); segar(); }
+  function aturAlat(a) { alat = a; ruangKanvas.alatBaru(a); $('alat').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.alat === a)); opsi(); segar(); }
   $('alat').replaceChildren(...ALAT.flatMap(([id, nama, tombol]) => {
     const b = tombolIkon(id, `${nama} (${tombol})\n${PETUNJUK[id]}`, () => aturAlat(id));
     b.dataset.alat = id;
-    return ['garis', 'bayang'].includes(id) ? [buat('i'), b] : [b];
+    return ['garis', 'bayang', 'kanvas'].includes(id) ? [buat('i'), b] : [b];
   }));
   const saklar = (i, tip, nyala, klik) => tombolIkon(i, tip, klik, { tekan: nyala });
   function opsi() {
@@ -801,17 +817,15 @@ function Lukis(pakai) {
       o.push(buat('label', {}, 'Ukuran', s, buat('output', { textContent: ukuran })));
     }
     if (['kotak', 'oval'].includes(alat)) o.push(saklar('isi', 'Terisi penuh', isi, () => { isi = !isi; opsi(); }));
-    if (alat === 'pilih') {
-      o.push(buat('span', { className: 'catat', textContent: pilih ? `${pilih.w} x ${pilih.h}` : 'Seluruh layer' }), buat('i'),
-        tombolIkon('cerminX', 'Balik kiri-kanan', () => balik(false)), tombolIkon('cerminY', 'Balik atas-bawah', () => balik(true)),
-        tombolIkon('salin', 'Salin (Ctrl+C)', () => { if (salin()) opsi(); }), tombolIkon('impor', 'Tempel (Ctrl+V)', tempel, { disabled: !papan }),
-        tombolIkon('buang', 'Hapus isi (Delete)', hapusPilihan));
-    } else if (alat === 'pipet') o.push(buat('span', { className: 'catat', textContent: 'Klik warna di gambar' }));
+    if (!doc) return;
+    if (alat === 'pilih' || alat === 'kanvas') o.push(...ruangKanvas.opsi());
+    else if (alat === 'pipet') o.push(buat('span', { className: 'catat', textContent: 'Klik warna di gambar' }));
     else {
       garis();
       o.push(saklar('cerminX', 'Cermin kiri-kanan', cerminX, () => { cerminX = !cerminX; opsi(); segar(); }), saklar('cerminY', 'Cermin atas-bawah', cerminY, () => { cerminY = !cerminY; opsi(); segar(); }));
     }
-    $('opsi').replaceChildren(...o);
+    if (['pensil', 'hapus', 'bayang'].includes(alat) && (adaPena || tekanan)) o.push(saklar('tekanan', 'Tekanan pena mengatur tebal goresan\nPilih ukuran lebih dari 1 dulu', tekanan, () => { tekanan = !tekanan; opsi(); }));
+    $('opsi').replaceChildren(...o.filter(Boolean));
   }
   function tampilan() {
     $('tampilan').replaceChildren(
@@ -846,6 +860,7 @@ function Lukis(pakai) {
     $('ketat').checked = doc.strict;
     $('pakaiTepi').checked = !!doc.outline;
     $('warnaTepi').value = doc.outline || '#1d1b2a'; $('warnaTepi').disabled = !doc.outline;
+    ruangWarna.pasang();
   }
   const masukPalet = l => {
     const p = [...doc.palette]; for (const h of l) if (!p.includes(h)) p.push(h);
@@ -1081,7 +1096,7 @@ function Lukis(pakai) {
       susunFrame(a => { const b = [...a]; [b[i], b[j]] = [b[j], b[i]]; return b; }, null, j);
     },
   };
-  function keFrame(i) { f = (i + doc.ms.length) % doc.ms.length; apung = null; garisWaktu(); doc.layers.forEach(miniLapis); segar(); }
+  function keFrame(i) { f = (i + doc.ms.length) % doc.ms.length; garisWaktu(); if (alat === 'pilih') opsi(); doc.layers.forEach(miniLapis); segar(); }
   function gambarMini(i) {
     const k = $('frame').children[i] && $('frame').children[i].querySelector('canvas');
     if (!k) return;
@@ -1101,7 +1116,9 @@ function Lukis(pakai) {
     $('frame').replaceChildren(...doc.ms.map((_, i) => buat('button', { className: i === f ? 'on' : '', label: `Frame ${i + 1}`, tekan: i === f, onclick: () => { berhenti(); keFrame(i); } },
       buat('span', { className: 'mini' }, buat('canvas', { width: doc.width, height: doc.height, style: ukuranMini(42) })), String(i + 1))));
     $('frame').scrollLeft = gulir;
-    doc.ms.forEach((_, i) => gambarMini(i));
+    // yang sudah terhitung langsung tampil; sisanya menyusul kalau mulai terasa lama
+    const sejak = performance.now();
+    miniNanti(doc.ms.map((_, i) => i).filter(i => performance.now() - sejak > 12 || gambarMini(i)));
     $('aksiFrame').replaceChildren(
       tombolIkon('tambah', n < 2 ? 'Mulai animasi\nTambah frame kosong' : 'Frame kosong', () => aksiFrame.tambah(false), { disabled: n >= 32 }),
       tombolIkon('salin', 'Gandakan frame', () => aksiFrame.tambah(true), { disabled: n >= 32 }),
@@ -1162,21 +1179,15 @@ function Lukis(pakai) {
     if (sibuk(e)) return;
     const k = e.key.toLowerCase();
     let pakaiTombol = true;
+    if (ruangKanvas.tombol(e, k)) return e.preventDefault();
     if (e.ctrlKey || e.metaKey) {
       if (k === 'z') e.shiftKey ? redo() : undo();
       else if (k === 'y') redo();
       else if (k === 's') simpan();
-      else if (k === 'c') salin();
-      else if (k === 'x') { if (salin()) hapusPilihan(); }
-      else if (k === 'v') tempel();
-      else if (k === 'a') { aturAlat('pilih'); pilih = { x: 0, y: 0, w: doc.width, h: doc.height }; apung = null; opsi(); segar(); }
-      else if (k === 'd') { pilih = null; apung = null; opsi(); segar(); }
       else pakaiTombol = false;
     } else if (e.altKey) pakaiTombol = false;
     else if (k === ' ') { if (e.target.closest('button')) pakaiTombol = false; else spasi = true; }
     else if (k === 'escape') { pilihTumpu = false; gerakan(); pilih = null; apung = null; opsi(); segar(); }
-    else if (k === 'delete' || k === 'backspace') hapusPilihan();
-    else if (k.startsWith('arrow') && pilih) pindahPilihan(k === 'arrowleft' ? -1 : k === 'arrowright' ? 1 : 0, k === 'arrowup' ? -1 : k === 'arrowdown' ? 1 : 0);
     else if (k === ',' || k === '.') keFrame(f + (k === '.' ? 1 : -1));
     else if (k === 'enter' && !e.target.closest('button')) $('putar').click();
     else if (k === '[' || k === ']') aturUkuran(ukuran + (k === ']' ? 1 : -1));
@@ -1192,12 +1203,27 @@ function Lukis(pakai) {
   addEventListener('keyup', e => { if (e.key === ' ') spasi = false; });
   addEventListener('blur', () => { spasi = false; });
   addEventListener('beforeunload', e => { if (kotor) e.preventDefault(); });
+
+  // ---- pintu untuk kanvas.js dan warna.js
+  const pintu = {
+    pakai, kanvas, catat, ubah, berubah, pita, segar, opsi, palet, layer, frameCel, bolehLukis, aturAlat, bungkus, titikAntara,
+    potret, rata, tetapSama, mini: miniTerkait, kabar: t => pakai.kabar(t),
+    pilihLapis(id) { aktif = id; pilihTumpu = false; tandaiLapis(); },
+    geserTampilan(x, y) { ox += x * z; oy += y * z; if (!diatur) pasDulu = true; },
+    /// ganti seluruh dokumen sebagai satu langkah; catatan undo sudah dibuat pemanggil
+    pakaiDoc(d) { doc = d; titikAkhir = null; ubah({}, false); },
+    get doc() { return doc; }, set doc(d) { doc = d; }, get f() { return f; }, get alat() { return alat; }, get putar() { return putar; },
+    get pilih() { return pilih; }, set pilih(p) { pilih = p; }, get apung() { return apung; }, set apung(a) { apung = a; },
+    get goresan() { return goresan; }, set goresan(g) { goresan = g; }, get warna() { return warna; }, set warna(h) { warna = h; },
+    get z() { return z; }, get ox() { return ox; }, get oy() { return oy; }, get tirus() { return tirus; },
+  };
+  const ruangKanvas = RuangKanvas(pintu), ruangWarna = RuangWarna(pintu, ruangKanvas);
   aturAlat('pensil');
 
   return {
     buka, baru, muatUlang, undo, redo, simpan,
     nama: () => doc && doc.name,
     gantiTema() { papanCatur = null; segar(); },
-    tutup() { clearTimeout(tunda); clearTimeout(tundaPeriksa); sorot = null; clearTimeout(putar); putar = 0; doc = null; kotor = false; konflik = false; },
+    tutup() { clearTimeout(tunda); clearTimeout(tundaPeriksa); sorot = null; clearTimeout(putar); putar = 0; ruangKanvas.ulang(); ruangWarna.ulang(); pilih = null; apung = null; doc = null; kotor = false; konflik = false; },
   };
 }

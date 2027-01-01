@@ -477,7 +477,8 @@ static GAMBAR: &[Perintah] = &[
             k("tampak", "visible", B(0., 1.)),
             k("berkas", "file", N),
             k("gerak", "move", Gerak),
-            k("tumpu", "anchor", D(2, 2, 0., 511.)),
+            // boleh di luar gambar: kanvas yang dipotong lalu diperbesar lagi tidak kehilangan letaknya
+            k("tumpu", "anchor", PIKSEL),
         ],
     },
     Perintah {
@@ -501,7 +502,12 @@ static GAMBAR: &[Perintah] = &[
     Perintah {
         id: "ember",
         en: "fill",
-        kunci: &[CAT, w("di", "at", PIKSEL), FRAME],
+        kunci: &[
+            CAT,
+            w("di", "at", PIKSEL),
+            k("dalam", "within", D(4, 4, -1024., 1024.)),
+            FRAME,
+        ],
     },
     Perintah {
         id: "arsir",
@@ -514,6 +520,7 @@ static GAMBAR: &[Perintah] = &[
             k("peluang", "density", A(0., 1.)),
             k("pola", "pattern", Pilih(&["bayer", "random"])),
             k("seed", "seed", B(0., 1e9)),
+            k("asal", "origin", PIKSEL),
             FRAME,
         ],
     },
@@ -560,6 +567,7 @@ static GAMBAR: &[Perintah] = &[
             CAT,
             k("peluang", "density", A(0., 1.)),
             k("seed", "seed", B(0., 1e9)),
+            k("asal", "origin", PIKSEL),
             FRAME,
         ],
     },
