@@ -329,6 +329,28 @@ fn editor_suara_menyimpan_tanpa_menulis_ulang_resep() {
 }
 
 #[test]
+fn studio_tahu_kapan_halamannya_ditutup() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let root = std::env::temp_dir().join(format!("uniblend-buka-{}", std::process::id()));
+    let s = Studio::baru(&root, 0).unwrap();
+    let (p, terbuka) = (s.alamat().port(), s.terbuka());
+    std::thread::spawn(move || s.jalan());
+    let tunggu = |n: usize| {
+        (0..80).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            terbuka.load(Relaxed) == n
+        })
+    };
+    let mut h = TcpStream::connect(("127.0.0.1", p)).unwrap();
+    write!(h, "GET /api/open HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\n\r\n").unwrap();
+    assert!(tunggu(1));
+    drop(h);
+    assert!(tunggu(0));
+    assert_eq!(get(p, "/uniblend.png").0, 200);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn pustaka_mengelola_aset_tanpa_menghapus_permanen() {
     let root = std::env::temp_dir().join(format!("uniblend-pustaka-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

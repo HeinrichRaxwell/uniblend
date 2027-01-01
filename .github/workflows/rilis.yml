@@ -21,7 +21,7 @@ jobs:
         run: |
           mkdir paket
           cp LICENSE THIRD_PARTY.md README.md README.id.md paket/
-          cp target/release/uniblend paket/ 2>/dev/null || cp target/release/uniblend.exe paket/
+          cp target/release/uniblend target/release/uniblend-studio paket/ 2>/dev/null || cp target/release/uniblend{,-studio}.exe paket/
           tar -czf uniblend-${{ matrix.nama }}.tar.gz -C paket .
       - shell: bash
         env:

@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -21,6 +22,7 @@ const APLIKASI: &str = include_str!("app.js");
 const GERAK: &str = include_str!("gerak.js");
 const EDITOR: &str = include_str!("lukis.js");
 const SUARA: &str = include_str!("suara.js");
+const TANDA: &[u8] = include_bytes!("../../aset/uniblend.png");
 const IKON: &str = include_str!("ikon.js");
 const GAYA: &str = include_str!("gaya.css");
 const MAKS_BADAN: usize = 128 * 1024;
@@ -31,6 +33,8 @@ const MAKS_KEPALA: u64 = 16 * 1024;
 pub struct Studio {
     soket: TcpListener,
     proyek: Arc<Mutex<Proyek>>,
+    /// banyaknya halaman studio yang sedang terbuka
+    terbuka: Arc<AtomicUsize>,
 }
 
 struct Balasan {
@@ -202,6 +206,8 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                 Err(e) => galat(404, &e),
             }
         }
+        ("GET", "/api/open") => json_balas(json!(true)),
+        ("GET", "/uniblend.png") => balas(200, "image/png", TANDA),
         ("GET", "/api/folder") => json_balas(json!(proyek.root.display().to_string())),
         ("GET", "/api/export") => json_balas(json!({
             "base": proyek.tujuan.display().to_string(),
@@ -432,13 +438,32 @@ fn simpan_gambar(proyek: &Proyek, nama: &str, b: &Value) -> Balasan {
     }
 }
 
-fn sambungan(mut aliran: TcpStream, proyek: &Mutex<Proyek>, port: u16) {
+/// Selama halaman terbuka, sambungan ini tetap hidup; putusnya berarti jendela ditutup.
+fn jaga(aliran: &mut TcpStream, terbuka: &AtomicUsize) {
+    terbuka.fetch_add(1, Ordering::Relaxed);
+    let kepala =
+        "HTTP/1.1 200 -\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n\r\n";
+    let mut hidup = aliran.write_all(kepala.as_bytes()).is_ok();
+    while hidup {
+        std::thread::sleep(Duration::from_secs(1));
+        hidup = aliran.write_all(b": \n\n").is_ok();
+    }
+    terbuka.fetch_sub(1, Ordering::Relaxed);
+}
+
+fn sambungan(mut aliran: TcpStream, proyek: &Mutex<Proyek>, port: u16, terbuka: &AtomicUsize) {
     let batas = Some(Duration::from_secs(10));
     if aliran.set_read_timeout(batas).is_err() || aliran.set_write_timeout(batas).is_err() {
         return;
     }
     let b = match baca(&mut aliran) {
-        Some(p) => layani(&p, proyek, port),
+        Some(p) => {
+            let b = layani(&p, proyek, port);
+            if b.status == 200 && p.jalur == "/api/open" {
+                return jaga(&mut aliran, terbuka);
+            }
+            b
+        }
         None => galat(400, "permintaan tidak terbaca"),
     };
     let kepala = format!(
@@ -468,6 +493,7 @@ impl Studio {
         Ok(Studio {
             soket,
             proyek: Arc::new(Mutex::new(Proyek::buka(root)?.ekspor_ke(ekspor_ke)?)),
+            terbuka: Arc::default(),
         })
     }
 
@@ -475,11 +501,15 @@ impl Studio {
         self.soket.local_addr().expect("soket sudah terikat")
     }
 
+    pub fn terbuka(&self) -> Arc<AtomicUsize> {
+        self.terbuka.clone()
+    }
+
     pub fn jalan(&self) {
         let port = self.alamat().port();
         for aliran in self.soket.incoming().flatten() {
-            let proyek = self.proyek.clone();
-            std::thread::spawn(move || sambungan(aliran, &proyek, port));
+            let (proyek, terbuka) = (self.proyek.clone(), self.terbuka.clone());
+            std::thread::spawn(move || sambungan(aliran, &proyek, port, &terbuka));
         }
     }
 }

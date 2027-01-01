@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use uniblend::bangun::{self, CONTOH, PANDUAN};
 use uniblend::gaya::Gaya;
 use uniblend::kritik;
@@ -79,52 +78,11 @@ fn gagal(e: String) -> Gagal {
     )
 }
 
-const FOLDER_APLIKASI: &str = "UniBlend-Aset";
-
-fn buka_browser(alamat: &str) {
-    let mut c = if cfg!(windows) {
-        let mut c = Command::new("cmd");
-        c.args(["/C", "start", "", alamat]);
-        c
-    } else {
-        let mut c = Command::new(if cfg!(target_os = "macos") {
-            "open"
-        } else {
-            "xdg-open"
-        });
-        c.arg(alamat);
-        c
-    };
-    // kalau gagal tidak apa-apa: alamatnya sudah dicetak
-    let _ = c.stderr(Stdio::null()).status();
-}
-
-/// tanpa argumen, misalnya diklik dua kali: studio di folder sendiri, browser terbuka
-fn aplikasi() -> Result<(), Gagal> {
-    let root = Path::new(FOLDER_APLIKASI);
-    std::fs::create_dir_all(root).map_err(|e| (4, format!("{FOLDER_APLIKASI}: {e}")))?;
-    let mut hasil = Err("tidak ada port kosong".to_string());
-    // port 7878 bisa sedang dipakai, coba beberapa sesudahnya
-    for port in 7878..7888 {
-        hasil = Studio::baru(root, port);
-        if hasil.is_ok() {
-            break;
-        }
-    }
-    let s = hasil.map_err(|e| (4, e))?;
-    let alamat = format!("http://{}", s.alamat());
-    let penuh = std::path::absolute(root).unwrap_or_else(|_| root.into());
-    println!("UniBlend Studio: {alamat}");
-    println!("Aset disimpan di: {}", penuh.display());
-    println!("Biarkan jendela ini terbuka. Tutup jendela ini untuk berhenti.");
-    buka_browser(&alamat);
-    s.jalan();
-    Ok(())
-}
-
 fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
     if a.is_empty() {
-        return aplikasi();
+        // misalnya diklik dua kali
+        let root = uniblend::jendela::folder_bawaan();
+        return uniblend::jendela::jalankan(&root, None).map_err(|e| (4, e));
     }
     let perintah = a.remove(0);
     let ke = opsi(&mut a, "--ke")?;

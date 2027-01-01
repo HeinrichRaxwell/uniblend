@@ -6,6 +6,7 @@ Versi beta pertama: satu aplikasi untuk membuat dan mengelola aset game, dengan 
 
 ### Baru
 
+- **Aplikasi desktop** `uniblend-studio`: jendela sendiri, ikon, tanpa jendela konsol, berhenti saat ditutup.
 - **Studio**: pustaka aset bergambar (cari, saring, ganti nama, gandakan, hapus yang bisa dipulihkan), tema terang dan gelap.
 - **Editor pixel art**: alat lukis, layer, palet, frame, tag, garis tepi otomatis, impor `.aseprite` dan `.png`. Lukisan tangan hanya satu baris di resep, jadi AI agent bisa mengubah layer lain tanpa menyentuhnya.
 - **Gerak otomatis** (`move=`): gambar diam bernapas, melompat, berkibar, berkedip, tanpa mengubah aslinya.

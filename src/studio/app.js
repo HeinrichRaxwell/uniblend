@@ -313,6 +313,9 @@ addEventListener('hashchange', coba(rute));
 // aset yang dibuat AI agent muncul sendiri di pustaka
 setInterval(() => { if (!document.hidden && document.body.dataset.mode === 'pustaka' && !document.querySelector('dialog[open]')) muatPustaka().catch(() => {}); }, 3000);
 
+// aplikasi desktop berhenti saat tidak ada lagi halaman yang memegang sambungan ini
+new EventSource('/api/open');
+
 (async () => {
   let t; try { t = localStorage.tema; } catch { /* tidak diingat */ }
   tema(t || (matchMedia('(prefers-color-scheme: light)').matches ? 'terang' : 'gelap'));

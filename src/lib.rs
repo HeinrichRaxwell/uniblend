@@ -9,6 +9,7 @@ pub mod gaya;
 pub mod geo;
 mod gerak;
 pub mod gubah;
+pub mod jendela;
 mod keluar;
 pub mod kritik;
 mod lagu;

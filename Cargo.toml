@@ -7,6 +7,7 @@ description = "Aset game (3D, sprite, animasi, musik) dari resep teks pendek. CL
 license = "MIT"
 repository = "https://github.com/HeinrichRaxwell/uniblend"
 keywords = ["gamedev", "assets", "gltf", "mcp", "procedural"]
+default-run = "uniblend"
 
 [dependencies]
 fidget = { version = "0.6.0", default-features = false, features = ["mesh", "jit"] }

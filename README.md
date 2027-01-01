@@ -12,7 +12,7 @@ Make game assets from short text recipes: 3D models, cartoon characters, 2D icon
 
 ## Download
 
-Prebuilt apps for Windows, macOS (Apple silicon) and Linux are attached to each run of the [app workflow](https://github.com/HeinrichRaxwell/uniblend/actions/workflows/aplikasi.yml) (GitHub sign-in needed). Unpack and double-click `uniblend`: the studio opens in your browser and assets are saved in a `UniBlend-Aset` folder.
+Prebuilt apps for Windows, macOS (Apple silicon) and Linux are attached to each run of the [app workflow](https://github.com/HeinrichRaxwell/uniblend/actions/workflows/aplikasi.yml) (GitHub sign-in needed). Unpack and double-click `uniblend-studio`: UniBlend opens in its own window (using the Edge or Chrome you already have, or your normal browser if there is none) and stops when you close it. It works offline. Assets are saved in `Documents/UniBlend`; pass a folder to use another one. `uniblend` is the command-line version.
 
 The builds are not code-signed. Windows: choose **More info > Run anyway**. macOS: right-click the file and choose **Open**.
 
