@@ -28,6 +28,12 @@ art nama size=64 atau size=lebar,tinggi frames=1 outline=#rrggbb smooth=0|1
 rect color= at=x,y size=w,h radius=    circle color= at=x,y radius=r atau rx,ry
 poly color= p=x,y;x,y;x,y    line color= p=x,y;x,y width=    noise color= density=0..1 seed=
 color=none menghapus. frames=1,2 di sebuah bentuk = hanya tampil di frame itu
+pixel color= p=x,y;x,y : titik satu per satu     fill color= at=x,y : ember cat di layer itu
+dither color= color2= at= size=w,h density=0..1 pattern=bayer|random seed=
+layer nama opacity=0..1 blend=normal|multiply|screen|add visible=0|1 : bentuk sesudahnya masuk layer ini
+palette colors=#rrggbb,#rrggbb strict=0|1 : strict menolak warna di luar palet
+tag nama frames=dari,sampai direction=forward|reverse|pingpong ms=   art ms=100 = lama tiap frame
+Hasil: .png (lembar mendatar), .aseprite (layer, palet, tag; bisa dibuka di Aseprite), .json
 EFEK SUARA (file sendiri)
 sfx nama
 tone wave=square|sine|saw|triangle|noise freq=300,900 (meluncur) time= vol=0..1 start= decay=

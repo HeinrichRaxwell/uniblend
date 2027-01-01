@@ -74,11 +74,27 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path) -> Result<Laporan, String> {
             l.ringkas = format!("OK efek {nama}: {detik:.2} detik, {} KB", wav.len() / 1024);
         }
         Macam::Gambar => {
-            let (w, h, n, px) = crate::seni::gambar(&seragam)?;
-            std::fs::write(ke(".png"), crate::seni::png(w * n, h, &px)?)
-                .map_err(|e| e.to_string())?;
-            l.frames = n;
-            l.ringkas = format!("OK gambar {nama}: {w}x{h} piksel, {n} frame");
+            let g = crate::seni::gambar(&seragam)?;
+            let tulis = |x: &str, isi: &[u8]| std::fs::write(ke(x), isi).map_err(|e| e.to_string());
+            tulis(".png", &crate::seni::png(g.w * g.n, g.h, &g.piksel)?)?;
+            tulis(".aseprite", &crate::ase::tulis(&g)?)?;
+            tulis(
+                ".json",
+                crate::seni::keterangan(&g, &format!("{nama}.png")).as_bytes(),
+            )?;
+            l.frames = g.n;
+            l.ringkas = format!(
+                "OK gambar {nama}: {}x{} piksel, {} frame, {} layer, {} warna",
+                g.w,
+                g.h,
+                g.n,
+                g.lapis.len(),
+                g.warna
+            );
+            if g.yatim > 0 {
+                l.peringatan
+                    .push(format!("{} piksel berdiri sendiri tanpa tetangga", g.yatim))
+            }
         }
         Macam::Orang => {
             let (_, s) = crate::orang::baca(&seragam)?;
@@ -222,8 +238,8 @@ pub fn gambar(teks: &str, dari: &str, ukuran: usize) -> Result<Vec<u8>, String> 
     };
     let s = Sementara::baru(&std::env::temp_dir())?;
     if tabel::macam(teks) == Macam::Gambar {
-        let (w, h, n, px) = crate::seni::gambar(&tabel::seragamkan(teks)?)?;
-        return crate::seni::png(w * n, h, &px);
+        let g = crate::seni::gambar(&tabel::seragamkan(teks)?)?;
+        return crate::seni::png(g.w * g.n, g.h, &g.piksel);
     }
     let ke = s.0.join("lihat.png");
     let ke_s = ke.to_string_lossy().into_owned();
@@ -326,6 +342,11 @@ pub const CONTOH: &[(&str, &str, &str)] = &[
         include_str!("../contoh/ledakan.resep"),
     ),
     ("hati", "ikon hati 2D", include_str!("../contoh/hati.resep")),
+    (
+        "slime",
+        "pixel art beranimasi dengan layer, palet, dan tag (.aseprite)",
+        include_str!("../contoh/slime.resep"),
+    ),
     (
         "tombol",
         "tombol menu 2D",

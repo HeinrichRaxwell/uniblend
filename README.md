@@ -38,7 +38,7 @@ Open http://127.0.0.1:7878 to edit recipes, rotate models, play animations, spri
 |---|---|---|---|
 | 3D object, animal, prop | `mat` | GLB, LODs, sprite PNG | `tong`, `peti`, `kucing`, `robot` |
 | Cartoon character (idle, walk, run, jump, punch, wave) | `character` | GLB, sprite PNG | `budi` |
-| 2D icon, button, tile, frame animation | `art` | PNG | `hati`, `tombol`, `rumput`, `koin_putar` |
+| 2D icon, button, tile, pixel art animation with layers, palette and tags | `art` | PNG, `.aseprite`, JSON | `hati`, `tombol`, `rumput`, `koin_putar`, `slime` |
 | Sound effect | `sfx` | WAV | `koin`, `lompat`, `ledakan` |
 | Music loop | `song` | WAV | `tema` |
 

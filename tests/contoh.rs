@@ -374,3 +374,64 @@ fn gerak_karakter_baru() {
     .unwrap();
     assert!(l.ringkas.contains("run,jump,punch"), "{}", l.ringkas);
 }
+
+#[test]
+fn pixel_art_layer_palet_dan_tag() {
+    let d = Folder::baru("pixel");
+    let resep = "art a size=8 frames=3 ms=120\npalette colors=#ff0000,#00ff00,#0000ff strict=1\nlayer latar\nrect color=#ff0000 at=0,0 size=8,8\nfill color=#00ff00 at=3,3 frames=2\nlayer depan\ndither color=#0000ff at=0,0 size=4,4 density=.5\npixel color=#00ff00 p=7,7\ntag jalan frames=2,3 ms=200 direction=pingpong\n";
+    let l = bangun::bangun("a", resep, &d.0).unwrap();
+    assert_eq!(l.file, ["a.aseprite", "a.json", "a.png"]);
+    assert!(l.ringkas.contains("2 layer"), "{}", l.ringkas);
+    let ase = std::fs::read(d.0.join("a.aseprite")).unwrap();
+    let w = |i: usize| u16::from_le_bytes([ase[i], ase[i + 1]]);
+    assert_eq!(
+        u32::from_le_bytes(ase[0..4].try_into().unwrap()) as usize,
+        ase.len()
+    );
+    assert_eq!((w(4), w(6), w(8), w(10), w(12)), (0xA5E0, 3, 8, 8, 32));
+    let json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(d.0.join("a.json")).unwrap()).unwrap();
+    assert_eq!(json["frames"][0]["ms"], 120);
+    assert_eq!(json["frames"][2]["ms"], 200);
+    assert_eq!(json["tags"][0]["direction"], "pingpong");
+}
+
+#[test]
+fn pixel_art_blend_dan_piksel_yatim() {
+    // merah dikali hijau jadi hitam; satu titik sendirian dilaporkan
+    let l = bangun::cek(
+        "a",
+        "art a size=8\nrect color=#ff0000 at=0,0 size=2,2\nlayer b blend=multiply\nrect color=#00ff00 at=0,0 size=2,2\npixel color=#00ff00 p=6,6\n",
+    )
+    .unwrap();
+    assert!(l.ringkas.contains("2 warna"), "{}", l.ringkas);
+    assert!(
+        l.peringatan[0].starts_with("1 piksel"),
+        "{:?}",
+        l.peringatan
+    );
+}
+
+#[test]
+fn pixel_art_yang_ditolak() {
+    ditolak(
+        "art a\npalette colors=#000000 strict=1\nrect color=#ffffff\n",
+        &["baris 3", "tidak ada di palet"],
+    );
+    ditolak(
+        "art a smooth=1\npalette colors=#000000 strict=1\nrect color=#000000\n",
+        &["palet ketat"],
+    );
+    ditolak(
+        "art a\nrect color=#000000\ntag t frames=1,2\n",
+        &["hanya punya 1"],
+    );
+    ditolak(
+        "art a\nlayer x\nlayer x\nrect color=#000000\n",
+        &["sudah dipakai"],
+    );
+    ditolak(
+        "art a size=512 frames=32\nlayer a\nrect color=#000000\nlayer b\nrect color=#000000\n",
+        &["terlalu berat"],
+    );
+}

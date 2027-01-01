@@ -1,0 +1,14 @@
+art slime size=32 frames=4 ms=140 outline=#14321e
+palette colors=#14321e,#3fae55,#7ddc6b,#c9f7a8,#ffffff strict=1
+layer badan
+circle color=#3fae55 at=16,22 radius=12,7 frames=1,3
+circle color=#3fae55 at=16,21 radius=11,9 frames=2
+circle color=#3fae55 at=16,23 radius=13,6 frames=4
+layer kilau
+circle color=#7ddc6b at=10,20 radius=3,2.2
+dither color=#c9f7a8 at=9,19 size=3,2 density=.5
+layer muka
+rect color=#14321e at=13,21 size=2,3
+rect color=#14321e at=20,21 size=2,3
+pixel color=#ffffff p=13,21;20,21
+tag idle frames=1,4

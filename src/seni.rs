@@ -1,8 +1,75 @@
-//! Gambar 2D langsung dari bentuk: ikon, tombol, tile, dan animasi frame demi frame.
-//! Koordinat piksel, (0,0) di kiri atas. Masukannya sudah diperiksa `tabel`.
-use std::collections::BTreeMap;
+//! Gambar 2D langsung dari bentuk: ikon, tombol, tile, dan animasi frame demi frame,
+//! dengan layer, palet, dan tag animasi. Koordinat piksel, (0,0) di kiri atas.
+//! Masukannya sudah diperiksa `tabel`.
+use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
 
 const MAKS_KERJA: usize = 60_000_000;
+/// piksel semua layer di semua frame
+const MAKS_PIKSEL: usize = 8_388_608;
+const MAKS_LAPIS: usize = 16;
+const MAKS_TAG: usize = 16;
+const MAKS_PALET: usize = 256;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Campur {
+    Normal,
+    Kali,
+    Layar,
+    Tambah,
+}
+impl Campur {
+    /// nomor blend mode di format .aseprite
+    pub fn kode(self) -> u16 {
+        match self {
+            Campur::Normal => 0,
+            Campur::Kali => 1,
+            Campur::Layar => 2,
+            Campur::Tambah => 16,
+        }
+    }
+    pub fn nama(self) -> &'static str {
+        match self {
+            Campur::Normal => "normal",
+            Campur::Kali => "multiply",
+            Campur::Layar => "screen",
+            Campur::Tambah => "add",
+        }
+    }
+}
+
+pub struct Layer {
+    pub nama: String,
+    pub pekat: u8,
+    pub campur: Campur,
+    pub tampak: bool,
+    /// RGBA satu layer, per frame
+    pub cel: Vec<Vec<u8>>,
+}
+pub struct Tag {
+    pub nama: String,
+    /// frame dari 0, termasuk keduanya
+    pub dari: usize,
+    pub sampai: usize,
+    /// 0 maju, 1 mundur, 2 bolak-balik
+    pub arah: u8,
+}
+pub struct Gambar {
+    pub w: usize,
+    pub h: usize,
+    pub n: usize,
+    /// lembar mendatar, semua layer tampak sudah digabung
+    pub piksel: Vec<u8>,
+    pub lapis: Vec<Layer>,
+    /// milidetik per frame
+    pub durasi: Vec<u16>,
+    pub tag: Vec<Tag>,
+    pub palet: Vec<[u8; 3]>,
+    /// banyak warna berbeda di hasil
+    pub warna: usize,
+    /// piksel tanpa tetangga sama sekali
+    pub yatim: usize,
+}
 
 enum Bentuk {
     Kotak {
@@ -25,10 +92,34 @@ enum Bentuk {
         seed: u64,
     },
 }
-struct Lapis {
-    bentuk: Bentuk,
-    warna: Option<[u8; 3]>,
+enum Isi {
+    Bentuk(Bentuk, Option<[u8; 3]>),
+    /// piksel satu per satu
+    Titik(Vec<(f64, f64)>, Option<[u8; 3]>),
+    /// ember cat: daerah sewarna yang tersambung dengan titik ini
+    Ember(usize, usize, Option<[u8; 3]>),
+    /// dua warna berselang-seling di dalam kotak
+    Arsir {
+        x: i64,
+        y: i64,
+        w: i64,
+        h: i64,
+        satu: Option<[u8; 3]>,
+        dua: Option<[u8; 3]>,
+        pekat: f64,
+        acak: Option<u64>,
+    },
+}
+struct Operasi {
+    isi: Isi,
+    lapis: usize,
     frame: Vec<usize>,
+}
+struct Atur {
+    nama: String,
+    pekat: u8,
+    campur: Campur,
+    tampak: bool,
 }
 
 fn angka(s: &str) -> Vec<f64> {
@@ -79,12 +170,7 @@ fn kena(b: &Bentuk, px: f64, py: f64) -> bool {
         }),
         Bentuk::Bintik { peluang, seed } => {
             // acak tetap per piksel, jadi tile dan hasil ulangnya sama
-            let mut h = (px.floor() as u64) << 32
-                ^ (py.floor() as u64)
-                ^ seed.wrapping_mul(0x9E3779B97F4A7C15);
-            h = (h ^ (h >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
-            h = (h ^ (h >> 27)).wrapping_mul(0x94D049BB133111EB);
-            ((h ^ (h >> 31)) % 10_000) as f64 / 10_000. < *peluang
+            acak(px.floor() as u64, py.floor() as u64, *seed) < *peluang
         }
     }
 }
@@ -119,10 +205,204 @@ fn batas(b: &Bentuk, w: f64, h: f64) -> (usize, usize, usize, usize) {
     )
 }
 
-/// hasil: (lebar satu frame, tinggi, jumlah frame, piksel RGBA lembar mendatar)
-pub fn gambar(teks: &str) -> Result<(usize, usize, usize, Vec<u8>), String> {
+/// acak tetap per piksel, jadi hasil ulangnya sama
+fn acak(x: u64, y: u64, seed: u64) -> f64 {
+    let mut h = x << 32 ^ y ^ seed.wrapping_mul(0x9E3779B97F4A7C15);
+    h = (h ^ (h >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94D049BB133111EB);
+    ((h ^ (h >> 31)) % 10_000) as f64 / 10_000.
+}
+
+type Kanvas = Vec<Option<[u8; 3]>>;
+
+/// isi satu piksel logis (sampel x sampel titik di kanvas)
+fn blok(k: &mut Kanvas, bw: usize, sampel: usize, x: usize, y: usize, c: Option<[u8; 3]>) {
+    for sy in 0..sampel {
+        for sx in 0..sampel {
+            k[(y * sampel + sy) * bw + x * sampel + sx] = c
+        }
+    }
+}
+
+fn kerjakan(k: &mut Kanvas, isi: &Isi, w: usize, h: usize, sampel: usize) {
+    let (bw, bh) = (w * sampel, h * sampel);
+    match isi {
+        Isi::Bentuk(b, c) => {
+            let (x0, y0, x1, y1) = batas(b, w as f64, h as f64);
+            for y in y0 * sampel..y1 * sampel {
+                for x in x0 * sampel..x1 * sampel {
+                    let (px, py) = (
+                        (x as f64 + 0.5) / sampel as f64,
+                        (y as f64 + 0.5) / sampel as f64,
+                    );
+                    if kena(b, px, py) {
+                        k[y * bw + x] = *c
+                    }
+                }
+            }
+        }
+        Isi::Titik(p, c) => {
+            for &(x, y) in p {
+                if x >= 0. && y >= 0. && (x as usize) < w && (y as usize) < h {
+                    blok(k, bw, sampel, x as usize, y as usize, *c)
+                }
+            }
+        }
+        Isi::Ember(x, y, c) => {
+            if *x >= w || *y >= h {
+                return;
+            }
+            let mulai = (y * sampel + sampel / 2) * bw + x * sampel + sampel / 2;
+            let lama = k[mulai];
+            if lama == *c {
+                return;
+            }
+            let mut antre = vec![mulai];
+            k[mulai] = *c;
+            while let Some(i) = antre.pop() {
+                let (x, y) = (i % bw, i / bw);
+                let tetangga = [
+                    (x > 0).then(|| i - 1),
+                    (x + 1 < bw).then(|| i + 1),
+                    (y > 0).then(|| i - bw),
+                    (y + 1 < bh).then(|| i + bw),
+                ];
+                for j in tetangga.into_iter().flatten() {
+                    if k[j] == lama {
+                        k[j] = *c;
+                        antre.push(j)
+                    }
+                }
+            }
+        }
+        Isi::Arsir {
+            x,
+            y,
+            w: lebar,
+            h: tinggi,
+            satu,
+            dua,
+            pekat,
+            acak: seed,
+        } => {
+            const BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+            for py in (*y).max(0)..(y + tinggi).min(h as i64) {
+                for px in (*x).max(0)..(x + lebar).min(w as i64) {
+                    let (px, py) = (px as usize, py as usize);
+                    let nilai = match seed {
+                        Some(s) => acak(px as u64, py as u64, *s),
+                        None => (BAYER[(py % 4) * 4 + px % 4] as f64 + 0.5) / 16.,
+                    };
+                    if nilai < *pekat {
+                        blok(k, bw, sampel, px, py, *satu)
+                    } else if dua.is_some() {
+                        blok(k, bw, sampel, px, py, *dua)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// titik kosong di dekat titik berisi
+fn garis_tepi(isi: &[bool], bw: usize, bh: usize, sampel: usize) -> Vec<usize> {
+    let mut o = vec![];
+    for y in 0..bh {
+        for x in 0..bw {
+            let dekat = !isi[y * bw + x]
+                && (1..=sampel).any(|d| {
+                    (x >= d && isi[y * bw + x - d])
+                        || (x + d < bw && isi[y * bw + x + d])
+                        || (y >= d && isi[(y - d) * bw + x])
+                        || (y + d < bh && isi[(y + d) * bw + x])
+                });
+            if dekat {
+                o.push(y * bw + x)
+            }
+        }
+    }
+    o
+}
+
+fn perkecil(k: &Kanvas, w: usize, h: usize, sampel: usize) -> Vec<u8> {
+    let bw = w * sampel;
+    let mut o = vec![0u8; w * h * 4];
+    for y in 0..h {
+        for x in 0..w {
+            let (mut c, mut n) = ([0u32; 3], 0u32);
+            for sy in 0..sampel {
+                for sx in 0..sampel {
+                    if let Some(p) = k[(y * sampel + sy) * bw + x * sampel + sx] {
+                        (0..3).for_each(|i| c[i] += p[i] as u32);
+                        n += 1
+                    }
+                }
+            }
+            if n > 0 {
+                let i = (y * w + x) * 4;
+                (0..3).for_each(|j| o[i + j] = (c[j] / n) as u8);
+                o[i + 3] = (n * 255 / (sampel * sampel) as u32) as u8;
+            }
+        }
+    }
+    o
+}
+
+/// a * b / 255, dibulatkan
+fn kali(a: u32, b: u32) -> u32 {
+    let t = a * b + 128;
+    ((t >> 8) + t) >> 8
+}
+
+/// tumpuk satu cel di atas hasil (RGBA tidak premultiplied)
+fn tumpuk(bawah: &mut [u8], atas: &[u8], pekat: u8, campur: Campur) {
+    for (b, a) in bawah
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(atas.as_chunks::<4>().0)
+    {
+        let sa = kali(a[3] as u32, pekat as u32);
+        if sa == 0 {
+            continue;
+        }
+        let ba = b[3] as u32;
+        if ba == 0 {
+            b.copy_from_slice(&[a[0], a[1], a[2], sa as u8]);
+            continue;
+        }
+        let ra = sa + ba - kali(sa, ba);
+        for i in 0..3 {
+            let (bc, sc) = (b[i] as u32, a[i] as u32);
+            let hasil = match campur {
+                Campur::Normal => sc,
+                Campur::Kali => kali(bc, sc),
+                Campur::Layar => bc + sc - kali(bc, sc),
+                Campur::Tambah => (bc + sc).min(255),
+            };
+            // mode campur hanya berlaku sebanyak latar di bawahnya ada
+            let sumber = kali(255 - ba, sc) + kali(ba, hasil);
+            b[i] = (bc as i32 + (sumber as i32 - bc as i32) * sa as i32 / ra as i32) as u8;
+        }
+        b[3] = ra as u8;
+    }
+}
+
+pub fn gambar(teks: &str) -> Result<Gambar, String> {
     let (mut w, mut h, mut jumlah, mut tepi, mut halus) = (64usize, 64usize, 1usize, None, false);
-    let mut lapis: Vec<Lapis> = vec![];
+    let mut ms = 100u16;
+    let mut lapis = vec![Atur {
+        nama: "dasar".into(),
+        pekat: 255,
+        campur: Campur::Normal,
+        tampak: true,
+    }];
+    let mut operasi: Vec<Operasi> = vec![];
+    let mut tag: Vec<Tag> = vec![];
+    let mut tag_ms: Vec<(usize, usize, u16)> = vec![];
+    let (mut palet, mut ketat): (Vec<[u8; 3]>, bool) = (vec![], false);
+    // warna yang dipakai, untuk palet ketat
+    let mut dipakai: Vec<(usize, [u8; 3])> = vec![];
     for (no, baris) in teks.lines().enumerate() {
         let token: Vec<&str> = baris.split_whitespace().collect();
         let Some(perintah) = token.first() else {
@@ -130,131 +410,355 @@ pub fn gambar(teks: &str) -> Result<(usize, usize, usize, Vec<u8>), String> {
         };
         let k: BTreeMap<&str, &str> = token.iter().filter_map(|t| t.split_once('=')).collect();
         let n = |nama: &str, bawaan: &str| angka(k.get(nama).copied().unwrap_or(bawaan));
+        let salah = |p: &str| format!("baris {}: {p}", no + 1);
+        let nama = || token.get(1).filter(|t| !t.contains('=')).copied();
         let di = n("di", "0,0");
-        let bentuk = match *perintah {
+        let mut cat = |kunci: &str| -> Result<Option<[u8; 3]>, String> {
+            let s = k
+                .get(kunci)
+                .ok_or_else(|| salah(&format!("'{kunci}=' belum ada")))?;
+            let c = warna(s);
+            if let Some(c) = c {
+                dipakai.push((no + 1, c));
+            }
+            Ok(c)
+        };
+        let isi = match *perintah {
             "gambar" => {
                 let s = n("s", "64,64");
                 (w, h) = (s[0] as usize, *s.get(1).unwrap_or(&s[0]) as usize);
                 jumlah = n("frame", "1")[0] as usize;
+                ms = n("ms", "100")[0] as u16;
                 tepi = k.get("tepi").and_then(|s| warna(s));
+                if let Some(c) = tepi {
+                    dipakai.push((no + 1, c));
+                }
                 halus = n("halus", "0")[0] >= 1.;
+                continue;
+            }
+            "palet" => {
+                palet = k
+                    .get("daftar")
+                    .map_or(vec![], |s| s.split(',').filter_map(warna).collect());
+                ketat = n("ketat", "0")[0] >= 1.;
+                continue;
+            }
+            "lapis" => {
+                let nama = nama().ok_or_else(|| salah("layer butuh nama"))?;
+                if lapis.iter().any(|l| l.nama == nama) || nama == "tepi" {
+                    return Err(salah(&format!("nama layer '{nama}' sudah dipakai")));
+                }
+                lapis.push(Atur {
+                    nama: nama.into(),
+                    pekat: (n("pekat", "1")[0] * 255.).round() as u8,
+                    campur: match k.get("campur").copied() {
+                        Some("multiply") => Campur::Kali,
+                        Some("screen") => Campur::Layar,
+                        Some("add") => Campur::Tambah,
+                        _ => Campur::Normal,
+                    },
+                    tampak: n("tampak", "1")[0] >= 1.,
+                });
+                continue;
+            }
+            "tag" => {
+                let nama = nama().ok_or_else(|| salah("tag butuh nama"))?;
+                if tag.iter().any(|t| t.nama == nama) {
+                    return Err(salah(&format!("nama tag '{nama}' sudah dipakai")));
+                }
+                let f = n("frame", "1");
+                let (dari, sampai) = (f[0] as usize, *f.get(1).unwrap_or(&f[0]) as usize);
+                if dari > sampai {
+                    return Err(salah("frames di tag harus dari,sampai"));
+                }
+                if k.contains_key("ms") {
+                    tag_ms.push((dari, sampai, n("ms", "100")[0] as u16));
+                }
+                tag.push(Tag {
+                    nama: nama.into(),
+                    dari: dari - 1,
+                    sampai: sampai - 1,
+                    arah: match k.get("arah").copied() {
+                        Some("reverse") => 1,
+                        Some("pingpong") => 2,
+                        _ => 0,
+                    },
+                });
                 continue;
             }
             "kotak" => {
                 let s = n("s", "8,8");
-                Bentuk::Kotak {
+                let b = Bentuk::Kotak {
                     x: di[0],
                     y: di[1],
                     w: s[0],
                     h: *s.get(1).unwrap_or(&s[0]),
                     r: n("r", "0")[0],
-                }
+                };
+                Isi::Bentuk(b, cat("warna")?)
             }
             "bulat" => {
                 let r = n("r", "8");
-                Bentuk::Bulat {
+                let b = Bentuk::Bulat {
                     x: di[0],
                     y: di[1],
                     rx: r[0],
                     ry: *r.get(1).unwrap_or(&r[0]),
+                };
+                Isi::Bentuk(b, cat("warna")?)
+            }
+            "poli" => Isi::Bentuk(
+                Bentuk::Poli(titik(k.get("p").ok_or_else(|| salah("'p=' belum ada"))?)),
+                cat("warna")?,
+            ),
+            "garis" => Isi::Bentuk(
+                Bentuk::Garis(
+                    titik(k.get("p").ok_or_else(|| salah("'p=' belum ada"))?),
+                    n("l", "2")[0],
+                ),
+                cat("warna")?,
+            ),
+            "bintik" => Isi::Bentuk(
+                Bentuk::Bintik {
+                    peluang: n("peluang", "0.1")[0],
+                    seed: n("seed", "1")[0] as u64,
+                },
+                cat("warna")?,
+            ),
+            "titik" => Isi::Titik(
+                titik(k.get("p").ok_or_else(|| salah("'p=' belum ada"))?),
+                cat("warna")?,
+            ),
+            "ember" => {
+                if di[0] < 0. || di[1] < 0. {
+                    return Err(salah("titik ember harus di dalam gambar"));
+                }
+                Isi::Ember(di[0] as usize, di[1] as usize, cat("warna")?)
+            }
+            "arsir" => {
+                let s = n("s", "8,8");
+                Isi::Arsir {
+                    x: di[0].floor() as i64,
+                    y: di[1].floor() as i64,
+                    w: s[0] as i64,
+                    h: *s.get(1).unwrap_or(&s[0]) as i64,
+                    satu: cat("warna")?,
+                    dua: if k.contains_key("warna2") {
+                        cat("warna2")?
+                    } else {
+                        None
+                    },
+                    pekat: n("peluang", "0.5")[0],
+                    acak: (k.get("pola") == Some(&"random")).then(|| n("seed", "1")[0] as u64),
                 }
             }
-            "poli" => Bentuk::Poli(titik(k.get("p").ok_or("'p=' belum ada")?)),
-            "garis" => Bentuk::Garis(titik(k.get("p").ok_or("'p=' belum ada")?), n("l", "2")[0]),
-            "bintik" => Bentuk::Bintik {
-                peluang: n("peluang", "0.1")[0],
-                seed: n("seed", "1")[0] as u64,
-            },
-            x => return Err(format!("baris {}: perintah '{x}' tidak dikenal", no + 1)),
+            x => return Err(salah(&format!("perintah '{x}' tidak dikenal"))),
         };
-        let cat = k
-            .get("warna")
-            .ok_or(format!("baris {}: 'warna=' belum ada", no + 1))?;
-        lapis.push(Lapis {
-            bentuk,
-            warna: warna(cat),
+        operasi.push(Operasi {
+            isi,
+            lapis: lapis.len() - 1,
             frame: k
                 .get("frame")
                 .map_or(vec![], |s| angka(s).iter().map(|x| *x as usize).collect()),
         });
     }
-    if lapis.is_empty() {
+    if operasi.is_empty() {
         return Err("gambar belum punya bentuk".into());
     }
+    if ketat {
+        if palet.is_empty() {
+            return Err("palet ketat butuh 'colors='".into());
+        }
+        if let Some((no, c)) = dipakai.iter().find(|(_, c)| !palet.contains(c)) {
+            return Err(format!(
+                "baris {no}: warna #{:02x}{:02x}{:02x} tidak ada di palet",
+                c[0], c[1], c[2]
+            ));
+        }
+        if halus
+            || lapis
+                .iter()
+                .any(|l| l.pekat < 255 || l.campur != Campur::Normal)
+        {
+            return Err(
+                "palet ketat tidak bisa dipakai dengan smooth, opacity, atau blend: ketiganya membuat warna baru"
+                    .into(),
+            );
+        }
+    }
+    // layer bawaan dibuang kalau semua bentuk ada di layer bernama
+    let geser = if lapis.len() > 1 && operasi.iter().all(|o| o.lapis > 0) {
+        lapis.remove(0);
+        1
+    } else {
+        0
+    };
+    operasi.iter_mut().for_each(|o| o.lapis -= geser);
+    if lapis.len() > MAKS_LAPIS {
+        return Err(format!("paling banyak {MAKS_LAPIS} layer"));
+    }
+    if tag.len() > MAKS_TAG {
+        return Err(format!("paling banyak {MAKS_TAG} tag"));
+    }
+    if palet.len() > MAKS_PALET {
+        return Err(format!("palet paling banyak {MAKS_PALET} warna"));
+    }
+    if let Some(t) = tag.iter().find(|t| t.sampai >= jumlah) {
+        return Err(format!(
+            "tag '{}' memakai frame {}, gambar hanya punya {jumlah}",
+            t.nama,
+            t.sampai + 1
+        ));
+    }
     let sampel: usize = if halus { 4 } else { 1 };
-    let kerja: usize = lapis
+    let kerja: usize = operasi
         .iter()
-        .map(|l| {
-            let (x0, y0, x1, y1) = batas(&l.bentuk, w as f64, h as f64);
-            let titik = match &l.bentuk {
-                Bentuk::Poli(p) | Bentuk::Garis(p, _) => p.len(),
-                _ => 1,
-            };
-            x1.saturating_sub(x0) * y1.saturating_sub(y0) * titik.div_ceil(4)
+        .map(|o| match &o.isi {
+            Isi::Bentuk(b, _) => {
+                let (x0, y0, x1, y1) = batas(b, w as f64, h as f64);
+                let titik = match b {
+                    Bentuk::Poli(p) | Bentuk::Garis(p, _) => p.len(),
+                    _ => 1,
+                };
+                x1.saturating_sub(x0) * y1.saturating_sub(y0) * titik.div_ceil(4)
+            }
+            Isi::Titik(p, _) => p.len(),
+            Isi::Ember(..) => w * h,
+            Isi::Arsir { .. } => w * h,
         })
         .sum::<usize>()
         .saturating_mul(jumlah * sampel * sampel);
-    if kerja > MAKS_KERJA {
-        return Err("gambar terlalu berat: kecilkan size, frames, atau jumlah bentuk".into());
+    if kerja > MAKS_KERJA || lapis.len() * jumlah * w * h > MAKS_PIKSEL {
+        return Err(
+            "gambar terlalu berat: kecilkan size, frames, layer, atau jumlah bentuk".into(),
+        );
     }
-    let mut hasil = vec![0u8; w * jumlah * h * 4];
+
     let (bw, bh) = (w * sampel, h * sampel);
+    // satu layer: garis tepi menyatu di layer itu. Lebih dari satu: layer sendiri di dasar
+    let tepi_terpisah = tepi.is_some() && lapis.len() > 1;
+    let mut cel: Vec<Vec<Vec<u8>>> = lapis.iter().map(|_| vec![]).collect();
+    let mut cel_tepi = vec![];
     for f in 0..jumlah {
-        let mut kanvas: Vec<Option<[u8; 3]>> = vec![None; bw * bh];
-        for l in lapis
-            .iter()
-            .filter(|l| l.frame.is_empty() || l.frame.contains(&(f + 1)))
-        {
-            let (x0, y0, x1, y1) = batas(&l.bentuk, w as f64, h as f64);
-            for y in y0 * sampel..y1 * sampel {
-                for x in x0 * sampel..x1 * sampel {
-                    let (px, py) = (
-                        (x as f64 + 0.5) / sampel as f64,
-                        (y as f64 + 0.5) / sampel as f64,
-                    );
-                    if kena(&l.bentuk, px, py) {
-                        kanvas[y * bw + x] = l.warna
-                    }
+        let mut gabungan = vec![false; if tepi_terpisah { bw * bh } else { 0 }];
+        for (i, l) in lapis.iter().enumerate() {
+            let mut k: Kanvas = vec![None; bw * bh];
+            for o in operasi
+                .iter()
+                .filter(|o| o.lapis == i && (o.frame.is_empty() || o.frame.contains(&(f + 1))))
+            {
+                kerjakan(&mut k, &o.isi, w, h, sampel)
+            }
+            if tepi_terpisah {
+                if l.tampak {
+                    gabungan
+                        .iter_mut()
+                        .zip(&k)
+                        .for_each(|(g, p)| *g |= p.is_some());
+                }
+            } else if let Some(t) = tepi {
+                let isi: Vec<bool> = k.iter().map(Option::is_some).collect();
+                for j in garis_tepi(&isi, bw, bh, sampel) {
+                    k[j] = Some(t)
                 }
             }
+            cel[i].push(perkecil(&k, w, h, sampel));
         }
-        if let Some(t) = tepi {
-            let isi = kanvas.clone();
-            for y in 0..bh {
-                for x in 0..bw {
-                    let dekat = isi[y * bw + x].is_none()
-                        && (1..=sampel).any(|d| {
-                            (x >= d && isi[y * bw + x - d].is_some())
-                                || (x + d < bw && isi[y * bw + x + d].is_some())
-                                || (y >= d && isi[(y - d) * bw + x].is_some())
-                                || (y + d < bh && isi[(y + d) * bw + x].is_some())
-                        });
-                    if dekat {
-                        kanvas[y * bw + x] = Some(t)
-                    }
-                }
+        if let (true, Some(t)) = (tepi_terpisah, tepi) {
+            let mut k: Kanvas = vec![None; bw * bh];
+            for j in garis_tepi(&gabungan, bw, bh, sampel) {
+                k[j] = Some(t)
             }
+            cel_tepi.push(perkecil(&k, w, h, sampel));
+        }
+    }
+    let mut jadi: Vec<Layer> = lapis
+        .into_iter()
+        .zip(cel)
+        .map(|(a, cel)| Layer {
+            nama: a.nama,
+            pekat: a.pekat,
+            campur: a.campur,
+            tampak: a.tampak,
+            cel,
+        })
+        .collect();
+    if tepi_terpisah {
+        jadi.insert(
+            0,
+            Layer {
+                nama: "tepi".into(),
+                pekat: 255,
+                campur: Campur::Normal,
+                tampak: true,
+                cel: cel_tepi,
+            },
+        );
+    }
+
+    let mut piksel = vec![0u8; w * jumlah * h * 4];
+    let mut warna_hasil: BTreeSet<[u8; 4]> = BTreeSet::new();
+    let mut yatim = 0;
+    for f in 0..jumlah {
+        let mut satu = vec![0u8; w * h * 4];
+        for l in jadi.iter().filter(|l| l.tampak) {
+            tumpuk(&mut satu, &l.cel[f], l.pekat, l.campur);
         }
         for y in 0..h {
+            let o = (y * w * jumlah + f * w) * 4;
+            piksel[o..o + w * 4].copy_from_slice(&satu[y * w * 4..(y + 1) * w * 4]);
             for x in 0..w {
-                let (mut c, mut n) = ([0u32; 3], 0u32);
-                for sy in 0..sampel {
-                    for sx in 0..sampel {
-                        if let Some(p) = kanvas[(y * sampel + sy) * bw + x * sampel + sx] {
-                            (0..3).for_each(|i| c[i] += p[i] as u32);
-                            n += 1
-                        }
-                    }
+                let p = &satu[(y * w + x) * 4..][..4];
+                if p[3] == 0 {
+                    continue;
                 }
-                if n > 0 {
-                    let o = (y * w * jumlah + f * w + x) * 4;
-                    (0..3).for_each(|i| hasil[o + i] = (c[i] / n) as u8);
-                    hasil[o + 3] = (n * 255 / (sampel * sampel) as u32) as u8;
-                }
+                warna_hasil.insert([p[0], p[1], p[2], p[3]]);
+                let sendiri = (y.saturating_sub(1)..(y + 2).min(h)).all(|ny| {
+                    (x.saturating_sub(1)..(x + 2).min(w))
+                        .all(|nx| (nx, ny) == (x, y) || satu[(ny * w + nx) * 4 + 3] == 0)
+                });
+                yatim += sendiri as usize;
             }
         }
     }
-    Ok((w, h, jumlah, hasil))
+    let warna = warna_hasil.len();
+    // tanpa palet dari resep: isi dengan warna yang dipakai, kalau muat
+    if palet.is_empty() {
+        let pakai: BTreeSet<[u8; 3]> = warna_hasil.iter().map(|c| [c[0], c[1], c[2]]).collect();
+        if pakai.len() <= MAKS_PALET {
+            palet = pakai.into_iter().collect();
+        }
+    }
+    let mut durasi = vec![ms; jumlah];
+    for (dari, sampai, ms) in tag_ms {
+        durasi[dari - 1..sampai].iter_mut().for_each(|d| *d = ms);
+    }
+    Ok(Gambar {
+        w,
+        h,
+        n: jumlah,
+        piksel,
+        lapis: jadi,
+        durasi,
+        tag,
+        palet,
+        warna,
+        yatim,
+    })
+}
+
+/// keterangan untuk mesin game: posisi dan durasi frame, tag, dan layer
+pub fn keterangan(g: &Gambar, png: &str) -> String {
+    let arah = ["forward", "reverse", "pingpong"];
+    json!({
+        "image": png,
+        "width": g.w,
+        "height": g.h,
+        "frames": (0..g.n).map(|f| json!({"x": f * g.w, "y": 0, "w": g.w, "h": g.h, "ms": g.durasi[f]})).collect::<Vec<_>>(),
+        "tags": g.tag.iter().map(|t| json!({"name": t.nama, "from": t.dari, "to": t.sampai, "direction": arah[t.arah as usize]})).collect::<Vec<_>>(),
+        "layers": g.lapis.iter().map(|l| json!({"name": l.nama, "opacity": l.pekat, "blend": l.campur.nama(), "visible": l.tampak})).collect::<Vec<_>>(),
+    })
+    .to_string()
 }
 
 pub fn png(lebar: usize, tinggi: usize, piksel: &[u8]) -> Result<Vec<u8>, String> {

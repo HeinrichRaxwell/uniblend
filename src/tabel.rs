@@ -31,6 +31,10 @@ pub enum Jenis {
     Jalur,
     /// potongan lebur: x,y,z,r atau x,y,z,r,x,y,z,r
     Gumpal,
+    /// piksel x,y;x,y;... paling sedikit satu
+    Bintang,
+    /// daftar warna #rrggbb,#rrggbb
+    Palet,
     Pilih(&'static [&'static str]),
 }
 use Jenis::*;
@@ -388,6 +392,65 @@ static GAMBAR: &[Perintah] = &[
             k("frame", "frames", B(1., 32.)),
             k("tepi", "outline", Warna),
             k("halus", "smooth", B(0., 1.)),
+            k("ms", "ms", B(10., 10_000.)),
+        ],
+    },
+    Perintah {
+        id: "palet",
+        en: "palette",
+        kunci: &[
+            w("daftar", "colors", Palet),
+            k("ketat", "strict", B(0., 1.)),
+        ],
+    },
+    Perintah {
+        id: "lapis",
+        en: "layer",
+        kunci: &[
+            k("pekat", "opacity", A(0., 1.)),
+            k(
+                "campur",
+                "blend",
+                Pilih(&["normal", "multiply", "screen", "add"]),
+            ),
+            k("tampak", "visible", B(0., 1.)),
+        ],
+    },
+    Perintah {
+        id: "tag",
+        en: "tag",
+        kunci: &[
+            w("frame", "frames", D(1, 2, 1., 32.)),
+            k("ms", "ms", B(10., 10_000.)),
+            k(
+                "arah",
+                "direction",
+                Pilih(&["forward", "reverse", "pingpong"]),
+            ),
+        ],
+    },
+    Perintah {
+        id: "titik",
+        en: "pixel",
+        kunci: &[CAT, w("p", "p", Bintang), FRAME],
+    },
+    Perintah {
+        id: "ember",
+        en: "fill",
+        kunci: &[CAT, w("di", "at", PIKSEL), FRAME],
+    },
+    Perintah {
+        id: "arsir",
+        en: "dither",
+        kunci: &[
+            CAT,
+            k("warna2", "color2", Cat),
+            k("di", "at", PIKSEL),
+            k("s", "size", D(1, 2, 1., 1024.)),
+            k("peluang", "density", A(0., 1.)),
+            k("pola", "pattern", Pilih(&["bayer", "random"])),
+            k("seed", "seed", B(0., 1e9)),
+            FRAME,
         ],
     },
     Perintah {
@@ -652,6 +715,24 @@ fn periksa(j: Jenis, v: &str) -> Result<(), String> {
             }
             for x in p {
                 periksa(D(2, 2, -1024., 1024.), x)?;
+            }
+        }
+        Bintang => {
+            let p: Vec<&str> = v.split(';').collect();
+            if p.len() > 1024 {
+                return Err("paling banyak 1024 titik per baris".into());
+            }
+            for x in p {
+                periksa(D(2, 2, -1024., 1024.), x)?;
+            }
+        }
+        Palet => {
+            let p: Vec<&str> = v.split(',').collect();
+            if p.len() > 256 {
+                return Err("palet paling banyak 256 warna".into());
+            }
+            for x in p {
+                periksa(Warna, x)?;
             }
         }
         Warna => {

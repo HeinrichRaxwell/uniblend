@@ -11,6 +11,7 @@ Dipakai oleh program di `src/`, kecuali yang disebut hanya untuk uji. Kode libra
 | [glam](https://crates.io/crates/glam) | 0.34.4 | MIT atau Apache-2.0 | lihat crates.io | vektor dan matriks |
 | [serde_json](https://crates.io/crates/serde_json) | 1.0.157 | MIT atau Apache-2.0 | lihat crates.io | JSON |
 | [png](https://crates.io/crates/png) | 0.18.1 | MIT atau Apache-2.0 | lihat crates.io | gambar |
+| [flate2](https://crates.io/crates/flate2) | 1.2.0 | MIT atau Apache-2.0 | lihat crates.io | kompresi zlib di file `.aseprite` |
 
 Rilis Sculta sebelum 0.6.0 berlisensi GPL-3.0-or-later dan tidak boleh dipakai di sini.
 
