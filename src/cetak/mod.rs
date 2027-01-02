@@ -224,6 +224,16 @@ pub fn tag_otomatis<'a>(lapis: impl Iterator<Item = &'a str>, n: usize) -> Vec<T
         let k = kunci_baris(b);
         let arah: f64 = k.get("arah").and_then(|s| s.parse().ok()).unwrap_or(1.);
         let arah = arah as usize;
+        // satu arah dengan satu klip: animasinya bernama sama dengan klipnya
+        if let (Some(klip), true, 1, 2..) = (k.get("klip"), k.contains_key("cetak"), arah, n)
+            && !klip.contains([';', '@', ','])
+        {
+            return vec![Tag {
+                nama: klip.to_string(),
+                dari: 0,
+                sampai: n - 1,
+            }];
+        }
         if !k.contains_key("cetak") || !matches!(arah, 4 | 8) || n < arah {
             continue;
         }

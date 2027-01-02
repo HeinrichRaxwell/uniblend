@@ -400,3 +400,12 @@ fn contoh_tertaut_membawa_bendanya() {
     assert!(!f.0.join("peti_3.resep").exists());
     assert!(f.file("x.png") == f.file("y.png"));
 }
+
+#[test]
+fn klip_satu_arah_menjadi_animasi_bernama() {
+    let f = Folder::baru("tag_klip", &["peti"]);
+    f.gambar("art a size=32 frames=4\nlayer x render=peti clip=buka\n");
+    let j: Value = serde_json::from_str(&f.teks("uji.json")).unwrap();
+    assert_eq!(j["tags"][0]["name"], "buka");
+    assert_eq!(j["tags"][0]["to"], 3);
+}

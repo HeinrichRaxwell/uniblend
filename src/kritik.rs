@@ -750,12 +750,12 @@ fn kontras(b: &Bahasan, o: &mut Vec<Temuan>) {
         }
     }
     for ((c, d), (sisi, beda, f)) in pasang {
-        // tepi halus: hanya warna yang ditulis di resep, bukan campuran sisa perataannya
+        // tepi halus dan shade=: hanya warna yang ditulis di resep, bukan yang dihitung
         let ditulis = |c: u8| {
             let rgb = p.warna[c as usize].rgb;
             b.niat.bentuk.iter().any(|t| t.warna == Some(rgb))
         };
-        if p.halus && !(ditulis(c) && ditulis(d)) {
+        if (p.halus || b.niat.dihitung) && !(ditulis(c) && ditulis(d)) {
             continue;
         }
         // bayangan tembus pandang: warnanya bergantung latar di game, bukan pada resepnya
