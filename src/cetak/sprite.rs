@@ -170,6 +170,17 @@ pub fn buat(p: &Proyek, nama: &str, o: &Opsi) -> Result<Laporan, String> {
 /// Cetak ulang layer tertaut untuk editor. `d`: width, height, frames, outline, palette (hanya
 /// kalau terkunci), tags, dan layers berisi name dan render. Dengan `fit`, bingkainya dihitung
 /// ulang dan dikirim balik di render.
+/// skala dan letak tiap layer tercetak seperti yang tampil sekarang, termasuk yang dipaskan otomatis
+pub fn letak(seragam: &str, sumber: &Path) -> Result<Vec<(String, f64, [f64; 2])>, String> {
+    let l = Latar::baca(seragam)?.lapis;
+    l.iter()
+        .map(|l| {
+            let b = layer(&l.nama, seragam, sumber)?.bingkai;
+            Ok((l.nama.clone(), bulat(b.skala), [bulat(b.x), bulat(b.y)]))
+        })
+        .collect()
+}
+
 pub fn ulang(d: &Value, sumber: &Path) -> Result<Value, String> {
     let angka = |n: &str| d[n].as_u64().ok_or_else(|| format!("'{n}' belum ada"));
     let daftar = |n: &str| d[n].as_array().map(Vec::as_slice).unwrap_or(&[]);

@@ -2,7 +2,9 @@
 // kode pembentuk mesh warisan prototipe: tipenya panjang tapi lokal, dan indeksnya sengaja eksplisit
 #![allow(clippy::type_complexity, clippy::needless_range_loop)]
 mod ase;
+mod bahan2d;
 pub mod bangun;
+mod cahaya;
 pub mod cetak;
 mod dna;
 mod efek;
@@ -11,8 +13,10 @@ pub mod geo;
 mod gerak;
 pub mod gubah;
 pub mod jendela;
+mod kanvas;
 mod keluar;
 pub mod kritik;
+mod kuas;
 mod lagu;
 mod lukis;
 pub mod mata;
@@ -24,13 +28,16 @@ pub mod proyek;
 mod pustaka;
 pub mod putar;
 mod rangka;
+mod rapi;
 mod resep;
+pub mod rig2d;
 mod seni;
 mod sprite2d;
 pub mod studio;
 mod suara;
 pub mod tabel;
 mod tekstur;
+pub mod tokoh;
 pub mod ubah;
 mod ubin;
 mod vfx;

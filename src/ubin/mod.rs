@@ -4,7 +4,7 @@
 //! piksel dan delapan tetangga. Lebar tepi di sisi utara hanya bergantung pada x, di sisi barat hanya
 //! pada y, keduanya berulang tiap satu ubin. Jadi dua ubin yang berbagi garis batas menghitung tepi
 //! dengan angka yang sama. Variasi hanya boleh mengubah bagian yang jauh dari garis batas.
-mod bahan;
+pub(crate) mod bahan;
 mod keluar;
 
 pub use bahan::TEKSTUR;

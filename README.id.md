@@ -96,6 +96,63 @@ Bentuknya `move=jenis,kekuatan,tunda@tag`, beberapa gerak dipisah `;` (paling ba
 
 Contoh lengkap: `kesatria` (diam dan jalan) dan `slime_lompat`.
 
+#### Kanvas, pilihan, dan warna
+
+| Tombol | Alat |
+| --- | --- |
+| C | Ukuran kanvas: tarik tepinya, ketik angkanya, atau **Pas ke isi**. Koordinat di resep ikut digeser; `$nama` dan komentar tetap. |
+| M, Q, W, F | Pilih kotak, laso, warna mirip, atau satu objek utuh. Shift menambah, Alt mengurangi. |
+| T | Pilih seluruh isi layer, lalu geser, putar, atau besarkan dengan pegangannya. Selalu dihitung dari piksel asli, jadi tidak rusak walau diulang. |
+
+**Ganti warna ini** di bagian Warna mengubah satu warna, atau seluruh ramp-nya, di semua frame dan layer. Untuk AI agent: `ubah` dengan `kanvas="48,48,bawah"` atau `"pas,1"`, dan `warna=["#lama=#baru"]`.
+
+#### Bayangan dan bahan
+
+```
+art apel size=32 light=-.5,-.65
+layer buah shade=auto,rim
+circle color=#c8383c at=16,18 radius=10
+layer rumput
+texture kind=grass color=#5aa13e p=2,30;30,30 width=6
+```
+
+`shade=nada,kekuatan,efek`: nada `auto`, `3`, `4`, `5`, atau `0` (hanya efek); kekuatan 0.3 sampai 2; efek `cast`, `rim`, `outline`, `flat`, `round`, `nocontact`. Gambarnya tetap polos di resep. Di studio, **Cahaya dan bayangan** punya bola cahaya yang bisa digeser, dan **Jadikan lukisan** membuatnya jadi piksel biasa.
+
+Kuas bahan (N) mengikuti arah sapuan; Shift mengisi daerah. Contoh: `petualang` dan `pulau`.
+
+#### Benda 3D jadi sprite
+
+Buka benda 3D, lalu **Jadikan sprite 2D**: pilih pandangan, ukuran, arah hadap, dan gerakannya. Hasilnya gambar 2D yang bisa dilukis di atasnya dan tetap mengikuti bendanya.
+
+```
+art robot_arah size=44 frames=32 ms=130
+layer bayangan render=robot clip=jalan view=iso turn=8 shadow=1 opacity=0.3
+layer robot render=robot clip=jalan view=iso turn=8
+```
+
+`view`: `three`, `iso`, `top`, `front`, `side`, `back`, atau `putar,tunduk` dalam derajat. `turn=8` membuat satu tag per arah. Lewat terminal: `uniblend sprite robot.resep --pandang iso --arah 8 --klip jalan --bayangan`. Contoh: `peti_sprite` dan `robot_arah`.
+
+#### Rig: tarik tangan dan kakinya
+
+Gambar tiap bagian tubuh sekali di layernya sendiri, lalu satu perintah:
+
+```bash
+uniblend rig tokoh.resep diam jalan serang
+```
+
+Sendi ditebak dari nama layer (Indonesia atau Inggris) dan dari tempat layer saling menempel, lalu gerak diam, jalan, dan serang ditulis sebagai baris `anim` biasa. Ada juga `lari`, `lompat`, `sakit`, dan `tebak` untuk sendinya saja.
+
+```text
+layer paha_kanan parent=badan joint=28,29.5
+layer betis_kanan parent=paha_kanan joint=28,36.5 tip=28,43.5 bend=right sole=2
+anim jalan layer=betis_kanan type=reach 1:6,0 5:-6,0 7:0,-3 9:6,0
+anim serang layer=lengan ease=inout 1:0 2:-185 4:-70,0,0,2 9:0
+```
+
+Kunci berbentuk `frame:derajat,x,y,urutan@layer_lain`; yang sesudah derajat boleh dihilangkan. Dengan `type=reach` kuncinya letak telapak dalam piksel dan lututnya mengikuti, jadi kaki yang menapak tidak tergelincir. Nomor frame dihitung dari awal tag, dan satu frame sesudah yang terakhir adalah awal putaran berikutnya. Putaran tidak menambah warna dan lukisannya tidak berubah. Rig tidak bisa dipakai bersama `smooth=1`.
+
+Di studio, pilih alat Rig (K): **Pose** untuk menarik anggota badan, **Sendi** untuk membetulkan titik putar. Kuncinya tampil di bawah frame dan bisa digeser. Contoh: `pengelana` dan `rubah`.
+
 Kata kunci Indonesia (`mat`, `busur`, `engsel`, `orang`, ...) juga diterima. Bahasa lengkapnya: `uniblend panduan`.
 
 ## Musik dan efek suara

@@ -22,8 +22,13 @@ const HALAMAN: &str = include_str!("index.html");
 const PENAMPIL: &str = include_str!("penampil.js");
 const APLIKASI: &str = include_str!("app.js");
 const GERAK: &str = include_str!("gerak.js");
+const RIG2D: &str = include_str!("rig2d.js");
 const EDITOR: &str = include_str!("lukis.js");
+const KUAS: &str = include_str!("kuas.js");
 const PUTAR: &str = include_str!("putar.js");
+const PILIHAN: &str = include_str!("pilihan.js");
+const KANVAS: &str = include_str!("kanvas.js");
+const WARNA: &str = include_str!("warna.js");
 const RANGKA: &str = include_str!("rangka.js");
 const CETAK: &str = include_str!("cetak.js");
 const SUARA: &str = include_str!("suara.js");
@@ -109,7 +114,7 @@ fn baca(aliran: &mut impl Read) -> Option<Permintaan> {
         }
     }
     let batas = match p.jalur.as_str() {
-        "/api/art" | "/api/import" => MAKS_GAMBAR,
+        "/api/art" | "/api/canvas" | "/api/rig2d" | "/api/import" | "/api/paint" => MAKS_GAMBAR,
         _ => MAKS_BADAN,
     };
     if panjang > batas {
@@ -183,8 +188,13 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
         ("GET", "/app.js") => balas(200, "text/javascript; charset=utf-8", APLIKASI),
         ("GET", "/penampil.js") => balas(200, "text/javascript; charset=utf-8", PENAMPIL),
         ("GET", "/lukis.js") => balas(200, "text/javascript; charset=utf-8", EDITOR),
+        ("GET", "/kuas.js") => balas(200, "text/javascript; charset=utf-8", KUAS),
         ("GET", "/gerak.js") => balas(200, "text/javascript; charset=utf-8", GERAK),
+        ("GET", "/rig2d.js") => balas(200, "text/javascript; charset=utf-8", RIG2D),
         ("GET", "/putar.js") => balas(200, "text/javascript; charset=utf-8", PUTAR),
+        ("GET", "/pilihan.js") => balas(200, "text/javascript; charset=utf-8", PILIHAN),
+        ("GET", "/kanvas.js") => balas(200, "text/javascript; charset=utf-8", KANVAS),
+        ("GET", "/warna.js") => balas(200, "text/javascript; charset=utf-8", WARNA),
         ("GET", "/rangka.js") => balas(200, "text/javascript; charset=utf-8", RANGKA),
         ("GET", "/cetak.js") => balas(200, "text/javascript; charset=utf-8", CETAK),
         ("GET", "/suara.js") => balas(200, "text/javascript; charset=utf-8", SUARA),
@@ -261,7 +271,7 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                 _ => galat(404, "tidak ada"),
             }
         }
-        ("POST", "/api/build" | "/api/export" | "/api/art" | "/api/sound" | "/api/rig" | "/api/compose" | "/api/import" | "/api/manage" | "/api/style" | "/api/sprite" | "/api/render") => {
+        ("POST", "/api/build" | "/api/export" | "/api/art" | "/api/canvas" | "/api/sound" | "/api/rig" | "/api/rig2d" | "/api/compose" | "/api/import" | "/api/manage" | "/api/style" | "/api/paint" | "/api/sprite" | "/api/render") => {
             // formulir dari situs lain tidak bisa mengirim JSON tanpa izin CORS
             if !p.jenis.starts_with("application/json") {
                 return galat(415, "harus application/json");
@@ -283,6 +293,11 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
                     Err(e) => galat(400, &e),
                 };
             }
+            if jalur == "/api/paint" {
+                // hanya menghitung dari kiriman, jadi proyek dilepas
+                drop(proyek);
+                return crate::kuas::minta(&b).map_or_else(|e| galat(422, &e), json_balas);
+            }
             if jalur == "/api/style" {
                 let daftar: Option<Vec<String>> = b["names"]
                     .as_array()
@@ -300,11 +315,23 @@ fn layani(p: &Permintaan, proyek: &Mutex<Proyek>, port: u16) -> Balasan {
             if jalur == "/api/art" {
                 return simpan_gambar(&proyek, &nama, &b);
             }
+            if jalur == "/api/canvas" {
+                // hanya menghitung; yang menyimpan tetap /api/art
+                let root = proyek.root.clone();
+                drop(proyek);
+                return crate::kanvas::pratinjau(&nama, &b, &root)
+                    .map_or_else(|e| galat(422, &e), json_balas);
+            }
             if jalur == "/api/rig" {
                 return simpan_teks(&proyek, &nama, &b, rangka::susun);
             }
             if jalur == "/api/sound" {
                 return simpan_teks(&proyek, &nama, &b, suara::susun);
+            }
+            if jalur == "/api/rig2d" {
+                let root = proyek.root.clone();
+                drop(proyek);
+                return crate::tokoh::usul(&b, &root).map_or_else(|e| galat(422, &e), json_balas);
             }
             if jalur == "/api/compose" {
                 // mahal, tapi tidak menyentuh file: proyek dilepas supaya studio tetap lancar

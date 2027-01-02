@@ -431,8 +431,13 @@ fn rapikan_siluet(k: &mut Kisi) {
             ganti.push((i, j.copied()))
         }
     }
-    for (i, j) in ganti {
-        k.t[i] = j.map_or(HAMPA, |j| k.t[j])
+    // disalin dari keadaan sebelum ada yang diganti, supaya kedua sisi benda diperlakukan sama
+    let isi: Vec<(usize, Titik)> = ganti
+        .into_iter()
+        .map(|(i, j)| (i, j.map_or(HAMPA, |j| k.t[j])))
+        .collect();
+    for (i, t) in isi {
+        k.t[i] = t
     }
 }
 

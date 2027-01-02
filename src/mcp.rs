@@ -66,6 +66,7 @@ impl Server {
                     "ubah" => self.ubah(a),
                     "lihat" => self.lihat(a),
                     "gubah" => self.gubah(a),
+                    "rig" => self.rig(a),
                     "contoh" => contoh(a),
                     "ekspor" => self.ekspor(a),
                     "periksa" => wajib(a, "nama")
@@ -109,10 +110,18 @@ impl Server {
         let lama = self.proyek.baca(nama)?;
         let (ganti, hapus) = (daftar(a, "ganti")?, daftar(a, "hapus")?);
         let tambah = a["tambah"].as_str().unwrap_or("");
-        if ganti.is_empty() && hapus.is_empty() && tambah.is_empty() {
-            return Err("tidak ada yang diubah: isi ganti, tambah, atau hapus".into());
+        let (kanvas, warna) = (a["kanvas"].as_str(), daftar(a, "warna")?);
+        let piksel = kanvas.is_some() || !warna.is_empty();
+        if ganti.is_empty() && hapus.is_empty() && tambah.is_empty() && !piksel {
+            return Err(
+                "tidak ada yang diubah: isi ganti, tambah, hapus, kanvas, atau warna".into(),
+            );
         }
         let baru = crate::ubah::ubah(&lama, &ganti, tambah, &hapus)?;
+        if piksel {
+            let s = crate::kanvas::ubah(nama, &baru, &self.proyek.root, kanvas, &warna)?;
+            return Ok(vec![laporan(&self.proyek.simpan_lukisan(nama, &s)?)]);
+        }
         Ok(vec![laporan(&self.proyek.simpan(nama, &baru)?)])
     }
 
@@ -151,6 +160,26 @@ impl Server {
             Some(l) => vec![teks(kabar), laporan(&l)],
             None => vec![teks(kabar)],
         })
+    }
+
+    fn rig(&self, a: &Value) -> Result<Vec<Value>, String> {
+        let nama = wajib(a, "nama")?;
+        let (mut resep, mut kabar) = (self.proyek.baca(nama)?, vec![]);
+        for aksi in daftar(a, "apa")? {
+            let (r, k) = crate::tokoh::gubah_dari(&resep, &self.proyek.root, &aksi)?;
+            resep = r;
+            kabar.push(k)
+        }
+        if kabar.is_empty() {
+            return Err(format!(
+                "'apa' belum ada: {}",
+                crate::tokoh::AKSI.join(", ")
+            ));
+        }
+        Ok(vec![
+            teks(kabar.join("\n")),
+            laporan(&self.proyek.simpan(nama, &resep)?),
+        ])
     }
 
     fn ekspor(&self, a: &Value) -> Result<Vec<Value>, String> {
@@ -228,7 +257,7 @@ fn alat() -> Value {
         alat(
             "ubah",
             "Ganti nilai di aset yang ada tanpa mengirim ulang resep. Semua berlaku atau tidak sama sekali.",
-            json!({"nama":s("aset"),"ganti":l("misalnya badan.bevel=.04 atau kayu.warna=#a0703c"),"tambah":s("baris baru di akhir"),"hapus":l("nama bagian yang dihapus")}),
+            json!({"nama":s("aset"),"ganti":l("misalnya badan.bevel=.04 atau kayu.warna=#a0703c"),"tambah":s("baris baru di akhir"),"hapus":l("nama bagian yang dihapus"),"kanvas":s("art: lebar,tinggi,jangkar (bawaan tengah; kiri_atas, bawah, ...) atau pas,pinggir. Semua koordinat dan lukisan ikut"),"warna":l("art: #lama=#baru di semua frame, layer, dan palet")}),
             &["nama"]
         ),
         alat(
@@ -259,6 +288,12 @@ fn alat() -> Value {
             "gubah",
             "Usul untuk song (akor, melodi: langsung ditulis) dan sfx (variasi: 6 pilihan, pakai dengan pilih=1..6). seed lain memberi usul lain.",
             json!({"nama":s("aset"),"apa":{"type":"string","enum":["akor","melodi","variasi"]},"suasana":{"type":"string","enum":crate::gubah::SUASANA,"description":"untuk akor"},"seed":{"type":"integer"},"pilih":{"type":"integer"}}),
+            &["nama", "apa"]
+        ),
+        alat(
+            "rig",
+            "Pasang sendi ke tokoh art yang bagian tubuhnya di layer terpisah (badan, kepala, lengan_kiri, kaki_kanan, jubah, pedang), lalu tulis gerak jadi sebagai baris anim yang bisa diubah.",
+            json!({"nama":s("aset"),"apa":{"type":"array","items":{"type":"string","enum":crate::tokoh::AKSI},"description":"tebak = sendi saja; sisanya nama gerak"}}),
             &["nama", "apa"]
         ),
         alat(

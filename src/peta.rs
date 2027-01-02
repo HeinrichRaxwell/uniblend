@@ -62,6 +62,9 @@ pub struct Niat {
     pub tepi: bool,
     /// ada layer yang dicetak dari benda 3D (`render=`)
     pub dicetak: bool,
+    /// ada shade=, texture, atau render=: nadanya dihitung, jadi yang dinilai hanya `warna` yang ditulis
+    pub dihitung: bool,
+    pub warna: BTreeSet<String>,
 }
 
 impl Niat {
@@ -83,6 +86,15 @@ impl Niat {
                 (x, a.get(1).copied().unwrap_or(x))
             };
             let (dx, dy) = dua("di", "0,0");
+            o.dihitung |= *perintah == "tekstur"
+                || k.contains_key("bayang")
+                || (*perintah == "lapis" && k.contains_key("cetak"));
+            let berwarna = k.values().flat_map(|v| v.split(','));
+            o.warna.extend(
+                berwarna
+                    .filter(|v| v.starts_with('#'))
+                    .map(str::to_lowercase),
+            );
             let mut bulat = None;
             let (nama, batas) = match *perintah {
                 "gambar" => {

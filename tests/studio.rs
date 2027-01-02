@@ -111,6 +111,54 @@ fn editor_gambar_menyimpan_lukisan_tanpa_menulis_ulang_resep() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+/// kanvas dan warna dihitung mesin tanpa menyimpan; menyimpan dengan `exact` mengembalikan teks persis
+#[test]
+fn kanvas_dan_warna_dihitung_tanpa_menyimpan() {
+    let root = std::env::temp_dir().join(format!("uniblend-kanvas2-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let s = Studio::baru(&root, 0).unwrap();
+    let p = s.alamat().port();
+    std::thread::spawn(move || s.jalan());
+    // palette di bawah: susunan dari editor memindahkannya ke atas, `exact` tidak
+    let resep = "art a size=8\nlayer badan\nrect color=#00ff00 at=6,1 size=6,2 # kaki\npalette colors=#00ff00,#0000ff\n";
+    post(p, "/api/build", json!({"name":"a","recipe":resep}));
+    let buka = || -> Value { serde_json::from_slice(&get(p, "/api/art?name=a").1).unwrap() };
+    let mut d = buka();
+    d["layers"][0]["from"] = json!("badan");
+    d["name"] = json!("a");
+    d["source"] = d["recipe"].clone();
+    d["frameMap"] = json!([0]);
+    let asal = d.clone();
+
+    (d["width"], d["height"]) = (json!(12), json!(6));
+    d["resize"] = json!([-2, 1]);
+    d["recolor"] = json!([["#00ff00", "#ff0000"]]);
+    d["palette"] = json!(["#ff0000", "#0000ff"]);
+    let (st, r) = post(p, "/api/canvas", d.clone());
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(
+        r["source"],
+        json!(
+            "art a size=12,6\nlayer badan\nrect color=#ff0000 at=4,2 size=6,2 # kaki\npalette colors=#ff0000,#0000ff\n"
+        )
+    );
+    assert!(r["layers"][0]["cels"][0].is_string());
+    assert_eq!(buka()["recipe"], json!(resep), "belum ada yang disimpan");
+
+    d["source"] = r["source"].clone();
+    let (st, r) = post(p, "/api/art", d.clone());
+    assert_eq!(st, 200, "{r}");
+    let mut kembali = asal;
+    kembali["version"] = r["version"].clone();
+    kembali["exact"] = json!(resep);
+    let (st, r) = post(p, "/api/art", kembali);
+    assert_eq!((st, &r["recipe"]), (200, &json!(resep)), "{r}");
+    // ukuran di luar batas ditolak
+    d["width"] = json!(600);
+    assert_eq!(post(p, "/api/canvas", d).0, 422);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 #[test]
 fn alur_studio_dan_penjagaannya() {
     let root = std::env::temp_dir().join(format!("uniblend-studio-{}", std::process::id()));

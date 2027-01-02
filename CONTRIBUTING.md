@@ -15,6 +15,7 @@ Uji pertama mengunduh Sculta dari GitHub, hanya untuk pembanding dua mesin.
 - Resep yang sama harus memberi file yang sama: jangan pakai jam, acak sistem, atau urutan `HashMap` untuk isi file.
 - Jangan menyalin kode atau data dari Blender, MakeHuman, MPFB, SMPL-X, atau Sculta sebelum 0.6.0 (GPL, AGPL, atau nonkomersial).
 - Gerak layer dihitung dua kali, di `src/gerak.rs` dan `src/studio/gerak.js`. Ubah keduanya bersamaan, lalu jalankan `node tests/gerak.mjs`.
+- Rig 2D juga dihitung dua kali, di `src/rig2d.rs` dan `src/studio/rig2d.js`. Ubah keduanya bersamaan, lalu jalankan `node tests/rig2d.mjs`.
 - Library baru perlu alasan, lisensi yang cocok, dan baris di `THIRD_PARTY.md`.
 
 Lisensi sumbangan: MIT.

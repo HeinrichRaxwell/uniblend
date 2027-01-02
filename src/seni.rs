@@ -2,7 +2,9 @@
 //! dengan layer, palet, dan tag animasi. Koordinat piksel, (0,0) di kiri atas.
 //! Masukannya sudah diperiksa `tabel`.
 use crate::ase::Berkas;
+use crate::cahaya;
 use crate::gerak::{self, Aktif, Gerak};
+use crate::rig2d::{self, Rig};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -70,8 +72,12 @@ pub struct Gambar {
     pub warna: usize,
     /// piksel tanpa tetangga sama sekali
     pub yatim: usize,
-    /// ada layer yang digerakkan dengan move=
+    /// ada layer yang digerakkan dengan move= atau rig
     pub bergerak: bool,
+    /// ada layer bersendi
+    pub bersendi: bool,
+    /// z-index tiap layer per frame dari rig; kosong kalau urutannya tidak pernah berubah
+    pub urutan: Vec<Vec<i16>>,
 }
 /// untuk apa gambarnya dihitung
 #[derive(Clone, Copy, PartialEq)]
@@ -103,6 +109,7 @@ enum Bentuk {
     Bintik {
         peluang: f64,
         seed: u64,
+        asal: (i64, i64),
     },
 }
 enum Isi {
@@ -110,7 +117,13 @@ enum Isi {
     /// piksel satu per satu
     Titik(Vec<(f64, f64)>, Option<[u8; 3]>),
     /// ember cat: daerah sewarna yang tersambung dengan titik ini
-    Ember(usize, usize, Option<[u8; 3]>),
+    Ember {
+        x: i64,
+        y: i64,
+        /// x, y, w, h: cat tidak mengalir keluar dari kotak ini
+        dalam: Option<[i64; 4]>,
+        warna: Option<[u8; 3]>,
+    },
     /// dua warna berselang-seling di dalam kotak
     Arsir {
         x: i64,
@@ -121,7 +134,10 @@ enum Isi {
         dua: Option<[u8; 3]>,
         pekat: f64,
         acak: Option<u64>,
+        asal: (i64, i64),
     },
+    /// pola bahan; butuh arah cahaya dan palet, jadi dikerjakan di `gambar_untuk`
+    Tekstur(crate::bahan2d::Tekstur),
 }
 struct Operasi {
     isi: Isi,
@@ -136,6 +152,7 @@ struct Atur {
     berkas: Option<String>,
     gerak: Vec<Gerak>,
     tumpu: Option<(i64, i64)>,
+    teduh: Option<cahaya::Teduh>,
 }
 
 impl Atur {
@@ -195,9 +212,14 @@ fn kena(b: &Bentuk, px: f64, py: f64) -> bool {
                 (((px - a.0) * dx + (py - a.1) * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0., 1.);
             (px - a.0 - u * dx).hypot(py - a.1 - u * dy) <= l / 2.
         }),
-        Bentuk::Bintik { peluang, seed } => {
+        Bentuk::Bintik {
+            peluang,
+            seed,
+            asal,
+        } => {
             // acak tetap per piksel, jadi tile dan hasil ulangnya sama
-            acak(px.floor() as u64, py.floor() as u64, *seed) < *peluang
+            let (x, y) = (px.floor() as i64 - asal.0, py.floor() as i64 - asal.1);
+            acak(x as u64, y as u64, *seed) < *peluang
         }
     }
 }
@@ -252,8 +274,9 @@ fn blok(k: &mut Kanvas, bw: usize, sampel: usize, x: usize, y: usize, c: Option<
 }
 
 fn kerjakan(k: &mut Kanvas, isi: &Isi, w: usize, h: usize, sampel: usize) {
-    let (bw, bh) = (w * sampel, h * sampel);
+    let bw = w * sampel;
     match isi {
+        Isi::Tekstur(_) => {}
         Isi::Bentuk(b, c) => {
             let (x0, y0, x1, y1) = batas(b, w as f64, h as f64);
             for y in y0 * sampel..y1 * sampel {
@@ -275,10 +298,25 @@ fn kerjakan(k: &mut Kanvas, isi: &Isi, w: usize, h: usize, sampel: usize) {
                 }
             }
         }
-        Isi::Ember(x, y, c) => {
-            if *x >= w || *y >= h {
+        Isi::Ember {
+            x,
+            y,
+            dalam,
+            warna: c,
+        } => {
+            // batas aliran dalam titik kanvas; tanpa `within=` seluruh gambar
+            let [dx, dy, dw, dh] = dalam.unwrap_or([0, 0, w as i64, h as i64]);
+            let jepit = |v: i64, m: usize| v.clamp(0, m as i64) as usize;
+            let (x0, y0) = (jepit(dx, w), jepit(dy, h));
+            let (x1, y1) = (jepit(dx + dw, w), jepit(dy + dh, h));
+            if *x < 0 || *y < 0 {
                 return;
             }
+            let (x, y) = (jepit(*x, w), jepit(*y, h));
+            if x < x0 || y < y0 || x >= x1 || y >= y1 {
+                return;
+            }
+            let (x0, y0, x1, y1) = (x0 * sampel, y0 * sampel, x1 * sampel, y1 * sampel);
             let mulai = (y * sampel + sampel / 2) * bw + x * sampel + sampel / 2;
             let lama = k[mulai];
             if lama == *c {
@@ -289,10 +327,10 @@ fn kerjakan(k: &mut Kanvas, isi: &Isi, w: usize, h: usize, sampel: usize) {
             while let Some(i) = antre.pop() {
                 let (x, y) = (i % bw, i / bw);
                 let tetangga = [
-                    (x > 0).then(|| i - 1),
-                    (x + 1 < bw).then(|| i + 1),
-                    (y > 0).then(|| i - bw),
-                    (y + 1 < bh).then(|| i + bw),
+                    (x > x0).then(|| i - 1),
+                    (x + 1 < x1).then(|| i + 1),
+                    (y > y0).then(|| i - bw),
+                    (y + 1 < y1).then(|| i + bw),
                 ];
                 for j in tetangga.into_iter().flatten() {
                     if k[j] == lama {
@@ -311,14 +349,20 @@ fn kerjakan(k: &mut Kanvas, isi: &Isi, w: usize, h: usize, sampel: usize) {
             dua,
             pekat,
             acak: seed,
+            asal,
         } => {
             const BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
             for py in (*y).max(0)..(y + tinggi).min(h as i64) {
                 for px in (*x).max(0)..(x + lebar).min(w as i64) {
                     let (px, py) = (px as usize, py as usize);
                     let nilai = match seed {
-                        Some(s) => acak(px as u64, py as u64, *s),
-                        None => (BAYER[(py % 4) * 4 + px % 4] as f64 + 0.5) / 16.,
+                        Some(s) => {
+                            acak((px as i64 - asal.0) as u64, (py as i64 - asal.1) as u64, *s)
+                        }
+                        None => {
+                            let sel = |p: usize, a: i64| (p as i64 - a).rem_euclid(4) as usize;
+                            (BAYER[sel(py, asal.1) * 4 + sel(px, asal.0)] as f64 + 0.5) / 16.
+                        }
                     };
                     if nilai < *pekat {
                         blok(k, bw, sampel, px, py, *satu)
@@ -470,6 +514,84 @@ fn rentang_gerak(
         .collect()
 }
 
+/// terapkan `shade=`; hasilnya juga ditulis ke kanvas bentuk, yang masih dipakai untuk garis tepi
+fn sinari(
+    pose: &mut [Vec<u8>],
+    kanvas: &mut [Option<Kanvas>],
+    lapis: &[Atur],
+    ukuran: (usize, usize),
+    sinar: (f64, f64),
+    palet: &[[u8; 3]],
+    ketat: bool,
+) -> Vec<usize> {
+    if lapis.iter().all(|l| l.teduh.is_none()) {
+        return vec![];
+    }
+    let mut l: Vec<cahaya::Lapis> = pose
+        .iter_mut()
+        .zip(lapis)
+        .map(|(cel, a)| cahaya::Lapis {
+            cel,
+            teduh: a.teduh.as_ref(),
+            tampak: a.tampak && a.pekat > 0,
+        })
+        .collect();
+    let palet = cahaya::Palet {
+        warna: palet,
+        ketat,
+    };
+    let ramai = cahaya::terapkan(&mut l, ukuran, sinar, palet);
+    for (c, k) in pose.iter().zip(kanvas) {
+        let Some(k) = k else { continue };
+        for (k, p) in k.iter_mut().zip(c.as_chunks::<4>().0) {
+            *k = (p[3] > 0).then_some([p[0], p[1], p[2]])
+        }
+    }
+    ramai
+}
+
+/// Pose rig di satu frame, sesudah move= diterapkan. Mengembalikan geseran urutan layer.
+fn berpose(
+    rig: &Rig,
+    f: usize,
+    (w, h): (usize, usize),
+    pose: &mut [Vec<u8>],
+    kanvas: &mut [Option<Kanvas>],
+    gerakan: &mut [gerak::Hasil],
+) -> Vec<i64> {
+    let mut cel: Vec<Vec<u8>> = pose
+        .iter()
+        .zip(gerakan.iter())
+        .map(|(c, g)| match &g.peta {
+            None => c.clone(),
+            Some(p) => p
+                .iter()
+                .flat_map(|d| match usize::try_from(*d) {
+                    Ok(d) => [c[d * 4], c[d * 4 + 1], c[d * 4 + 2], c[d * 4 + 3]],
+                    Err(_) => [0; 4],
+                })
+                .collect(),
+        })
+        .collect();
+    let Some(h) = rig.terapkan(f, (w, h), pose, &mut cel) else {
+        return vec![0; pose.len()];
+    };
+    for (i, c) in cel.into_iter().enumerate() {
+        gerakan[i].peta = None;
+        gerakan[i].keluar |= h.keluar[i];
+        if let Some(k) = &mut kanvas[i] {
+            *k = c
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|p| (p[3] > 0).then_some([p[0], p[1], p[2]]))
+                .collect()
+        }
+        pose[i] = c
+    }
+    h.urutan
+}
+
 /// `pisah_tepi`: garis tepi selalu jadi layer sendiri, untuk editor
 pub fn gambar(teks: &str, muat: &Muat, pisah_tepi: bool) -> Result<Gambar, String> {
     let tujuan = if pisah_tepi {
@@ -491,7 +613,9 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
         berkas: None,
         gerak: vec![],
         tumpu: None,
+        teduh: None,
     }];
+    let mut sinar = cahaya::ARAH_BAWAAN;
     let mut operasi: Vec<Operasi> = vec![];
     let mut tag: Vec<Tag> = vec![];
     let mut tag_ms: Vec<(usize, usize, u16)> = vec![];
@@ -508,6 +632,9 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
         let salah = |p: &str| format!("baris {}: {p}", no + 1);
         let nama = || token.get(1).filter(|t| !t.contains('=')).copied();
         let di = n("di", "0,0");
+        // titik awal pola: pola yang bergantung posisi ikut bergeser bersama gambarnya
+        let asal = n("asal", "0,0");
+        let asal = (asal[0].floor() as i64, asal[1].floor() as i64);
         let mut cat = |kunci: &str| -> Result<Option<[u8; 3]>, String> {
             let s = k
                 .get(kunci)
@@ -529,6 +656,10 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                     dipakai.push((no + 1, c));
                 }
                 halus = n("halus", "0")[0] >= 1.;
+                if k.contains_key("cahaya") {
+                    let c = n("cahaya", "0,0");
+                    sinar = (c[0], c[1]);
+                }
                 continue;
             }
             "palet" => {
@@ -564,6 +695,11 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                         let t = n("tumpu", "0,0");
                         (t[0] as i64, t[1] as i64)
                     }),
+                    teduh: k
+                        .get("bayang")
+                        .map(|s| cahaya::baca(s))
+                        .transpose()
+                        .map_err(|e| salah(&e))?,
                 });
                 continue;
             }
@@ -592,6 +728,7 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                 });
                 continue;
             }
+            "anim" => continue, // dibaca rig2d
             "kotak" => {
                 let s = n("s", "8,8");
                 let b = Bentuk::Kotak {
@@ -628,6 +765,7 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                 Bentuk::Bintik {
                     peluang: n("peluang", "0.1")[0],
                     seed: n("seed", "1")[0] as u64,
+                    asal,
                 },
                 cat("warna")?,
             ),
@@ -636,10 +774,16 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                 cat("warna")?,
             ),
             "ember" => {
-                if di[0] < 0. || di[1] < 0. {
+                let dalam = n("dalam", "");
+                if dalam.is_empty() && (di[0] < 0. || di[1] < 0.) {
                     return Err(salah("titik ember harus di dalam gambar"));
                 }
-                Isi::Ember(di[0] as usize, di[1] as usize, cat("warna")?)
+                Isi::Ember {
+                    x: di[0].floor() as i64,
+                    y: di[1].floor() as i64,
+                    dalam: (dalam.len() == 4).then(|| [0, 1, 2, 3].map(|i| dalam[i] as i64)),
+                    warna: cat("warna")?,
+                }
             }
             "arsir" => {
                 let s = n("s", "8,8");
@@ -656,7 +800,32 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                     },
                     pekat: n("peluang", "0.5")[0],
                     acak: (k.get("pola") == Some(&"random")).then(|| n("seed", "1")[0] as u64),
+                    asal,
                 }
+            }
+            "tekstur" => {
+                let dua = |kunci: &str| {
+                    k.contains_key(kunci).then(|| {
+                        let a = n(kunci, "0");
+                        (a[0], *a.get(1).unwrap_or(&a[0]))
+                    })
+                };
+                let satu = |kunci: &str| k.contains_key(kunci).then(|| n(kunci, "0")[0]);
+                Isi::Tekstur(crate::bahan2d::Tekstur {
+                    bahan: k.get("jenis").unwrap_or(&"").to_string(),
+                    warna: if k.contains_key("warna") {
+                        cat("warna")?
+                    } else {
+                        None
+                    },
+                    jalur: k.get("p").map(|p| titik(p)),
+                    lebar: n("l", "8")[0],
+                    di: dua("di"),
+                    ukuran: dua("s"),
+                    sudut: satu("sudut"),
+                    skala: satu("skala"),
+                    benih: n("seed", "1")[0] as u64,
+                })
             }
             x => return Err(salah(&format!("perintah '{x}' tidak dikenal"))),
         };
@@ -716,6 +885,10 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
             );
         }
     }
+    let bertekstur = operasi.iter().any(|o| matches!(o.isi, Isi::Tekstur(_)));
+    if halus && (bertekstur || lapis.iter().any(|l| l.teduh.is_some())) {
+        return Err("shade= dan texture hanya untuk pixel art: hapus smooth=1".into());
+    }
     // layer bawaan dibuang kalau semua bentuk ada di layer bernama
     let geser = if lapis.len() > 1 && operasi.iter().all(|o| o.lapis > 0) {
         lapis.remove(0);
@@ -756,13 +929,20 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                 x1.saturating_sub(x0) * y1.saturating_sub(y0) * titik.div_ceil(4)
             }
             Isi::Titik(p, _) => p.len(),
-            Isi::Ember(..) => w * h,
+            Isi::Ember { .. } => w * h,
             Isi::Arsir { .. } => w * h,
+            Isi::Tekstur(t) => w * h * (4 + t.jalur.as_ref().map_or(0, Vec::len)),
         })
         .sum::<usize>()
         .saturating_mul(jumlah * sampel * sampel);
     let mut peringatan = vec![];
     let bergerak = rentang_gerak(&lapis, &tag, jumlah, &mut peringatan)?;
+    let nama: Vec<&str> = lapis.iter().map(|l| l.nama.as_str()).collect();
+    let rig = Rig::baca(teks, &nama, &tag, jumlah, (w, h))?;
+    if rig.is_some() && halus {
+        return Err("rig butuh piksel tegas: hapus smooth=1 dari baris art".into());
+    }
+    let mut urutan: Vec<Vec<i64>> = vec![];
     if kerja > MAKS_KERJA || lapis.len() * jumlah * w * h > MAKS_PIKSEL {
         return Err(
             "gambar terlalu berat: kecilkan size, frames, layer, atau jumlah bentuk".into(),
@@ -834,10 +1014,16 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                 if tujuan == Tujuan::Diam {
                     cel[i].push(c.clone())
                 }
-                if !bergerak[i].is_empty() && !l.dicetak() {
+                let bersendi = rig.as_ref().is_some_and(|r| r.lapis[i].ikut);
+                if (bersendi || !bergerak[i].is_empty()) && !l.dicetak() {
                     let kosong =
                         |f: usize| lukisan(l, b, f).is_ok_and(|c| c.iter().all(|v| *v == 0));
-                    let sumber = gerak::sumber_cel(&bergerak[i], f, kosong);
+                    // layer bersendi cukup dilukis sekali untuk semua frame
+                    let sumber = if bersendi {
+                        gerak::sumber_cel(&[Aktif::semua(jumlah)], f, kosong)
+                    } else {
+                        gerak::sumber_cel(&bergerak[i], f, kosong)
+                    };
                     if sumber != f {
                         c = lukisan(l, b, sumber)?
                     }
@@ -851,12 +1037,28 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                 .iter()
                 .filter(|o| o.lapis == i && (o.frame.is_empty() || o.frame.contains(&(f + 1))))
             {
+                if let Isi::Tekstur(t) = &o.isi {
+                    let warna = &palet;
+                    t.terapkan(&mut k, (w, h), sinar, cahaya::Palet { warna, ketat });
+                }
                 kerjakan(&mut k, &o.isi, w, h, sampel)
             }
             pose.push(perkecil(&k, w, h, sampel));
             kanvas.push(Some(k));
         }
-        let gerakan = if tujuan == Tujuan::Diam || bergerak.iter().all(Vec::is_empty) {
+        // bayangan melekat di pose asli, jadi ikut bergerak tanpa berkedip
+        if tujuan != Tujuan::Diam {
+            sinari(&mut pose, &mut kanvas, &lapis, (w, h), sinar, &palet, ketat)
+                .into_iter()
+                .filter(|i| f == 0 && *i < lapis.len())
+                .for_each(|i| {
+                    peringatan.push(format!(
+                        "layer '{}' berwarna terlalu banyak untuk shade=. Pakai warna polos",
+                        lapis[i].nama
+                    ))
+                });
+        }
+        let mut gerakan = if tujuan == Tujuan::Diam || bergerak.iter().all(Vec::is_empty) {
             lapis.iter().map(|_| gerak::Hasil::default()).collect()
         } else {
             let bagian: Vec<gerak::Bagian> = lapis
@@ -871,6 +1073,9 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
                 .collect();
             gerak::gerakkan(w, h, f, &bagian)
         };
+        if let Some(r) = rig.as_ref().filter(|_| tujuan != Tujuan::Diam) {
+            urutan.push(berpose(r, f, (w, h), &mut pose, &mut kanvas, &mut gerakan));
+        }
         let mut gabungan = vec![false; if tepi_terpisah { bw * bh } else { 0 }];
         for (i, ((mut k, mut c), g)) in kanvas.into_iter().zip(pose).zip(gerakan).enumerate() {
             if g.keluar {
@@ -928,7 +1133,7 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
     for ((l, k), m) in lapis.iter().zip(&keluar).zip(tanpa_mata) {
         if let Some(f) = k.first() {
             peringatan.push(format!(
-                "layer '{}' bergerak sampai keluar dari gambar di frame {f}. Kecilkan angka di move=, geser isinya, atau perbesar size",
+                "layer '{}' bergerak sampai keluar dari gambar di frame {f}. Kecilkan angka di move= atau anim, geser isinya, atau perbesar size",
                 l.nama
             ))
         }
@@ -951,6 +1156,12 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
             cel,
         })
         .collect();
+    let polos = urutan.iter().flatten().all(|z| *z == 0);
+    let susunan = |f: usize| match urutan.get(f).filter(|_| !polos) {
+        Some(z) => rig2d::urutkan(z),
+        None => (0..jadi.len()).collect(),
+    };
+    let susunan: Vec<Vec<usize>> = (0..jumlah).map(susunan).collect();
     if tepi_terpisah {
         jadi.insert(
             0,
@@ -970,7 +1181,10 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
     let mut yatim = 0;
     for f in 0..jumlah {
         let mut satu = vec![0u8; w * h * 4];
-        for l in jadi.iter().filter(|l| l.tampak) {
+        // garis tepi selalu paling bawah
+        let isi = susunan[f].iter().map(|i| &jadi[i + tepi_terpisah as usize]);
+        let tepi = jadi.iter().take(tepi_terpisah as usize);
+        for l in tepi.chain(isi).filter(|l| l.tampak) {
             tumpuk(&mut satu, &l.cel[f], l.pekat, l.campur);
         }
         for y in 0..h {
@@ -1003,8 +1217,23 @@ pub fn gambar_untuk(teks: &str, muat: &Muat, tujuan: Tujuan) -> Result<Gambar, S
     for (dari, sampai, ms) in tag_ms {
         durasi[dari - 1..sampai].iter_mut().for_each(|d| *d = ms);
     }
-    let bergerak = bergerak.iter().any(|g| !g.is_empty());
+    let bergerak = rig.is_some() || bergerak.iter().any(|g| !g.is_empty());
+    let urutan = if polos {
+        vec![]
+    } else {
+        let tepi = vec![0i16; tepi_terpisah as usize];
+        let satu = |z: &Vec<i64>| {
+            let z = z
+                .iter()
+                .enumerate()
+                .map(|(i, z)| rig2d::jepit(i, *z) as i16);
+            tepi.iter().copied().chain(z).collect()
+        };
+        urutan.iter().map(satu).collect()
+    };
     Ok(Gambar {
+        bersendi: rig.is_some(),
+        urutan,
         bergerak,
         n: jumlah,
         piksel,
