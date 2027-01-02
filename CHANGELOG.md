@@ -9,6 +9,10 @@ Versi beta pertama: satu aplikasi untuk membuat dan mengelola aset game, dengan 
 - **Aplikasi desktop** `uniblend-studio`: jendela sendiri, ikon, tanpa jendela konsol, berhenti saat ditutup.
 - **Studio**: pustaka aset bergambar (cari, saring, ganti nama, gandakan, hapus yang bisa dipulihkan), tema terang dan gelap.
 - **Editor pixel art**: alat lukis, layer, palet, frame, tag, garis tepi otomatis, impor `.aseprite` dan `.png`. Lukisan tangan hanya satu baris di resep, jadi AI agent bisa mengubah layer lain tanpa menyentuhnya.
+- **Rig 2D**: sendi ditebak dari layer, tangan dan kaki ditarik langsung, gerak jalan dan serang jadi kunci yang bisa diubah (`joint=`, `anim`, alat `rig`).
+- **Kanvas dan pilihan pintar**: ubah ukuran tanpa merusak resep, pilih satu objek dengan satu klik, laso, warna mirip, putar dan skala yang selalu dihitung dari piksel asli, ganti warna atau satu ramp di semua frame, dua jari untuk menggeser dan memperbesar.
+- **Bayangan otomatis** (`shade=`): cukup warnai polos, volume dan kilaunya dihitung dari satu arah cahaya (`light=`) dan bisa dimatikan kapan saja. **Kuas bahan** (`texture`): rumput, daun, bulu, kayu, batu, bata, logam, kain, sisik, air, pasir.
+- **Garis rapi**, **Rapikan** dengan pratinjau, dan usul warna yang serasi.
 - **Editor animasi benda 3D**: klik satu bagian, putar dengan cincin, pose tersimpan di timeline. Bagian yang menyatu bisa diberi titik putar, dan `anim` menerima `axis=`.
 - **Gerak otomatis** (`move=`): gambar diam bernapas, melompat, berkibar, berkedip, tanpa mengubah aslinya.
 - **Tileset** 47 dan 16 ubin yang selalu bersambung, dengan terrain Godot 4.

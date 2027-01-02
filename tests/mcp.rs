@@ -64,7 +64,7 @@ fn alur_lengkap() {
     );
     assert_eq!(r.len(), 13, "pemberitahuan tidak dibalas");
     assert_eq!(r[0]["result"]["protocolVersion"], "2025-06-18");
-    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 8);
+    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 9);
     assert!(teks(&r[2]).starts_with("OK"), "{}", r[2]);
     assert!(galat(&r[3]) && teks(&r[3]).contains("sudah ada"));
     assert!(teks(&r[4]).contains("2.00x1.00x1.00"), "{}", r[4]);
@@ -199,5 +199,31 @@ fn alur_lengkap() {
         );
         assert!(galat(&r[0]), "{}", r[0]);
     }
+    // kanvas dan warna: resep dan lukisan tangan berubah bersama, atau tidak sama sekali
+    let art = "art ikon size=8 # kecil\nrect color=#aa0000 at=2,3 size=3,2\n";
+    let r = kirim(
+        &root,
+        &[
+            panggil(1, "buat", json!({"nama":"ikon","resep":art})),
+            panggil(
+                2,
+                "ubah",
+                json!({"nama":"ikon","kanvas":"12,10,bawah","warna":["#AA0000=#00aa00"]}),
+            ),
+            panggil(3, "lihat", json!({"nama":"ikon"})),
+            panggil(4, "ubah", json!({"nama":"ikon","kanvas":"pas,1"})),
+            panggil(5, "lihat", json!({"nama":"ikon"})),
+            panggil(6, "ubah", json!({"nama":"ikon","kanvas":"2,2"})),
+            panggil(7, "ubah", json!({"nama":"ikon","warna":["merah=#000000"]})),
+            panggil(8, "ubah", json!({"nama":"kotak","kanvas":"pas"})),
+        ],
+    );
+    let t = teks(&r[2]);
+    assert!(
+        t.contains("size=12,10 # kecil\nrect color=#00aa00 at=4,5 size=3,2\n"),
+        "{t}"
+    );
+    assert!(teks(&r[4]).contains("size=5,4 # kecil\nrect color=#00aa00 at=1,1"));
+    assert!(galat(&r[5]) && galat(&r[6]) && galat(&r[7]));
     std::fs::remove_dir_all(&root).unwrap();
 }

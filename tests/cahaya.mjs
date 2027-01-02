@@ -13,7 +13,7 @@ const banyak = Number(process.argv[2] || 200), program = process.argv[3] || 'tar
 const unsur = () => ({ dataset: {}, style: {}, setAttribute() {}, append() {}, prepend() {}, addEventListener() {} });
 const document = { createElement: unsur, createElementNS: unsur, getElementById: () => null, querySelectorAll: () => [] };
 const dunia = vm.createContext({ console, document, Response, Blob, CompressionStream, DecompressionStream, atob, btoa, setTimeout, clearTimeout, Uint8Array, Uint32Array, Int32Array, ArrayBuffer });
-for (const f of ['ikon.js', 'gerak.js', 'kuas.js', 'lukis.js']) vm.runInContext(readFileSync(new URL(`../src/studio/${f}`, import.meta.url), 'utf8'), dunia);
+for (const f of ['ikon.js', 'putar.js', 'rig2d.js', 'gerak.js', 'pilihan.js', 'kuas.js', 'lukis.js']) vm.runInContext(readFileSync(new URL(`../src/studio/${f}`, import.meta.url), 'utf8'), dunia);
 const { celTampil, gabung, Kuas, garisRapi } = vm.runInContext('({ celTampil, gabung, Kuas, garisRapi })', dunia);
 
 let benih = 20270102;

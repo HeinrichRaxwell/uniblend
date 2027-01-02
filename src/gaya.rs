@@ -122,6 +122,8 @@ fn ciri(b: &Bahasan) -> Ciri {
     // warna di bawah setengah persen: sisa perataan atau satu titik kilau
     let palet = (0..isi.len())
         .filter(|c| isi[*c] as f64 >= total * 0.005)
+        // nada buatan shade= dan texture bukan pilihan pembuatnya
+        .filter(|c| !b.niat.dihitung || b.niat.warna.contains(&oklab::hex(p.warna[*c].rgb)))
         .map(|c| (p.warna[c].rgb, isi[c] as f64 / total))
         .collect();
 

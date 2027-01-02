@@ -130,7 +130,7 @@ function Kuas(k) {
   const antre = new Map(); // frame -> permintaan terbarunya
   let sedang = false;
   function dasar(d, fr) {
-    const sumber = d.layers.map(l => { const a = l.hand ? gerakAktif(d, l) : []; return a.length ? sumberCel(a, l.cels, fr) : fr; });
+    const sumber = d.layers.map(l => { const a = l.hand ? rentangCel(d, l) : []; return a.length ? sumberCel(a, l.cels, fr) : fr; });
     return { sumber, cels: d.layers.map((l, i) => l.cels[sumber[i]] || null) };
   }
   const kunciIsi = (d, cels) => [d.width, d.height, d.light, d.strict, d.paletteFixed ? d.palette : '', ...d.layers.map((l, i) => [nomor(cels[i]), l.shade, l.visible && Math.round(l.opacity * 255) > 0])].join('|');
@@ -325,7 +325,11 @@ function Kuas(k) {
     s.titik.push([sx, sy]); hitungSapuan(s).catch(gagal);
   }
   function gagal(e) { if (sapuan) { k.batal(sapuan.sebelum); sapuan = null; k.selesai(); } k.kabar(e.message); }
-  async function lepas() {
+  /// cubitan dua jari atau Esc di tengah sapuan
+  function batalkan() { const s = sapuan; if (!s) return false; sapuan = null; k.batal(s.sebelum); k.selesai(); return true; }
+  let penutup = null;
+  const lepas = () => penutup = akhiri();
+  async function akhiri() {
     const s = sapuan;
     if (!s || s.lepas) return;
     s.lepas = true;
@@ -400,9 +404,11 @@ function Kuas(k) {
   return {
     /// yang tampil di frame ini sudah hasil mesin, bukan tambalan sementara
     siap: (d, fr) => d.smooth || !d.layers.some(hidup) || simpanan.has(kunciIsi(d, dasar(d, fr).cels)),
-    terang, berubahDiTempat, panel, pilihan, mulai, gerak, lepas, gambar, usul, rapikanLukisan,
+    terang, berubahDiTempat, panel, pilihan, mulai, gerak, lepas, batalkan, gambar, usul, rapikanLukisan,
     batalRapi: () => batalRapi(), meninjau: () => !!periksaRapi,
     menyapu: () => !!sapuan,
+    /// sapuan yang sudah dilepas tapi belum selesai dihitung
+    tuntas: () => sapuan && sapuan.lepas ? penutup : null,
     garis: { nyala: () => rapi, tukar: () => { rapi = !rapi; }, jalur: garisRapi },
     lupa() { simpanan.clear(); antre.clear(); terakhir.length = 0; sapuan = null; periksaRapi = null; batalRapi = () => {}; },
   };

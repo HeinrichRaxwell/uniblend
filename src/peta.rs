@@ -60,6 +60,9 @@ pub struct Niat {
     pub arsir: Vec<[f64; 4]>,
     pub halus: bool,
     pub tepi: bool,
+    /// ada shade= atau texture: nadanya dihitung, jadi yang dinilai hanya `warna` yang ditulis
+    pub dihitung: bool,
+    pub warna: BTreeSet<String>,
 }
 
 impl Niat {
@@ -81,6 +84,13 @@ impl Niat {
                 (x, a.get(1).copied().unwrap_or(x))
             };
             let (dx, dy) = dua("di", "0,0");
+            o.dihitung |= *perintah == "tekstur" || k.contains_key("bayang");
+            let berwarna = k.values().flat_map(|v| v.split(','));
+            o.warna.extend(
+                berwarna
+                    .filter(|v| v.starts_with('#'))
+                    .map(str::to_lowercase),
+            );
             let mut bulat = None;
             let (nama, batas) = match *perintah {
                 "gambar" => {

@@ -480,7 +480,13 @@ static GAMBAR: &[Perintah] = &[
             k("tampak", "visible", B(0., 1.)),
             k("berkas", "file", N),
             k("gerak", "move", Gerak),
-            k("tumpu", "anchor", D(2, 2, 0., 511.)),
+            // boleh di luar gambar: kanvas yang dipotong lalu diperbesar lagi tidak kehilangan letaknya
+            k("tumpu", "anchor", PIKSEL),
+            k("sendi", "joint", PIKSEL),
+            k("induk", "parent", N),
+            k("ujung", "tip", PIKSEL),
+            k("tekuk", "bend", Pilih(&["left", "right", "kiri", "kanan"])),
+            k("telapak", "sole", B(1., 64.)),
             k("bayang", "shade", Teduh),
         ],
     },
@@ -497,6 +503,20 @@ static GAMBAR: &[Perintah] = &[
             ),
         ],
     },
+    // gerak rig, lihat rig2d.rs
+    Perintah {
+        id: "anim",
+        en: "anim",
+        kunci: &[
+            w("lapis", "layer", N),
+            k(
+                "jenis",
+                "type",
+                Pilih(&["rotate", "reach", "putar", "capai"]),
+            ),
+            k("kurva", "ease", Pilih(&crate::rig2d::KURVA)),
+        ],
+    },
     Perintah {
         id: "titik",
         en: "pixel",
@@ -505,7 +525,12 @@ static GAMBAR: &[Perintah] = &[
     Perintah {
         id: "ember",
         en: "fill",
-        kunci: &[CAT, w("di", "at", PIKSEL), FRAME],
+        kunci: &[
+            CAT,
+            w("di", "at", PIKSEL),
+            k("dalam", "within", D(4, 4, -1024., 1024.)),
+            FRAME,
+        ],
     },
     Perintah {
         id: "arsir",
@@ -518,6 +543,7 @@ static GAMBAR: &[Perintah] = &[
             k("peluang", "density", A(0., 1.)),
             k("pola", "pattern", Pilih(&["bayer", "random"])),
             k("seed", "seed", B(0., 1e9)),
+            k("asal", "origin", PIKSEL),
             FRAME,
         ],
     },
@@ -580,6 +606,7 @@ static GAMBAR: &[Perintah] = &[
             CAT,
             k("peluang", "density", A(0., 1.)),
             k("seed", "seed", B(0., 1e9)),
+            k("asal", "origin", PIKSEL),
             FRAME,
         ],
     },
@@ -1155,6 +1182,9 @@ fn baris_seragam(m: Macam, w: &[&str]) -> Result<String, String> {
                     .ok_or_else(|| format!("'{t}' harus detik:sudut"))?;
                 angka(d, 0., 600.)?;
                 angka(s, -36_000., 36_000.)?;
+            }
+            if m == Macam::Gambar && p.id == "anim" && posisi >= 2 {
+                crate::rig2d::baca_kunci(t)?;
             }
             o.push(t.to_string());
         }

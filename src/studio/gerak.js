@@ -250,11 +250,11 @@ function kedipkan(g, c, w, h, f, peta) {
 /// Cel yang tampil di frame f untuk tiap layer. `diam`: pose asli, tanpa gerak.
 function celTampil(d, f, diam) {
   const { width: w, height: h } = d, aktif = d.layers.map(l => gerakAktif(d, l));
-  const asal = d.layers.map((l, i) => l.cels[l.hand && aktif[i].length ? sumberCel(aktif[i], l.cels, f) : f] || null);
+  const asal = d.layers.map((l, i) => l.cels[l.hand ? sumberCel(rentangCel(d, l), l.cels, f) : f] || null);
   if (diam) return asal;
   const kunci = (g, l) => [g.jenis, g.kuat, g.tunda, g.dari, g.sampai, GERAK.find(x => x.en === g.jenis).tumpu ? l.anchor : null].join();
   const jadi = new Map();
-  return asal.map((c, i) => {
+  return berpose(d, f, asal, asal.map((c, i) => {
     const l = d.layers[i], kini = aktif[i].filter(g => f >= g.dari && f <= g.sampai);
     if (!c || !kini.length) return c;
     let peta = Int32Array.from({ length: w * h }, (_, i) => i);
@@ -279,5 +279,5 @@ function celTampil(d, f, diam) {
     const dari = new Uint32Array(c.buffer, c.byteOffset, w * h), o = new Uint8Array(w * h * 4), ke = new Uint32Array(o.buffer);
     for (let i = 0; i < w * h; i++) if (peta[i] >= 0) ke[i] = dari[peta[i]];
     return o;
-  });
+  }));
 }
