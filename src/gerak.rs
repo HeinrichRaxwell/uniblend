@@ -112,6 +112,16 @@ pub struct Aktif {
     pub sampai: usize,
 }
 impl Aktif {
+    /// penanda "semua frame" untuk `sumber_cel`
+    pub fn semua(jumlah: usize) -> Self {
+        Aktif {
+            jenis: Apung,
+            kuat: 0,
+            tunda: 0,
+            dari: 0,
+            sampai: jumlah - 1,
+        }
+    }
     fn berlaku(&self, f: usize) -> bool {
         (self.dari..=self.sampai).contains(&f)
     }

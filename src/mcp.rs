@@ -66,6 +66,7 @@ impl Server {
                     "ubah" => self.ubah(a),
                     "lihat" => self.lihat(a),
                     "gubah" => self.gubah(a),
+                    "rig" => self.rig(a),
                     "contoh" => contoh(a),
                     "ekspor" => self.ekspor(a),
                     "periksa" => wajib(a, "nama")
@@ -159,6 +160,26 @@ impl Server {
             Some(l) => vec![teks(kabar), laporan(&l)],
             None => vec![teks(kabar)],
         })
+    }
+
+    fn rig(&self, a: &Value) -> Result<Vec<Value>, String> {
+        let nama = wajib(a, "nama")?;
+        let (mut resep, mut kabar) = (self.proyek.baca(nama)?, vec![]);
+        for aksi in daftar(a, "apa")? {
+            let (r, k) = crate::tokoh::gubah_dari(&resep, &self.proyek.root, &aksi)?;
+            resep = r;
+            kabar.push(k)
+        }
+        if kabar.is_empty() {
+            return Err(format!(
+                "'apa' belum ada: {}",
+                crate::tokoh::AKSI.join(", ")
+            ));
+        }
+        Ok(vec![
+            teks(kabar.join("\n")),
+            laporan(&self.proyek.simpan(nama, &resep)?),
+        ])
     }
 
     fn ekspor(&self, a: &Value) -> Result<Vec<Value>, String> {
@@ -267,6 +288,12 @@ fn alat() -> Value {
             "gubah",
             "Usul untuk song (akor, melodi: langsung ditulis) dan sfx (variasi: 6 pilihan, pakai dengan pilih=1..6). seed lain memberi usul lain.",
             json!({"nama":s("aset"),"apa":{"type":"string","enum":["akor","melodi","variasi"]},"suasana":{"type":"string","enum":crate::gubah::SUASANA,"description":"untuk akor"},"seed":{"type":"integer"},"pilih":{"type":"integer"}}),
+            &["nama", "apa"]
+        ),
+        alat(
+            "rig",
+            "Pasang sendi ke tokoh art yang bagian tubuhnya di layer terpisah (badan, kepala, lengan_kiri, kaki_kanan, jubah, pedang), lalu tulis gerak jadi sebagai baris anim yang bisa diubah.",
+            json!({"nama":s("aset"),"apa":{"type":"array","items":{"type":"string","enum":crate::tokoh::AKSI},"description":"tebak = sendi saja; sisanya nama gerak"}}),
             &["nama", "apa"]
         ),
         alat(

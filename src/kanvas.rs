@@ -158,7 +158,9 @@ fn geser_baris(baris: &str, u: &Ukuran, dna: &Dna) -> String {
         "kotak" | "bulat" => geser(b, "di", Some("0,0")),
         "poli" | "garis" | "titik" => geser(b, "p", None),
         "ember" => geser(geser(b, "di", None), "dalam", None),
-        "lapis" => geser(b, "tumpu", None),
+        "lapis" => ["tumpu", "sendi", "ujung"]
+            .into_iter()
+            .fold(b, |b, k| geser(b, k, None)),
         "bintik" => pola(b, None),
         "arsir" => {
             // pola bayer berulang tiap 4 piksel

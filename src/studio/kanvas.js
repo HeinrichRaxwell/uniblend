@@ -349,7 +349,8 @@ function RuangKanvas(ed) {
   async function ubahUkuran([x, y, w, h], tambahan) {
     const d = ed.doc, dx = -x, dy = -y, sebelum = potret(), a = ed.pilih && sah() ? ed.apung : null, sudah = new Map(), aktif = ed.layer().id;
     const pindahkan = c => { if (!c) return null; if (!sudah.has(c)) sudah.set(c, geserCel(c, d.width, d.height, w, h, dx, dy)); return sudah.get(c); };
-    let baru = { ...d, width: w, height: h, layers: d.layers.map(l => ({ ...l, anchor: l.anchor && [l.anchor[0] + dx, l.anchor[1] + dy], cels: l.cels.map(pindahkan) })) };
+    const geserTitik = p => p && [p[0] + dx, p[1] + dy];
+    let baru = { ...d, width: w, height: h, layers: d.layers.map(l => ({ ...l, anchor: geserTitik(l.anchor), joint: geserTitik(l.joint), tip: geserTitik(l.tip), cels: l.cels.map(pindahkan) })) };
     for (const k of ['outlineCels', 'outlineStill']) if (d[k]) baru[k] = d[k].map(pindahkan);
     // isi yang masih melayang dihitung ulang dari aslinya, jadi bagian yang tadi terpotong kembali
     let apung = null, pilih = ed.pilih && { ...ed.pilih, x: ed.pilih.x + dx, y: ed.pilih.y + dy };

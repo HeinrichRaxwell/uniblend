@@ -80,7 +80,7 @@ Object.assign(globalThis, {
   ResizeObserver: class { constructor(k) { this.k = k; } observe() { setTimeout(this.k, 0); } }, Path2D: Jalur, DOMMatrix: class { scale() { return this; } },
   ImageData: class { constructor(a, b, c) { if (typeof a === 'number') { this.width = a; this.height = b; this.data = new Uint8ClampedArray(a * b * 4); } else { this.data = a; this.width = b; this.height = c; } } },
 });
-for (const f of ['ikon.js', 'putar.js', 'gerak.js', 'pilihan.js', 'kanvas.js', 'warna.js', 'lukis.js']) vm.runInThisContext(sumber(f), { filename: f });
+for (const f of ['ikon.js', 'putar.js', 'rig2d.js', 'gerak.js', 'pilihan.js', 'kanvas.js', 'warna.js', 'lukis.js']) vm.runInThisContext(sumber(f), { filename: f });
 const H = vm.runInThisContext('({ Lukis, gabung, objekTopeng, tongkatTopeng, lasoTopeng, tumbuhkanTopeng, tepiPilihan, rapatkanPilihan, keluargaWarna, petaRamp, gradasi, oklab, keRgb, terapkanUbah, ubahPiksel })');
 const $ = id => dokumen.getElementById(id);
 const tunggu = ms => new Promise(r => setTimeout(r, ms));
@@ -153,7 +153,7 @@ let hitungDoc = 0;
 const dokumenIni = () => hitungDoc;
 { const asli = $('swatch').replaceChildren; $('swatch').replaceChildren = function (...l) { hitungDoc++; asli.apply(this, l); }; }
 async function ubahKanvas(w, h, jangkar) {
-  tombol('k'); layar();
+  tombol('c'); layar();
   if (jangkar !== undefined) $('opsi').semuaAnak().filter(b => b.attr.role === 'radio' || b.role === 'radio')[jangkar].onclick();
   $('kanvasLebar').value = w; $('kanvasLebar').oninput(); $('kanvasTinggi').value = h; $('kanvasTinggi').oninput(); layar();
   if (!$('kanvasTerapkan').disabled) await klikTunggu('opsi', 'Terapkan');
@@ -239,7 +239,7 @@ async function skenario() {
   tombol('Escape'); tombol('b'); tarikPx([[20, 3], [28, 6]]); harus(!$('pita').hidden, 'tawaran sesudah goresan'); await klikTunggu('pita', 'Perbesar kanvas'); await cocok('goresan kembali utuh'); harus(W === 29, 'kanvas pas dengan goresan: ' + W);
   await undo(2); await cocok('undo goresan'); harus(W === 24, 'ukuran kembali');
   // pas ke isi
-  tombol('k'); klik('opsi', 'Pas ke isi'); if (!$('kanvasTerapkan').disabled) await klikTunggu('opsi', 'Terapkan'); await cocok('pas ke isi');
+  tombol('c'); klik('opsi', 'Pas ke isi'); if (!$('kanvasTerapkan').disabled) await klikTunggu('opsi', 'Terapkan'); await cocok('pas ke isi');
   // dua jari: goresan jari pertama dibatalkan, gambar tidak berubah
   tombol('b'); ukuran(); const t = { pointerType: 'touch' }, lama = resep();
   penunjuk('pointerdown', 300, 300, { ...t, pointerId: 5 }); penunjuk('pointerdown', 500, 300, { ...t, pointerId: 6 }); penunjuk('pointermove', 200, 300, { ...t, pointerId: 5 }); penunjuk('pointermove', 600, 320, { ...t, pointerId: 6 }); layar();
@@ -309,7 +309,7 @@ async function acakan() {
         tombol('t'); const id = apa === 'putar' ? 'pilihDerajat' : 'pilihSkala';
         if ($(id)) { if ($('rentangPilih') && acak(2)) { $('rentangPilih').value = 'semua'; $('rentangPilih').onchange(); } $(id).value = apa === 'putar' ? acak(720) - 360 : 20 + acak(280); $(id).onchange(); }
       } else if (apa === 'balik') tombol(salahSatu(['H', 'V', 'R']), { shiftKey: true }); else if (apa === 'hapus') tombol('Delete'); else if (apa === 'tempel') { tombol('c', { ctrlKey: true }); tombol('v', { ctrlKey: true }); }
-      else if (apa === 'kanvas') await ubahKanvas(Math.max(4, W + acak(21) - 10), Math.max(4, T + acak(21) - 10), acak(9)); else if (apa === 'pas') { tombol('k'); klik('opsi', 'Pas ke isi'); if (!$('kanvasTerapkan').disabled) await klikTunggu('opsi', 'Terapkan'); }
+      else if (apa === 'kanvas') await ubahKanvas(Math.max(4, W + acak(21) - 10), Math.max(4, T + acak(21) - 10), acak(9)); else if (apa === 'pas') { tombol('c'); klik('opsi', 'Pas ke isi'); if (!$('kanvasTerapkan').disabled) await klikTunggu('opsi', 'Terapkan'); }
       else if (apa === 'warna') { const s = $('swatch').children; s[acak(s.length)].onclick(); klik('aksiWarna', 'Ganti warna ini'); kodeBaru('#' + (acak(1 << 24)).toString(16).padStart(6, '0')); if (acak(2)) { const c = $('gantiWarna').semuaAnak().find(e => e.type === 'checkbox'); c.checked = true; c.onchange(); } layar(); await klikTunggu('gantiWarna', 'Ganti'); }
       else if (apa === 'frame') tombol('.'); else if (apa === 'undo') await undo(); else { editor.redo(); layar(); }
       const s = salah; await cocok(`${n} [${jejak}]`); if (salah > s) break;

@@ -64,7 +64,7 @@ fn alur_lengkap() {
     );
     assert_eq!(r.len(), 13, "pemberitahuan tidak dibalas");
     assert_eq!(r[0]["result"]["protocolVersion"], "2025-06-18");
-    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 8);
+    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 9);
     assert!(teks(&r[2]).starts_with("OK"), "{}", r[2]);
     assert!(galat(&r[3]) && teks(&r[3]).contains("sudah ada"));
     assert!(teks(&r[4]).contains("2.00x1.00x1.00"), "{}", r[4]);

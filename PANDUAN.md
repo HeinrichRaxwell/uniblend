@@ -34,6 +34,9 @@ tag nama frames=dari,sampai direction=forward|reverse|pingpong ms=   art ms=100 
 layer nama move=jenis,piksel,telat_frame anchor=x,y : layer diam jadi bergerak di semua frame, cukup digambar sekali; butuh frames=4..12. Jenis: breathe hop bob float shake sway (rumput) wave (kain) swing (kaki, lengan) blink (layer mata)
 Gabung dengan ; dan batasi ke satu tag dengan @: move=breathe,1@diam;bob,1@jalan. Badan, kepala, mata memakai move= yang sama persis supaya bergerak sebagai satu badan
 anchor = titik diam untuk sway, wave, swing. Kaki kiri dan kanan: swing,3 dan swing,3,4 (telat setengah dari 8 frame). Contoh: kesatria, slime_lompat
+RIG: tokoh digambar sekali, tiap bagian di layer sendiri. Alat `rig` nama apa=jalan,diam,serang memasang joint= dan menulis anim; betulkan angkanya dengan ubah
+layer betis joint=x,y parent=paha tip=x,y (ujung) bend=right|left (arah lutut/siku) sole=2 (baris sepatu yang tetap datar) : titik boleh kelipatan .5; layer bersendi cukup digambar di satu frame
+anim nama_tag layer=nama ease=linear|in|out|inout|snap 1:0 3:-25,1,0,2@kepal 9:0 (frame:derajat searah jarum jam,geser x,y,urutan layer@layer pengganti gambar; frame terakhir+1 = awal putaran). type=reach 1:4,0 5:-4,0 = letak telapak x,y dari asalnya, lutut mengikuti
 layer nama file=aset.tangan.aseprite : lukisan tangan user dari studio. Jangan hapus atau isi bentuk; taruh bentuk di layer lain
 Ubah ukuran kanvas atau satu warna di seluruh art: alat ubah dengan kanvas= dan warna=, jangan hitung ulang koordinat sendiri. Ia bisa menambah origin=x,y (titik awal pola dither dan noise) dan within=x,y,w,h (batas aliran fill); biarkan
 Hasil: .png (lembar mendatar), .aseprite (layer, palet, tag; bisa dibuka di Aseprite), .json

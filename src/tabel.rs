@@ -479,6 +479,11 @@ static GAMBAR: &[Perintah] = &[
             k("gerak", "move", Gerak),
             // boleh di luar gambar: kanvas yang dipotong lalu diperbesar lagi tidak kehilangan letaknya
             k("tumpu", "anchor", PIKSEL),
+            k("sendi", "joint", PIKSEL),
+            k("induk", "parent", N),
+            k("ujung", "tip", PIKSEL),
+            k("tekuk", "bend", Pilih(&["left", "right", "kiri", "kanan"])),
+            k("telapak", "sole", B(1., 64.)),
         ],
     },
     Perintah {
@@ -492,6 +497,20 @@ static GAMBAR: &[Perintah] = &[
                 "direction",
                 Pilih(&["forward", "reverse", "pingpong"]),
             ),
+        ],
+    },
+    // gerak rig, lihat rig2d.rs
+    Perintah {
+        id: "anim",
+        en: "anim",
+        kunci: &[
+            w("lapis", "layer", N),
+            k(
+                "jenis",
+                "type",
+                Pilih(&["rotate", "reach", "putar", "capai"]),
+            ),
+            k("kurva", "ease", Pilih(&crate::rig2d::KURVA)),
         ],
     },
     Perintah {
@@ -1140,6 +1159,9 @@ fn baris_seragam(m: Macam, w: &[&str]) -> Result<String, String> {
                     .ok_or_else(|| format!("'{t}' harus detik:sudut"))?;
                 angka(d, 0., 600.)?;
                 angka(s, -36_000., 36_000.)?;
+            }
+            if m == Macam::Gambar && p.id == "anim" && posisi >= 2 {
+                crate::rig2d::baca_kunci(t)?;
             }
             o.push(t.to_string());
         }

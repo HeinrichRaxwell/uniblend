@@ -134,7 +134,7 @@ fn hasilkan(nama: &str, teks: &str, folder: &Path, sumber: &Path) -> Result<Lapo
                 ".png",
                 &crate::seni::png(g.isi.w * g.n, g.isi.h, &g.piksel)?,
             )?;
-            tulis(".aseprite", &crate::ase::tulis(&g.isi)?)?;
+            tulis(".aseprite", &crate::ase::tulis_urut(&g.isi, &g.urutan)?)?;
             tulis(
                 ".json",
                 crate::seni::keterangan(&g, &format!("{nama}.png")).as_bytes(),
@@ -547,6 +547,16 @@ pub const CONTOH: &[(&str, &str, &str)] = &[
         "kesatria",
         "pixel art diam yang dihidupkan dengan move=: napas, kedip, jubah, dan jalan",
         include_str!("../contoh/kesatria.resep"),
+    ),
+    (
+        "pengelana",
+        "tokoh 48 piksel dengan rig: lengan dan kaki dua tulang, diam, jalan, dan serang",
+        include_str!("../contoh/pengelana.resep"),
+    ),
+    (
+        "rubah",
+        "hewan berkaki empat dengan rig, diam dan jalan, ekornya menyusul",
+        include_str!("../contoh/rubah.resep"),
     ),
     (
         "slime_lompat",

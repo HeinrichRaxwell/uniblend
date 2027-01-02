@@ -16,6 +16,8 @@ const BANTUAN: &str = "uniblend - aset game dari resep teks
   uniblend periksa <file.resep>                        kritik terukur untuk art, song, dan sfx
   uniblend gubah <file.resep> akor|melodi [--suasana S] [--seed N]   tulis usul ke song
   uniblend gubah <file.resep> variasi [--seed N] [--pilih 1..6]      variasi sfx
+  uniblend rig <file.resep> tebak|jalan|lari|diam|serang|lompat|sakit
+                                                       pasang sendi ke tokoh art, lalu tulis geraknya
   uniblend gaya <file.resep>...                        pelajari gaya proyek dari art yang disetujui
   uniblend ubah <file.resep> NAMA.KUNCI=NILAI...       ganti nilai
   uniblend ekspor <folder> [ASET...] --ke FOLDER [--target mentah|godot]
@@ -184,6 +186,28 @@ fn jalan(mut a: Vec<String>) -> Result<(), Gagal> {
                 std::fs::write(&p, baru).map_err(|e| (4, format!("{p}: {e}")))?;
                 println!("{}", l.ringkas);
             }
+        }
+        "rig" => {
+            let p = satu(&a)?;
+            if a.len() < 2 {
+                return Err((
+                    2,
+                    format!("rig butuh aksi: {}", uniblend::tokoh::AKSI.join(", ")),
+                ));
+            }
+            let (nama, mut t) = baca(&p)?;
+            for aksi in &a[1..] {
+                let (baru, kabar) =
+                    uniblend::tokoh::gubah_dari(&t, asal(&p), aksi).map_err(gagal)?;
+                println!("{kabar}");
+                t = baru
+            }
+            let l = bangun::cek_dari(&nama, &t, asal(&p)).map_err(gagal)?;
+            std::fs::write(&p, t).map_err(|e| (4, format!("{p}: {e}")))?;
+            for p in &l.peringatan {
+                println!("peringatan: {p}")
+            }
+            println!("{}", l.ringkas);
         }
         "gaya" => {
             let folder = asal(&satu(&a)?).to_path_buf();

@@ -90,6 +90,27 @@ The form is `move=kind,amount,delay@tag`, with up to 4 motions separated by `;`.
 
 Full examples: `kesatria` (idle and walk) and `slime_lompat`.
 
+#### Rig: drag hands and feet
+
+Draw each body part once on its own layer, then run one command:
+
+```bash
+uniblend rig hero.resep diam jalan serang
+```
+
+Joints are guessed from layer names (Indonesian or English) and from where layers touch, then idle, walk and attack are written as ordinary `anim` lines. Also available: `lari`, `lompat`, `sakit`, and `tebak` for joints only.
+
+```text
+layer paha_kanan parent=badan joint=28,29.5
+layer betis_kanan parent=paha_kanan joint=28,36.5 tip=28,43.5 bend=right sole=2
+anim jalan layer=betis_kanan type=reach 1:6,0 5:-6,0 7:0,-3 9:6,0
+anim serang layer=lengan ease=inout 1:0 2:-185 4:-70,0,0,2 9:0
+```
+
+A key is `frame:degrees,x,y,order@other_layer`; everything after the degrees is optional. With `type=reach` the key is the foot position in pixels and the knee follows, so a planted foot never slides. Frame numbers count from the start of the tag, and the frame after the last one is the start of the next loop. Rotation never adds colors and the painting is not changed. Rig needs `smooth=0`.
+
+In the studio, pick the Rig tool (K): **Pose** drags limbs, **Sendi** corrects joints. Keys appear under the frames and can be dragged. Examples: `pengelana` and `rubah`.
+
 ## Tilesets
 
 ```text
